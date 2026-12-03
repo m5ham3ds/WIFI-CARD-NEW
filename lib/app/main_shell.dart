@@ -1,0 +1,128 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/localization/app_strings.dart';
+import '../core/theme/app_palette.dart';
+import '../features/dashboard/presentation/dashboard_page.dart';
+import '../features/operations/presentation/operations_page.dart';
+import '../features/routers/presentation/router_profiles_page.dart';
+import '../features/settings/presentation/settings_page.dart';
+import '../features/vouchers/presentation/voucher_inventory_page.dart';
+import 'app_controller.dart';
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _selectedIndex = 0;
+
+  void _openSection(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
+  Future<void> _openSettings() {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(controller: widget.controller),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final pages = <Widget>[
+      DashboardPage(onOpenSection: _openSection),
+      const RouterProfilesPage(),
+      const VoucherInventoryPage(),
+      const OperationsPage(),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 8,
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppPalette.brandSignalRed,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppPalette.brandSignalRed.withAlpha(52),
+                    blurRadius: 16,
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.wifi_tethering, color: Colors.white),
+            ),
+            const SizedBox(width: 11),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.appName,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                Text(
+                  strings.tagline,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: strings.settings,
+            onPressed: _openSettings,
+            icon: const Icon(Icons.tune_rounded),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: pages,
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _openSection,
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.space_dashboard_outlined),
+            selectedIcon: const Icon(Icons.space_dashboard_rounded),
+            label: strings.dashboard,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.router_outlined),
+            selectedIcon: const Icon(Icons.router_rounded),
+            label: strings.routers,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.confirmation_number_outlined),
+            selectedIcon: const Icon(Icons.confirmation_number_rounded),
+            label: strings.vouchers,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.track_changes_outlined),
+            selectedIcon: const Icon(Icons.track_changes_rounded),
+            label: strings.operations,
+          ),
+        ],
+      ),
+    );
+  }
+}

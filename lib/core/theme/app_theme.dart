@@ -1,0 +1,115 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'app_palette.dart';
+
+abstract final class AppTheme {
+  static ThemeData light(AppAccent accent) {
+    final onPrimary = accent == AppAccent.yellow
+        ? AppPalette.lightTextPrimary
+        : Colors.white;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: accent.color,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: accent.color,
+      onPrimary: onPrimary,
+      secondary: AppPalette.success,
+      surface: AppPalette.lightSurface,
+      onSurface: AppPalette.lightTextPrimary,
+      outline: AppPalette.lightBorder,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: AppPalette.lightBackground,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppPalette.lightBackground,
+        foregroundColor: AppPalette.lightTextPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppPalette.lightBorder,
+        thickness: 1,
+        space: 1,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppPalette.lightSurfaceRaised,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppPalette.lightBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppPalette.lightBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: accent.color, width: 1.5),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppPalette.lightSurface,
+        indicatorColor: accent.color.withAlpha(30),
+        elevation: 0,
+      ),
+    );
+  }
+
+  static ThemeData dark(AppAccent accent) {
+    final onPrimary = accent == AppAccent.yellow
+        ? AppPalette.darkBackground
+        : Colors.white;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: accent.color,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: accent.color,
+      onPrimary: onPrimary,
+      secondary: AppPalette.successDark,
+      surface: AppPalette.darkSurface,
+      onSurface: AppPalette.darkTextPrimary,
+      outline: AppPalette.darkBorder,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: AppPalette.darkBackground,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppPalette.darkBackground,
+        foregroundColor: AppPalette.darkTextPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppPalette.darkBorder,
+        thickness: 1,
+        space: 1,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppPalette.darkSurfaceRaised,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppPalette.darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppPalette.darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: accent.color, width: 1.5),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppPalette.darkSurface,
+        indicatorColor: accent.color.withAlpha(42),
+        elevation: 0,
+      ),
+    );
+  }
+}

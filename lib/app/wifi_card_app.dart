@@ -1,0 +1,35 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/localization/app_strings.dart';
+import '../core/theme/app_theme.dart';
+import 'app_controller.dart';
+import 'main_shell.dart';
+
+class WifiCardApp extends StatelessWidget {
+  const WifiCardApp({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'WiFi Card',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(controller.accent),
+          darkTheme: AppTheme.dark(controller.accent),
+          themeMode: controller.themeMode,
+          locale: controller.locale,
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: const [
+            AppStrings.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          home: MainShell(controller: controller),
+        );
+      },
+    );
+  }
+}
