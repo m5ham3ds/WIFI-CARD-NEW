@@ -7,12 +7,17 @@ import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/vouchers/data/voucher_generation_settings_repository.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../features/operations/data/verification_session_repository.dart';
+import '../features/integrations/application/voucher_verification_service.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/integrations/application/integration_service.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../core/security/app_lock_gate.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
+import '../core/storage/app_settings_repository.dart';
+import '../core/storage/backup_service.dart';
+import '../core/storage/retention_service.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
 
@@ -30,6 +35,11 @@ class WifiCardApp extends StatelessWidget {
     required this.voucherGenerationSettingsRepository,
     required this.operationRepository,
     required this.secureCredentialStore,
+    required this.backupService,
+    required this.settingsRepository,
+    required this.retentionService,
+    required this.verificationSessions,
+    required this.verificationService,
   });
 
   final AppController controller;
@@ -43,6 +53,11 @@ class WifiCardApp extends StatelessWidget {
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
+  final BackupService backupService;
+  final AppSettingsRepository settingsRepository;
+  final RetentionService retentionService;
+  final VerificationSessionRepository verificationSessions;
+  final VoucherVerificationService verificationService;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +90,11 @@ class WifiCardApp extends StatelessWidget {
               voucherGenerationSettingsRepository: voucherGenerationSettingsRepository,
               operationRepository: operationRepository,
               secureCredentialStore: secureCredentialStore,
+              backupService: backupService,
+              settingsRepository: settingsRepository,
+              retentionService: retentionService,
+              verificationSessions: verificationSessions,
+              verificationService: verificationService,
             ),
           ),
         );

@@ -98,8 +98,7 @@
 
 ## بيانات القسم 02
 
-تتضمن قاعدة SQLite المحلية جداول:
-app_settings، router_profiles، voucher_import_batches، vouchers، admin_operations، operation_events، audit_events.
+تتضمن قاعدة SQLite المحلية (schema V3) جداول: app_settings، router_profiles، router_voucher_settings، voucher_import_batches، voucher_generation_batches، voucher_drafts، vouchers، admin_operations، operation_events، audit_events، verification_sessions، verification_session_items.
 
 تُحفظ كلمات مرور الراوتر والرموز السرية خارج SQLite. رموز البطاقات تُشفّر قبل إدخالها إلى قاعدة البيانات، ولا يعرض نموذج Voucher إلا القيمة المقنّعة. إذا فُقد مفتاح قبو البطاقات مع وجود بيانات مشفرة، يتوقف فكها بدلاً من إنشاء مفتاح جديد لا يستطيع قراءة البيانات القديمة.
 
@@ -109,7 +108,7 @@ app_settings، router_profiles، voucher_import_batches، vouchers، admin_opera
 
 ## الحالة الحالية
 
-اكتملت الأقسام 00–06، كما أُنجز إطار التكاملات القابلة للاستبدال في القسم 08 وأساس تجربة الاستخدام والتشخيص وملفات الإصدار في القسم 09. القسم 07 ما زال مفتوحاً بسبب النسخ المشفر وسياسة الاحتفاظ واستعادة المفاتيح. لا يعني ذلك أن الخطة كاملة أو أن كل تكامل خارجي متاح. لم تُنشأ أو تُشغّل اختبارات آلية.
+اكتملت الأقسام 00–06 كأساس محلي، واكتمل أساس القسمين 08–09. أضيف PIN وخصوصية الشاشة والنسخ المشفر وسياسة الاحتفاظ؛ ما زالت استعادة مفاتيح القبو والتحقق اليدوي من التوافق والأمان بحاجة إلى إغلاق. لا يعني ذلك توفر موصلات راوتر خارجية أو اكتمال محرك جلسات التشغيل. لم تُنشأ أو تُشغّل اختبارات آلية.
 
 
 ## الحالة التصحيحية الحالية — 4 ديسمبر 2026
@@ -133,3 +132,33 @@ app_settings، router_profiles، voucher_import_batches، vouchers، admin_opera
 
 - تقرير المرحلة 18 وإغلاق CI: \`phases/18_VOUCHER_GENERATION_SETTINGS_AND_DRAFT_BATCHES.md\`.
 - عقد الإصدار ومعيار إغلاق الموصل الفعلي: \`phases/19_ROUTER_VOUCHER_ISSUANCE_CONNECTOR_CONTRACTS.md\`.
+
+
+## التدقيق المرجعي للمصدر القديم — 4 ديسمبر 2026
+
+تمت مراجعة `WIFI-CARD-TEST` قراءة فقط على commit `ef655ab0cd8148a95ec8a10cc8d536d9ff5310d1`. يوثق التقرير تفصيلاً:
+- مسار إنشاء البطاقات وإعدادات كل راوتر.
+- Foreground Service وWebView strategies وعمّال التنفيذ.
+- دورة حياة البطاقة وحاجز `READY_FOR_NEXT` والتسجيل قبل تحديث التقدم.
+- Pause/Resume/Cancel واستعادة Wi-Fi وفصل نتائج الشبكة عن صلاحية البطاقة.
+- Room وDataStore والسجل والتصدير والحدود التي لا ينبغي نقلها كما هي.
+
+التقرير: [التدقيق الجنائي الوظيفي للمصدر القديم](phases/REFERENCE_OLD_APP_FUNCTIONAL_FORENSIC_AUDIT.md).
+
+## تحديث المراحل 19–22 — 4 ديسمبر 2026
+
+- Android CI #15 نجح على الالتزام `ec449748` وأنتج Artifact `wifi-card-modern-api26-plus` بحجم 24,853,176 بايت. هذا البناء سابق لتغييرات المراحل 20–22 الحالية.
+- المرحلة 19 تبقى مفتوحة حتى يتوفر Adapter إصدار على وثائق API إدارية رسمية أو Sandbox مملوك.
+- المرحلة 20: جرى بناء نموذج الجلسات وتخزين النتائج والواجهة؛ لا يوجد موصل تحقق فعلي.
+- المرحلة 21: ربط الجلسات بسجل العمليات موجود جزئياً؛ لا يوجد محرك تشغيل Foreground أو استعادة حيّة للاتصال بعد.
+- المرحلة 22: أضيف النسخ المشفر وسياسة الاحتفاظ؛ تنتظر CI الجديد وفحص Android 7 اليدوي.
+
+
+## التقارير الحالية لاستعادة الوظائف
+
+- [المرحلة 20 — جلسات التحقق المصرح](phases/20_AUTHORIZED_VERIFICATION_SESSIONS.md)
+- [المرحلة 21 — دورة تشغيل الجلسات والنتائج](phases/21_OPERATION_LIFECYCLE_AND_RESULTS.md)
+- [المرحلة 22 — النسخ المشفر والاحتفاظ والإصدار](phases/22_ENCRYPTED_BACKUP_RETENTION_AND_RELEASE.md)
+- [التدقيق الجنائي الوظيفي للمصدر القديم](phases/REFERENCE_OLD_APP_FUNCTIONAL_FORENSIC_AUDIT.md)
+
+توضح هذه التقارير بوضوح ما أضيف محلياً، وما ينتظر موصل API موثقاً، وما لم يُبنَ بعد من محرك Foreground القديم.

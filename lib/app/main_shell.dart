@@ -9,6 +9,8 @@ import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/vouchers/data/voucher_generation_settings_repository.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../features/operations/data/verification_session_repository.dart';
+import '../features/integrations/application/voucher_verification_service.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/history/presentation/history_page.dart';
 import '../features/integrations/application/integration_service.dart';
@@ -16,6 +18,9 @@ import '../features/diagnostics/application/diagnostics_service.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
+import '../core/storage/app_settings_repository.dart';
+import '../core/storage/backup_service.dart';
+import '../core/storage/retention_service.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/vouchers/presentation/voucher_inventory_page.dart';
 import 'app_controller.dart';
@@ -34,6 +39,11 @@ class MainShell extends StatefulWidget {
     required this.voucherGenerationSettingsRepository,
     required this.operationRepository,
     required this.secureCredentialStore,
+    required this.backupService,
+    required this.settingsRepository,
+    required this.retentionService,
+    required this.verificationSessions,
+    required this.verificationService,
   });
 
   final AppController controller;
@@ -47,6 +57,11 @@ class MainShell extends StatefulWidget {
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
+  final BackupService backupService;
+  final AppSettingsRepository settingsRepository;
+  final RetentionService retentionService;
+  final VerificationSessionRepository verificationSessions;
+  final VoucherVerificationService verificationService;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -68,6 +83,12 @@ class _MainShellState extends State<MainShell> {
           routerRepository: widget.routerProfileRepository,
           integrationService: widget.integrationService,
           diagnosticsService: widget.diagnosticsService,
+          backupService: widget.backupService,
+          settingsRepository: widget.settingsRepository,
+          retentionService: widget.retentionService,
+          verificationSessions: widget.verificationSessions,
+          verificationService: widget.verificationService,
+          voucherRepository: widget.voucherRepository,
         ),
       ),
     );

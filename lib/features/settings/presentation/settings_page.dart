@@ -7,11 +7,19 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/security/app_lock_service.dart';
 import '../../../core/security/app_lock_settings_card.dart';
 import '../../../core/theme/app_palette.dart';
+import '../../../core/storage/app_settings_repository.dart';
+import '../../../core/storage/backup_service.dart';
+import '../../../core/storage/retention_service.dart';
+import 'data_protection_settings_cards.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../integrations/application/integration_service.dart';
 import '../../integrations/presentation/integrations_page.dart';
 import '../../diagnostics/application/diagnostics_service.dart';
 import '../../diagnostics/presentation/diagnostics_page.dart';
+import '../../operations/data/verification_session_repository.dart';
+import '../../integrations/application/voucher_verification_service.dart';
+import '../../vouchers/data/voucher_repository.dart';
+import '../../operations/presentation/verification_sessions_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -21,6 +29,12 @@ class SettingsPage extends StatelessWidget {
     required this.routerRepository,
     required this.integrationService,
     required this.diagnosticsService,
+    required this.backupService,
+    required this.settingsRepository,
+    required this.retentionService,
+    required this.verificationSessions,
+    required this.verificationService,
+    required this.voucherRepository,
   });
 
   final AppController controller;
@@ -28,6 +42,12 @@ class SettingsPage extends StatelessWidget {
   final RouterProfileRepository routerRepository;
   final IntegrationService integrationService;
   final DiagnosticsService diagnosticsService;
+  final BackupService backupService;
+  final AppSettingsRepository settingsRepository;
+  final RetentionService retentionService;
+  final VerificationSessionRepository verificationSessions;
+  final VoucherVerificationService verificationService;
+  final VoucherRepository voucherRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +64,13 @@ class SettingsPage extends StatelessWidget {
             children: [
               AppLockSettingsCard(service: appLockService),
               const SizedBox(height: 14),
+              BackupSettingsCard(service: backupService),
+              const SizedBox(height: 14),
+              RetentionSettingsCard(
+                settings: settingsRepository,
+                service: retentionService,
+              ),
+              const SizedBox(height: 14),
               _SettingsGroup(
                 title: strings.managementTools,
                 child: Column(
@@ -59,6 +86,24 @@ class SettingsPage extends StatelessWidget {
                           builder: (_) => IntegrationsPage(
                             routerRepository: routerRepository,
                             integrationService: integrationService,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.verified_user_outlined),
+                      title: Text(strings.verificationTitle),
+                      subtitle: Text(strings.verificationDescription),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => VerificationSessionsPage(
+                            routerRepository: routerRepository,
+                            voucherRepository: voucherRepository,
+                            sessionRepository: verificationSessions,
+                            verificationService: verificationService,
                           ),
                         ),
                       ),

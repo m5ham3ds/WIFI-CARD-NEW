@@ -97,6 +97,11 @@ class VoucherRepository {
         'verification_status': VoucherVerificationStatus.unknown.name,
         'verification_source': null,
         'verified_at': null,
+        'issuance_confirmed': 0,
+        'issuance_source': null,
+        'provider_reference': null,
+        'issued_at': null,
+        'generation_batch_id': null,
         'source_label': SensitiveDataRedactor.redact(sourceLabel),
         'notes': SensitiveDataRedactor.redact(notes),
         'created_at': now.millisecondsSinceEpoch,
@@ -269,6 +274,175 @@ class VoucherRepository {
 
   /// Reveals draft values for one explicitly authorized issuance call.
   /// Callers must validate the target router and connector before invoking it.
+
+  /// Atomically reserves a generation batch for its one automatic issuance
+  /// attempt. An in-progress or indeterminate batch cannot be resubmitted.
+  Future<bool> claimDraftBatchForIssuance({
+    required String batchId,
+    required String issuerId,
+  }) async {
+    final db = await _database.database;
+    final changed = await db.update(
+      'voucher_generation_batches',
+      {
+        'issuance_state': 'in_progress',
+        'issuance_attempted_at': DateTime.now().millisecondsSinceEpoch,
+        'issuer_id': SensitiveDataRedactor.redact(issuerId),
+      },
+      where: "id = ? AND issuance_state = 'pending'",
+      whereArgs: [batchId],
+    );
+    return changed == 1;
+  }
+
+  /// Persists the final provider result and transfers only provider-confirmed
+  /// draft rows into the issued inventory in one transaction.
+  Future<void> finalizeDraftBatchIssuance({
+    required String batchId,
+    required String issuerId,
+    required String state,
+    required List<VoucherDraftIssueConfirmation> confirmedItems,
+  }) async {
+    const validStates = {'completed', 'partial', 'rejected', 'indeterminate'};
+    if (!validStates.contains(state)) {
+      throw ArgumentError.value(state, 'state');
+    }
+
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final batches = await txn.query(
+        'voucher_generation_batches',
+        columns: ['router_profile_id', 'issuance_state'],
+        where: 'id = ?',
+        whereArgs: [batchId],
+        limit: 1,
+      );
+      if (batches.isEmpty) throw StateError('Voucher draft batch not found.');
+      if (batches.single['issuance_state'] != 'in_progress') {
+        throw StateError('Voucher draft batch is not awaiting a result.');
+      }
+      final routerProfileId = batches.single['router_profile_id']! as String;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final seen = <String>{};
+
+      for (final confirmation in confirmedItems) {
+        if (!seen.add(confirmation.draftId)) {
+          throw const FormatException('Duplicate confirmed draft identifier.');
+        }
+        final rows = await txn.query(
+          'voucher_drafts',
+          where: 'id = ? AND batch_id = ?',
+          whereArgs: [confirmation.draftId, batchId],
+          limit: 1,
+        );
+        if (rows.isEmpty) {
+          throw const FormatException('Confirmed draft does not belong to this batch.');
+        }
+        final draft = rows.single;
+        final existing = await txn.query(
+          'vouchers',
+          columns: ['id'],
+          where: 'code_fingerprint = ?',
+          whereArgs: [draft['code_fingerprint']],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) {
+          throw const DuplicateVoucherException();
+        }
+        await txn.insert('vouchers', {
+          'id': const Uuid().v4(),
+          'batch_id': null,
+          'router_profile_id': routerProfileId,
+          'code_ciphertext': draft['code_ciphertext'],
+          'code_nonce': draft['code_nonce'],
+          'code_mac': draft['code_mac'],
+          'code_fingerprint': draft['code_fingerprint'],
+          'code_hint': draft['code_hint'],
+          'local_state': VoucherLocalState.available.name,
+          'verification_status': VoucherVerificationStatus.unknown.name,
+          'verification_source': null,
+          'verified_at': null,
+          'issuance_confirmed': 1,
+          'issuance_source': 'official_admin_api:${SensitiveDataRedactor.redact(issuerId)}',
+          'provider_reference': confirmation.providerReference == null
+              ? null
+              : SensitiveDataRedactor.redact(confirmation.providerReference!),
+          'issued_at': now,
+          'generation_batch_id': batchId,
+          'source_label': 'official_admin_api',
+          'notes': '',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+
+      await txn.update(
+        'voucher_generation_batches',
+        {'issuance_state': state},
+        where: 'id = ?',
+        whereArgs: [batchId],
+      );
+      await _auditRepository.insertInTransaction(
+        txn,
+        entityType: 'voucher_issuance_batch',
+        entityId: batchId,
+        action: 'result_recorded',
+        summary: 'Documented router voucher issuance result recorded',
+        safeMetadata: {
+          'issuer': SensitiveDataRedactor.redact(issuerId),
+          'state': state,
+          'confirmed_count': confirmedItems.length,
+        },
+      );
+    });
+  }
+
+  /// Returns plaintext only for vouchers whose issuance was confirmed by a
+  /// registered provider adapter and whose router matches the session target.
+  Future<List<VoucherVerificationSecret>> getVoucherCodesForVerification({
+    required String routerProfileId,
+    required List<String> voucherIds,
+  }) async {
+    if (voucherIds.isEmpty || voucherIds.length > 500) {
+      throw const FormatException('Select between 1 and 500 vouchers.');
+    }
+    if (voucherIds.toSet().length != voucherIds.length) {
+      throw const FormatException('The selected voucher list contains duplicates.');
+    }
+
+    final db = await _database.database;
+    final placeholders = List.filled(voucherIds.length, '?').join(',');
+    final rows = await db.rawQuery(
+      'SELECT id, code_ciphertext, code_nonce, code_mac, '
+      'issuance_confirmed, router_profile_id FROM vouchers '
+      'WHERE id IN ($placeholders)',
+      voucherIds,
+    );
+    if (rows.length != voucherIds.length ||
+        rows.any((row) =>
+            row['issuance_confirmed'] != 1 ||
+            row['router_profile_id'] != routerProfileId)) {
+      throw const VoucherNotEligibleForVerificationException();
+    }
+
+    final byId = {for (final row in rows) row['id']! as String: row};
+    final secrets = <VoucherVerificationSecret>[];
+    for (final id in voucherIds) {
+      final row = byId[id]!;
+      secrets.add(
+        VoucherVerificationSecret(
+          voucherId: id,
+          code: await _codeProtector.reveal(
+            ciphertext: row['code_ciphertext']! as String,
+            nonce: row['code_nonce']! as String,
+            mac: row['code_mac']! as String,
+          ),
+        ),
+      );
+    }
+    return List.unmodifiable(secrets);
+  }
+
   Future<List<VoucherDraftSecret>> getDraftCodesForIssuance(
     String batchId,
   ) async {
@@ -343,6 +517,23 @@ class VoucherRepository {
     return rows.map(_voucherFromRow).toList(growable: false);
   }
 
+  /// Lists only vouchers whose issuance was confirmed by a registered
+  /// administrative adapter for this exact router profile.
+  Future<List<Voucher>> getIssuedConfirmedForRouter(
+    String routerProfileId, {
+    int limit = 500,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'vouchers',
+      where: 'router_profile_id = ? AND issuance_confirmed = 1',
+      whereArgs: [routerProfileId],
+      orderBy: 'issued_at DESC, created_at DESC',
+      limit: limit.clamp(1, 500).toInt(),
+    );
+    return rows.map(_voucherFromRow).toList(growable: false);
+  }
+
   Future<Voucher?> getById(String id) async {
     final db = await _database.database;
     final rows = await db.query(
@@ -357,6 +548,21 @@ class VoucherRepository {
 
   /// Reveals a code only when the caller explicitly requests it.
   /// The code is never included in Voucher objects or audit records.
+  /// Re-encrypts a code during a confirmed backup restore using this
+  /// installation's secure vault. Existing encrypted records are never
+  /// re-keyed or overwritten by this method.
+  Future<ProtectedVoucherCode> protectCodeForBackupRestore(String code) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      'SELECT code_fingerprint FROM vouchers '
+      'UNION SELECT code_fingerprint FROM voucher_drafts',
+    );
+    return _codeProtector.protect(
+      code,
+      hasExistingRecords: rows.isNotEmpty,
+    );
+  }
+
   Future<String> revealCode(String id) async {
     final db = await _database.database;
     final rows = await db.query(
@@ -544,6 +750,11 @@ class VoucherRepository {
             'verification_status': VoucherVerificationStatus.unknown.name,
             'verification_source': null,
             'verified_at': null,
+            'issuance_confirmed': 0,
+            'issuance_source': null,
+            'provider_reference': null,
+            'issued_at': null,
+            'generation_batch_id': null,
             'source_label': SensitiveDataRedactor.redact(sourceLabel),
             'notes': '',
             'created_at': now,
@@ -697,9 +908,24 @@ class VoucherRepository {
         verifiedAt: (row['verified_at'] as int?) == null
             ? null
             : DateTime.fromMillisecondsSinceEpoch(row['verified_at']! as int),
+        issuanceConfirmed: row['issuance_confirmed'] == 1,
+        issuanceSource: row['issuance_source'] as String?,
+        providerReference: row['provider_reference'] as String?,
+        issuedAt: (row['issued_at'] as int?) == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(row['issued_at']! as int),
+        generationBatchId: row['generation_batch_id'] as String?,
         sourceLabel: row['source_label']! as String,
         notes: row['notes']! as String,
         createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at']! as int),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at']! as int),
       );
+}
+
+
+class VoucherNotEligibleForVerificationException implements Exception {
+  const VoucherNotEligibleForVerificationException();
+
+  @override
+  String toString() => 'Only provider-confirmed vouchers for the selected router may be verified.';
 }

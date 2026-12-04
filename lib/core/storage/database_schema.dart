@@ -214,4 +214,92 @@ abstract final class DatabaseSchema {
     );
   }
 
+  static Future<void> createV3(DatabaseExecutor db) async {
+    // Issuance proof is explicit. Existing/imported/manual vouchers remain
+    // unconfirmed until a documented issuer returns a per-voucher success.
+    await db.execute(
+      "ALTER TABLE vouchers ADD COLUMN issuance_confirmed INTEGER NOT NULL DEFAULT 0 CHECK (issuance_confirmed IN (0, 1))",
+    );
+    await db.execute('ALTER TABLE vouchers ADD COLUMN issuance_source TEXT');
+    await db.execute('ALTER TABLE vouchers ADD COLUMN provider_reference TEXT');
+    await db.execute('ALTER TABLE vouchers ADD COLUMN issued_at INTEGER');
+    await db.execute('ALTER TABLE vouchers ADD COLUMN generation_batch_id TEXT');
+
+    // A batch can be submitted only once automatically. Ambiguous network
+    // outcomes remain locked until a provider-specific reconciliation exists.
+    await db.execute(
+      "ALTER TABLE voucher_generation_batches ADD COLUMN issuance_state TEXT NOT NULL DEFAULT 'pending' CHECK (issuance_state IN ('pending', 'in_progress', 'completed', 'partial', 'rejected', 'indeterminate'))",
+    );
+    await db.execute(
+      'ALTER TABLE voucher_generation_batches ADD COLUMN issuance_attempted_at INTEGER',
+    );
+    await db.execute(
+      'ALTER TABLE voucher_generation_batches ADD COLUMN issuer_id TEXT',
+    );
+    await db.execute(
+      'CREATE INDEX idx_vouchers_issued_router ON vouchers(router_profile_id, issuance_confirmed, issued_at DESC)',
+    );
+
+    await db.execute('''
+      CREATE TABLE verification_sessions (
+        id TEXT PRIMARY KEY NOT NULL,
+        router_profile_id TEXT NOT NULL,
+        verifier_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN (
+          'running', 'completed', 'partial', 'indeterminate', 'failed'
+        )),
+        requested_count INTEGER NOT NULL CHECK (requested_count > 0),
+        valid_count INTEGER NOT NULL DEFAULT 0 CHECK (valid_count >= 0),
+        invalid_count INTEGER NOT NULL DEFAULT 0 CHECK (invalid_count >= 0),
+        suspended_count INTEGER NOT NULL DEFAULT 0 CHECK (suspended_count >= 0),
+        unknown_count INTEGER NOT NULL DEFAULT 0 CHECK (unknown_count >= 0),
+        created_at INTEGER NOT NULL,
+        started_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE verification_session_items (
+        id TEXT PRIMARY KEY NOT NULL,
+        session_id TEXT NOT NULL,
+        voucher_id TEXT NOT NULL,
+        result_status TEXT NOT NULL CHECK (result_status IN (
+          'valid', 'invalid', 'suspended', 'unknown'
+        )),
+        safe_message TEXT NOT NULL DEFAULT '',
+        provider_reference TEXT,
+        verified_at INTEGER NOT NULL,
+        UNIQUE (session_id, voucher_id),
+        FOREIGN KEY (session_id) REFERENCES verification_sessions(id)
+          ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (voucher_id) REFERENCES vouchers(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_verification_sessions_router_created ON verification_sessions(router_profile_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_verification_items_session ON verification_session_items(session_id, verified_at ASC)',
+    );
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const retentionDefaults = <String, String>{
+      'audit_retention_days': '0',
+      'operation_retention_days': '0',
+    };
+    for (final entry in retentionDefaults.entries) {
+      await db.insert(
+        'app_settings',
+        {
+          'setting_key': entry.key,
+          'setting_value': entry.value,
+          'updated_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
 }

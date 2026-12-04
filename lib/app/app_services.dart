@@ -3,15 +3,20 @@ import '../core/security/secure_credential_store.dart';
 import '../core/security/voucher_code_protector.dart';
 import '../core/storage/app_database.dart';
 import '../core/storage/app_settings_repository.dart';
+import '../core/storage/backup_service.dart';
+import '../core/storage/retention_service.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/history/data/audit_repository.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/integrations/data/integration_registry.dart';
 import '../features/integrations/data/voucher_issuer_registry.dart';
+import '../features/integrations/data/voucher_verifier_registry.dart';
 import '../features/integrations/application/integration_service.dart';
 import '../features/integrations/application/voucher_issuance_service.dart';
+import '../features/integrations/application/voucher_verification_service.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../features/operations/data/verification_session_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/data/sqlite_router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
@@ -26,12 +31,17 @@ class AppServices {
     required this.database,
     required this.appLock,
     required this.settings,
+    required this.backup,
+    required this.retention,
     required this.secureCredentials,
     required this.routerProfiles,
     required this.vouchers,
     required this.voucherGenerationSettings,
     required this.voucherIssuers,
     required this.voucherIssuance,
+    required this.voucherVerifiers,
+    required this.verificationSessions,
+    required this.voucherVerification,
     required this.operations,
     required this.audit,
     required this.history,
@@ -44,12 +54,17 @@ class AppServices {
   final AppDatabase database;
   final AppLockService appLock;
   final AppSettingsRepository settings;
+  final BackupService backup;
+  final RetentionService retention;
   final SecureCredentialStore secureCredentials;
   final RouterProfileRepository routerProfiles;
   final VoucherRepository vouchers;
   final VoucherGenerationSettingsRepository voucherGenerationSettings;
   final VoucherIssuerRegistry voucherIssuers;
   final VoucherIssuanceService voucherIssuance;
+  final VoucherVerifierRegistry voucherVerifiers;
+  final VerificationSessionRepository verificationSessions;
+  final VoucherVerificationService voucherVerification;
   final OperationRepository operations;
   final AuditRepository audit;
   final HistoryRepository history;
@@ -87,6 +102,12 @@ class AppServices {
       codeProtector: codeProtector,
       auditRepository: audit,
     );
+    final operationRepository = SqliteOperationRepository(database);
+    final verificationSessions = VerificationSessionRepository(
+      database,
+      auditRepository: audit,
+    );
+    final voucherVerifiers = VoucherVerifierRegistry();
     final voucherIssuance = VoucherIssuanceService(
       routerProfiles: routerProfiles,
       credentialStore: secureCredentials,
@@ -94,6 +115,25 @@ class AppServices {
       registry: voucherIssuers,
       auditRepository: audit,
     );
+    final voucherVerification = VoucherVerificationService(
+      routerProfiles: routerProfiles,
+      credentialStore: secureCredentials,
+      vouchers: voucherRepository,
+      registry: voucherVerifiers,
+      sessions: verificationSessions,
+      operations: operationRepository,
+      auditRepository: audit,
+    );
+    final backup = BackupService(
+      database: database,
+      vouchers: voucherRepository,
+    );
+    final retention = RetentionService(
+      database: database,
+      settings: settings,
+    );
+    await retention.applyConfiguredRetention();
+
     final diagnostics = DiagnosticsService(
       database: database,
       credentialStore: secureCredentials,
@@ -105,14 +145,19 @@ class AppServices {
       database: database,
       appLock: appLock,
       settings: settings,
+      backup: backup,
+      retention: retention,
       secureCredentials: secureCredentials,
       routerProfiles: routerProfiles,
       voucherGenerationSettings:
           SqliteVoucherGenerationSettingsRepository(database),
       voucherIssuers: voucherIssuers,
       voucherIssuance: voucherIssuance,
+      voucherVerifiers: voucherVerifiers,
+      verificationSessions: verificationSessions,
+      voucherVerification: voucherVerification,
       vouchers: voucherRepository,
-      operations: SqliteOperationRepository(database),
+      operations: operationRepository,
       audit: audit,
       history: history,
       integrationRegistry: integrationRegistry,

@@ -3,6 +3,7 @@ import '../../history/data/audit_repository.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
 import '../../vouchers/data/voucher_repository.dart';
+import '../../vouchers/domain/voucher_draft.dart';
 import '../data/voucher_issuer_registry.dart';
 import '../domain/router_voucher_issuer.dart';
 
@@ -23,6 +24,7 @@ enum VoucherIssuanceStatus {
   draftBatchRouterMismatch,
   draftBatchIncomplete,
   responseInvalid,
+  alreadyAttempted,
 }
 
 class VoucherIssuanceResult {
@@ -171,7 +173,10 @@ class VoucherIssuanceService {
       );
     }
 
-    final drafts = await _vouchers.getDraftCodesForIssuance(draftBatch.id);
+    // Decryption happens before the one-shot claim. A local vault failure
+    // therefore does not consume the batch's network issuance attempt.
+    final drafts = await _vouchers.getDraftCodesForIssuance(draftBatch.id)
+        .catchError((_) => <VoucherDraftSecret>[]);
     if (drafts.length != draftBatch.requestedCount ||
         drafts.isEmpty ||
         drafts.any((draft) => draft.code.isEmpty)) {
@@ -182,6 +187,20 @@ class VoucherIssuanceService {
         checkedAt: checkedAt,
         requestedCount: draftBatch.requestedCount,
         unknownCount: draftBatch.requestedCount,
+      );
+    }
+
+    final claimed = await _vouchers.claimDraftBatchForIssuance(
+      batchId: draftBatch.id,
+      issuerId: issuer.id,
+    );
+    if (!claimed) {
+      return _record(
+        profileId: profile.id,
+        issuerId: issuer.id,
+        status: VoucherIssuanceStatus.alreadyAttempted,
+        checkedAt: checkedAt,
+        requestedCount: drafts.length,
       );
     }
 
@@ -206,6 +225,7 @@ class VoucherIssuanceService {
       var rejected = 0;
       var unknown = 0;
       var responseInvalid = false;
+      final confirmations = <VoucherDraftIssueConfirmation>[];
 
       for (final item in response.items) {
         if (!expectedIds.contains(item.draftId) || !seenIds.add(item.draftId)) {
@@ -215,6 +235,12 @@ class VoucherIssuanceService {
         switch (item.status) {
           case VoucherIssueItemStatus.confirmedIssued:
             confirmed++;
+            confirmations.add(
+              VoucherDraftIssueConfirmation(
+                draftId: item.draftId,
+                providerReference: item.providerVoucherReference,
+              ),
+            );
             break;
           case VoucherIssueItemStatus.rejected:
             rejected++;
@@ -224,11 +250,15 @@ class VoucherIssuanceService {
             break;
         }
       }
-      if (seenIds.length != expectedIds.length) {
-        responseInvalid = true;
-      }
+      if (seenIds.length != expectedIds.length) responseInvalid = true;
 
       if (responseInvalid) {
+        await _vouchers.finalizeDraftBatchIssuance(
+          batchId: draftBatch.id,
+          issuerId: issuer.id,
+          state: 'indeterminate',
+          confirmedItems: const [],
+        );
         return _record(
           profileId: profile.id,
           issuerId: issuer.id,
@@ -239,18 +269,32 @@ class VoucherIssuanceService {
         );
       }
 
-      final status = confirmed == drafts.length
-          ? VoucherIssuanceStatus.completed
-          : confirmed > 0
-              ? VoucherIssuanceStatus.partiallyCompleted
-              : unknown > 0
-                  ? VoucherIssuanceStatus.indeterminate
+      final state = unknown > 0
+          ? 'indeterminate'
+          : confirmed == drafts.length
+              ? 'completed'
+              : confirmed > 0
+                  ? 'partial'
+                  : 'rejected';
+      await _vouchers.finalizeDraftBatchIssuance(
+        batchId: draftBatch.id,
+        issuerId: issuer.id,
+        state: state,
+        confirmedItems: confirmations,
+      );
+
+      final resultStatus = unknown > 0
+          ? VoucherIssuanceStatus.indeterminate
+          : confirmed == drafts.length
+              ? VoucherIssuanceStatus.completed
+              : confirmed > 0
+                  ? VoucherIssuanceStatus.partiallyCompleted
                   : VoucherIssuanceStatus.rejected;
 
       return _record(
         profileId: profile.id,
         issuerId: issuer.id,
-        status: status,
+        status: resultStatus,
         checkedAt: checkedAt,
         requestedCount: drafts.length,
         confirmedCount: confirmed,
@@ -259,8 +303,18 @@ class VoucherIssuanceService {
         items: response.items,
       );
     } catch (_) {
-      // A network exception does not prove that the router rejected the batch.
-      // Keep this result indeterminate to avoid unsafe blind resubmission.
+      // A network or local persistence exception cannot prove router rejection.
+      // The batch remains one-shot and is never blindly submitted again.
+      try {
+        await _vouchers.finalizeDraftBatchIssuance(
+          batchId: draftBatch.id,
+          issuerId: issuer.id,
+          state: 'indeterminate',
+          confirmedItems: const [],
+        );
+      } catch (_) {
+        // Keeping the batch in "in_progress" still blocks another submission.
+      }
       return _record(
         profileId: profile.id,
         issuerId: issuer.id,

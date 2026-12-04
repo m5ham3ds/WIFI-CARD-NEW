@@ -378,6 +378,79 @@ class AppStrings {
   String get diagnosticCopy => _value('Copy safe report', 'نسخ التقرير المنقّح');
   String get diagnosticCopied => _value('Safe diagnostic report copied.', 'تم نسخ تقرير التشخيص المنقّح.');
   String get diagnosticLoadFailed => _value('Could not collect local diagnostics.', 'تعذر جمع معلومات التشخيص المحلية.');
+
+  String get backupTitle => _value('Encrypted backup', 'نسخة احتياطية مشفرة');
+  String get backupDescription => _value(
+        'Create a password-protected copy of router profiles, voucher inventory, drafts and history. Router credentials and device lock keys are not included.',
+        'أنشئ نسخة محمية بكلمة مرور من ملفات الراوتر ومخزون البطاقات والمسودات والسجل. لا تتضمن بيانات اعتماد الراوتر أو مفاتيح قفل الجهاز.',
+      );
+  String get backupCreate => _value('Create backup file', 'إنشاء ملف نسخة احتياطية');
+  String get backupRestore => _value('Restore backup file', 'استعادة ملف نسخة احتياطية');
+  String get backupPassword => _value('Backup password', 'كلمة مرور النسخة');
+  String get backupConfirmPassword => _value('Confirm backup password', 'تأكيد كلمة مرور النسخة');
+  String get backupPasswordTooShort => _value('Use at least 12 characters.', 'استخدم 12 محرفاً على الأقل.');
+  String get backupPasswordMismatch => _value('The passwords do not match.', 'كلمتا المرور غير متطابقتين.');
+  String get backupRestoreWarning => _value(
+        'Restoring replaces the local database records. Existing router credentials and the device PIN are not changed. Continue only if this is the backup you intend to restore.',
+        'الاستعادة تستبدل سجلات قاعدة البيانات المحلية. لن تتغير بيانات اعتماد الراوتر الموجودة أو رمز PIN للجهاز. تابع فقط إذا كان هذا هو ملف النسخة المقصود.',
+      );
+  String get backupCreated => _value('Encrypted backup saved.', 'تم حفظ النسخة الاحتياطية المشفرة.');
+  String get backupRestored => _value('Backup restored. Reopen the app to refresh every section.', 'تمت استعادة النسخة. أعد فتح التطبيق لتحديث جميع الأقسام.');
+  String get backupCancelled => _value('No backup changes were made.', 'لم يتم إجراء أي تغيير على النسخة.');
+  String get backupFailed => _value('The backup operation could not be completed.', 'تعذر إكمال عملية النسخ الاحتياطي.');
+  String get backupPasswordRequired => _value('Enter the backup password.', 'أدخل كلمة مرور النسخة.');
+  String get retentionTitle => _value('History retention', 'الاحتفاظ بالسجل');
+  String get retentionDescription => _value(
+        'Choose how long completed task records and audit events stay on this device. Voucher inventory and saved drafts are never removed by retention.',
+        'حدد مدة الاحتفاظ بسجلات المهام المكتملة وأحداث التدقيق على هذا الجهاز. لا يحذف الاحتفاظ مخزون البطاقات أو المسودات المحفوظة.',
+      );
+  String get retentionAudit => _value('Audit event retention', 'مدة الاحتفاظ بأحداث التدقيق');
+  String get retentionOperations => _value('Completed task retention', 'مدة الاحتفاظ بالمهام المكتملة');
+  String get retentionNever => _value('Keep indefinitely', 'الاحتفاظ دون مدة محددة');
+  String get retentionThirtyDays => _value('30 days', '30 يوماً');
+  String get retentionNinetyDays => _value('90 days', '90 يوماً');
+  String get retentionOneYear => _value('1 year', 'سنة واحدة');
+  String get retentionThreeYears => _value('3 years', '3 سنوات');
+  String get retentionSave => _value('Save retention policy', 'حفظ سياسة الاحتفاظ');
+  String get retentionConfirm => _value(
+        'This policy may permanently delete older completed history records. Continue?',
+        'قد تؤدي هذه السياسة إلى حذف سجلات تاريخية مكتملة وقديمة نهائياً. هل تريد المتابعة؟',
+      );
+  String get retentionSaved => _value('Retention policy saved.', 'تم حفظ سياسة الاحتفاظ.');
+  String get retentionFailed => _value('Could not save the retention policy.', 'تعذر حفظ سياسة الاحتفاظ.');
+
+
+  String get verificationTitle => _value('Authorized verification', 'التحقق المصرح');
+  String get verificationDescription => _value(
+        'Verify only vouchers with confirmed issuance, using a registered HTTPS administrative verifier. This does not submit codes to captive-portal login forms.',
+        'تحقق فقط من البطاقات التي تأكد إصدارها، عبر موصل تحقق إداري HTTPS مسجل. لا يرسل هذا القسم الرموز إلى نماذج بوابات الدخول.',
+      );
+  String get verificationRouter => _value('Router profile', 'ملف الراوتر');
+  String get verificationChooseRouter => _value('Choose router', 'اختر الراوتر');
+  String get verificationNoRouters => _value('No active official-API router profiles are available.', 'لا توجد ملفات راوتر نشطة ومعدة لاستخدام API رسمي.');
+  String get verificationNoVouchers => _value('No provider-confirmed vouchers exist for this router.', 'لا توجد بطاقات مؤكدة الإصدار لهذا الراوتر.');
+  String get verificationNoVerifier => _value('No compatible verification adapter is installed. Network verification is unavailable.', 'لا يوجد موصل تحقق متوافق مثبت. التحقق الشبكي غير متاح.');
+  String get verificationStart => _value('Verify selected vouchers', 'التحقق من البطاقات المحددة');
+  String get verificationSelectFirst => _value('Select at least one issued voucher.', 'حدد بطاقة صادرة واحدة على الأقل.');
+  String get verificationMaxSelection => _value('Select no more than 500 vouchers per session.', 'لا تحدد أكثر من 500 بطاقة في الجلسة الواحدة.');
+  String get verificationSessions => _value('Recent verification sessions', 'جلسات التحقق الأخيرة');
+  String get verificationNoSessions => _value('No verification sessions have been recorded.', 'لم يتم تسجيل جلسات تحقق بعد.');
+  String get verificationLoadFailed => _value('Could not load verification sessions or issued vouchers.', 'تعذر تحميل جلسات التحقق أو البطاقات الصادرة.');
+  String get verificationComplete => _value('Verification completed.', 'اكتمل التحقق.');
+  String get verificationPartial => _value('Verification completed with unresolved results.', 'اكتمل التحقق مع وجود نتائج غير محسومة.');
+  String get verificationIndeterminate => _value('The provider response was incomplete or the connection outcome is unknown. No retry was sent.', 'كانت استجابة الموصل غير مكتملة أو نتيجة الاتصال غير محسومة. لم تتم إعادة المحاولة.');
+  String get verificationFailed => _value('The verification operation could not be completed.', 'تعذر إكمال عملية التحقق.');
+  String get verificationStatusRunning => _value('Running', 'قيد التنفيذ');
+  String get verificationStatusCompleted => _value('Completed', 'مكتملة');
+  String get verificationStatusPartial => _value('Partial', 'جزئية');
+  String get verificationStatusIndeterminate => _value('Indeterminate', 'غير محسومة');
+  String get verificationStatusFailed => _value('Failed', 'فشلت');
+  String get verificationValid => _value('Valid', 'صالحة');
+  String get verificationInvalid => _value('Invalid', 'غير صالحة');
+  String get verificationSuspended => _value('Suspended', 'موقوفة');
+  String get verificationResultUnknown => _value('Unknown', 'غير محسومة');
+  String get verificationSelectedCount => _value('Selected', 'المحدد');
+
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;
 }

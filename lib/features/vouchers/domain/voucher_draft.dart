@@ -67,3 +67,15 @@ class VoucherDraftSecret {
   final String draftId;
   final String code;
 }
+
+/// Provider-confirmed issuance data used to transfer an encrypted draft into
+/// the issued-voucher inventory without exposing or re-encrypting its code.
+class VoucherDraftIssueConfirmation {
+  const VoucherDraftIssueConfirmation({
+    required this.draftId,
+    this.providerReference,
+  });
+
+  final String draftId;
+  final String? providerReference;
+}

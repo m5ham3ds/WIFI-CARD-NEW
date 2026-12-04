@@ -17,6 +17,9 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
     'locale': 'ar',
     'theme_mode': 'dark',
     'accent_color': 'red',
+    // Zero means retain indefinitely; deletion is always an explicit action.
+    'audit_retention_days': '0',
+    'operation_retention_days': '0',
   };
 
   @override

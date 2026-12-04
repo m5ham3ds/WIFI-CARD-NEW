@@ -8,7 +8,7 @@ class AppDatabase {
   AppDatabase();
 
   static const String databaseFileName = 'wifi_card_local.db';
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
 
   Database? _database;
   Future<Database>? _opening;

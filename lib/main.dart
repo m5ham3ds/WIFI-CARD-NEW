@@ -26,6 +26,11 @@ Future<void> main() async {
         voucherGenerationSettingsRepository: services.voucherGenerationSettings,
         operationRepository: services.operations,
         secureCredentialStore: services.secureCredentials,
+        backupService: services.backup,
+        settingsRepository: services.settings,
+        retentionService: services.retention,
+        verificationSessions: services.verificationSessions,
+        verificationService: services.voucherVerification,
       ),
     );
   } catch (_) {
