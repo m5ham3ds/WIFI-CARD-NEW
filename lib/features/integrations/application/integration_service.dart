@@ -12,6 +12,7 @@ enum IntegrationStatus {
   unavailable,
   connectorMissing,
   credentialsMissing,
+  insecureTransport,
   profileMissing,
   profileInactive,
   notOfficialApi,
@@ -81,6 +82,15 @@ class IntegrationService {
         status: IntegrationStatus.notOfficialApi,
         checkedAt: checkedAt,
         message: 'The profile is not configured for an official admin API.',
+      );
+    }
+
+    if (profile.protocol != RouterProtocol.https) {
+      return _record(
+        profileId: profile.id,
+        status: IntegrationStatus.insecureTransport,
+        checkedAt: checkedAt,
+        message: 'Official administrative connectors require HTTPS.',
       );
     }
 

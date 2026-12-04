@@ -74,6 +74,7 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
         IntegrationStatus.unavailable => s.integrationUnavailable,
         IntegrationStatus.connectorMissing => s.integrationAdapterMissing,
         IntegrationStatus.credentialsMissing => s.integrationCredentialsMissing,
+        IntegrationStatus.insecureTransport => s.integrationInsecureTransport,
         IntegrationStatus.profileMissing => s.integrationProfileMissing,
         IntegrationStatus.profileInactive => s.integrationProfileInactive,
         IntegrationStatus.notOfficialApi => s.integrationNotOfficial,

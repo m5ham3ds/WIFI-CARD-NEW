@@ -60,13 +60,14 @@ class AppServices {
     final audit = AuditRepository(database);
     final codeProtector = VoucherCodeProtector();
     final history = SqliteHistoryRepository(database);
+    final routerProfiles = SqliteRouterProfileRepository(
+      database,
+      auditRepository: audit,
+      credentialStore: secureCredentials,
+    );
     final integrationRegistry = IntegrationRegistry();
     final integrations = IntegrationService(
-      routerProfiles: SqliteRouterProfileRepository(
-        database,
-        auditRepository: audit,
-        credentialStore: secureCredentials,
-      ),
+      routerProfiles: routerProfiles,
       credentialStore: secureCredentials,
       auditRepository: audit,
       registry: integrationRegistry,
@@ -83,11 +84,7 @@ class AppServices {
       appLock: appLock,
       settings: settings,
       secureCredentials: secureCredentials,
-      routerProfiles: SqliteRouterProfileRepository(
-        database,
-        auditRepository: audit,
-        credentialStore: secureCredentials,
-      ),
+      routerProfiles: routerProfiles,
       vouchers: VoucherRepository(
         database,
         codeProtector: codeProtector,

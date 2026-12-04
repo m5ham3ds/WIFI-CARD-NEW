@@ -752,6 +752,18 @@ class _RouterProfileEditorDialogState
                     if (value != null) setState(() => _integrationKind = value);
                   },
                 ),
+                if (_integrationKind == RouterIntegrationKind.officialAdminApi) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      strings.officialAdminApiNote,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _descriptionController,

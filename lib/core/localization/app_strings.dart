@@ -102,6 +102,7 @@ class AppStrings {
   String get integrationKind => _value('Management type', 'نوع الإدارة');
   String get manualProfile => _value('Manual profile', 'ملف يدوي');
   String get officialAdminApi => _value('Official admin API', 'واجهة API إدارية رسمية');
+  String get officialAdminApiNote => _value('This setting records your intent only. A documented HTTPS adapter must be installed before any network request can run.', 'يسجل هذا الخيار نوع التكامل فقط. يجب توفر موصل HTTPS موثق قبل تنفيذ أي طلب شبكي.');
   String get username => _value('Username', 'اسم المستخدم');
   String get password => _value('Password', 'كلمة المرور');
   String get apiToken => _value('API token', 'رمز API');
@@ -320,6 +321,7 @@ class AppStrings {
   String get integrationUnavailable => _value('The connector or secure credential store is unavailable.', 'الموصل أو التخزين الآمن لبيانات الاعتماد غير متاح.');
   String get integrationAdapterMissing => _value('No compatible official API adapter is installed.', 'لا يوجد موصل API رسمي متوافق مثبت.');
   String get integrationCredentialsMissing => _value('Save administrative credentials in the router profile first.', 'احفظ بيانات الاعتماد الإدارية في ملف الراوتر أولاً.');
+  String get integrationInsecureTransport => _value('HTTPS is required for official administrative API connections.', 'يلزم استخدام HTTPS لاتصالات API الإدارية الرسمية.');
   String get integrationProfileMissing => _value('The router profile could not be found.', 'تعذر العثور على ملف الراوتر.');
   String get integrationProfileInactive => _value('This router profile is disabled.', 'ملف الراوتر هذا معطّل.');
   String get integrationNotOfficial => _value('This profile is not configured for an official API.', 'ملف الراوتر غير معدّ لاستخدام API رسمي.');
