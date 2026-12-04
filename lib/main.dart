@@ -16,6 +16,7 @@ Future<void> main() async {
     runApp(
       WifiCardApp(
         controller: controller,
+        appLockService: services.appLock,
         dashboardSummaryRepository: services.dashboardSummary,
         routerProfileRepository: services.routerProfiles,
         voucherRepository: services.vouchers,

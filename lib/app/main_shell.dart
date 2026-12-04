@@ -9,6 +9,7 @@ import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/operations/data/operation_repository.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
+import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/vouchers/presentation/voucher_inventory_page.dart';
@@ -18,6 +19,7 @@ class MainShell extends StatefulWidget {
   const MainShell({
     super.key,
     required this.controller,
+    required this.appLockService,
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
     required this.voucherRepository,
@@ -26,6 +28,7 @@ class MainShell extends StatefulWidget {
   });
 
   final AppController controller;
+  final AppLockService appLockService;
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
@@ -46,7 +49,7 @@ class _MainShellState extends State<MainShell> {
   Future<void> _openSettings() {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(controller: widget.controller),
+        builder: (_) => SettingsPage(controller: widget.controller, appLockService: widget.appLockService),
       ),
     );
   }

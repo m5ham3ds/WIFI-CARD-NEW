@@ -1,3 +1,4 @@
+import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../core/security/voucher_code_protector.dart';
 import '../core/storage/app_database.dart';
@@ -16,6 +17,7 @@ import '../features/vouchers/data/voucher_repository.dart';
 class AppServices {
   AppServices._({
     required this.database,
+    required this.appLock,
     required this.settings,
     required this.secureCredentials,
     required this.routerProfiles,
@@ -26,6 +28,7 @@ class AppServices {
   });
 
   final AppDatabase database;
+  final AppLockService appLock;
   final AppSettingsRepository settings;
   final SecureCredentialStore secureCredentials;
   final RouterProfileRepository routerProfiles;
@@ -39,12 +42,15 @@ class AppServices {
     await database.database;
 
     final settings = SqliteAppSettingsRepository(database);
+    final appLock = AppLockService();
+    await appLock.initialize();
     final secureCredentials = SecureCredentialStore();
     final audit = AuditRepository(database);
     final codeProtector = VoucherCodeProtector();
 
     return AppServices._(
       database: database,
+      appLock: appLock,
       settings: settings,
       secureCredentials: secureCredentials,
       routerProfiles: SqliteRouterProfileRepository(

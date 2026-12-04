@@ -6,6 +6,8 @@ import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../core/security/app_lock_gate.dart';
+import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
@@ -14,6 +16,7 @@ class WifiCardApp extends StatelessWidget {
   const WifiCardApp({
     super.key,
     required this.controller,
+    required this.appLockService,
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
     required this.voucherRepository,
@@ -22,6 +25,7 @@ class WifiCardApp extends StatelessWidget {
   });
 
   final AppController controller;
+  final AppLockService appLockService;
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
@@ -45,13 +49,17 @@ class WifiCardApp extends StatelessWidget {
             AppStrings.delegate,
             ...GlobalMaterialLocalizations.delegates,
           ],
-          home: MainShell(
-            controller: controller,
+          home: AppLockGate(
+            service: appLockService,
+            child: MainShell(
+              controller: controller,
+              appLockService: appLockService,
             dashboardSummaryRepository: dashboardSummaryRepository,
             routerProfileRepository: routerProfileRepository,
             voucherRepository: voucherRepository,
             operationRepository: operationRepository,
-            secureCredentialStore: secureCredentialStore,
+              secureCredentialStore: secureCredentialStore,
+            ),
           ),
         );
       },

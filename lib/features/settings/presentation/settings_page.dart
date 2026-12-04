@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_controller.dart';
 import '../../../core/localization/app_strings.dart';
+import '../../../core/security/app_lock_service.dart';
+import '../../../core/security/app_lock_settings_card.dart';
 import '../../../core/theme/app_palette.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.controller});
+  const SettingsPage({super.key, required this.controller, required this.appLockService});
 
   final AppController controller;
+  final AppLockService appLockService;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +27,8 @@ class SettingsPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
+              AppLockSettingsCard(service: appLockService),
+              const SizedBox(height: 14),
               _SettingsGroup(
                 title: strings.appearance,
                 child: SegmentedButton<ThemeMode>(
