@@ -81,7 +81,7 @@ class _OperationsPageState extends State<OperationsPage> {
         sourceLabel: input.source,
         routerProfileId: input.router?.id,
         routerNameSnapshot: input.router?.name,
-        totalItems: input.totalItems,
+        totalItems: input.total,
       );
       await _load();
       if (mounted) _message(strings.operationCreated);

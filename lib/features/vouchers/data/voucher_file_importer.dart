@@ -79,9 +79,8 @@ abstract final class VoucherFileImporter {
   }
 
   static List<ParsedVoucherRow> _parseTextLines(String text) {
-    final lines = text.split(RegExp(r'
-||
-'));
+    final lines = text.split(RegExp(r'\r\n?|\n'));
+
     final result = <ParsedVoucherRow>[];
 
     for (var index = 0; index < lines.length; index++) {
@@ -110,7 +109,7 @@ abstract final class VoucherFileImporter {
         .toList(growable: false);
     final matchingHeader = header.indexWhere(
       (value) => _codeHeaders.contains(
-        value.replaceAll(RegExp(r'[s-]+'), '_'),
+        value.replaceAll(RegExp(r'[\s-]+'), '_'),
       ),
     );
 

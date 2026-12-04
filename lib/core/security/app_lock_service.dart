@@ -123,7 +123,7 @@ class AppLockService extends ChangeNotifier {
         final attempts = r.failures + 1;
         DateTime? until;
         if (attempts >= 5) {
-          final exponent = math.min(attempts - 5, 7);
+          final exponent = math.min(attempts - 5, 7).toInt();
           final seconds = math.min(30 * (1 << exponent), 3600).toInt();
           until = now.add(Duration(seconds: seconds));
         }
