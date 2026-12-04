@@ -53,3 +53,17 @@ class VoucherDraft {
         createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at']! as int),
       );
 }
+
+
+/// Plaintext draft data is returned only to the issuance service after it has
+/// validated the router profile and the registered provider adapter.
+/// Never store this object or write its code field to logs.
+class VoucherDraftSecret {
+  const VoucherDraftSecret({
+    required this.draftId,
+    required this.code,
+  });
+
+  final String draftId;
+  final String code;
+}

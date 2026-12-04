@@ -255,6 +255,36 @@ class VoucherRepository {
     return rows.map(VoucherDraftBatch.fromDatabaseMap).toList(growable: false);
   }
 
+  Future<VoucherDraftBatch?> getDraftBatchById(String batchId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'voucher_generation_batches',
+      where: 'id = ?',
+      whereArgs: [batchId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return VoucherDraftBatch.fromDatabaseMap(rows.single);
+  }
+
+  /// Reveals draft values for one explicitly authorized issuance call.
+  /// Callers must validate the target router and connector before invoking it.
+  Future<List<VoucherDraftSecret>> getDraftCodesForIssuance(
+    String batchId,
+  ) async {
+    final drafts = await getDraftsByBatch(batchId);
+    final secrets = <VoucherDraftSecret>[];
+    for (final draft in drafts) {
+      secrets.add(
+        VoucherDraftSecret(
+          draftId: draft.id,
+          code: await revealDraftCode(draft.id),
+        ),
+      );
+    }
+    return List.unmodifiable(secrets);
+  }
+
   Future<List<VoucherDraft>> getDraftsByBatch(String batchId) async {
     final db = await _database.database;
     final rows = await db.query(

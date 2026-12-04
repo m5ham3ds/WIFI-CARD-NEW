@@ -7,7 +7,9 @@ import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/history/data/audit_repository.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/integrations/data/integration_registry.dart';
+import '../features/integrations/data/voucher_issuer_registry.dart';
 import '../features/integrations/application/integration_service.dart';
+import '../features/integrations/application/voucher_issuance_service.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../features/operations/data/operation_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
@@ -28,6 +30,8 @@ class AppServices {
     required this.routerProfiles,
     required this.vouchers,
     required this.voucherGenerationSettings,
+    required this.voucherIssuers,
+    required this.voucherIssuance,
     required this.operations,
     required this.audit,
     required this.history,
@@ -44,6 +48,8 @@ class AppServices {
   final RouterProfileRepository routerProfiles;
   final VoucherRepository vouchers;
   final VoucherGenerationSettingsRepository voucherGenerationSettings;
+  final VoucherIssuerRegistry voucherIssuers;
+  final VoucherIssuanceService voucherIssuance;
   final OperationRepository operations;
   final AuditRepository audit;
   final HistoryRepository history;
@@ -69,11 +75,24 @@ class AppServices {
       credentialStore: secureCredentials,
     );
     final integrationRegistry = IntegrationRegistry();
+    final voucherIssuers = VoucherIssuerRegistry();
     final integrations = IntegrationService(
       routerProfiles: routerProfiles,
       credentialStore: secureCredentials,
       auditRepository: audit,
       registry: integrationRegistry,
+    );
+    final voucherRepository = VoucherRepository(
+      database,
+      codeProtector: codeProtector,
+      auditRepository: audit,
+    );
+    final voucherIssuance = VoucherIssuanceService(
+      routerProfiles: routerProfiles,
+      credentialStore: secureCredentials,
+      vouchers: voucherRepository,
+      registry: voucherIssuers,
+      auditRepository: audit,
     );
     final diagnostics = DiagnosticsService(
       database: database,
@@ -90,11 +109,9 @@ class AppServices {
       routerProfiles: routerProfiles,
       voucherGenerationSettings:
           SqliteVoucherGenerationSettingsRepository(database),
-      vouchers: VoucherRepository(
-        database,
-        codeProtector: codeProtector,
-        auditRepository: audit,
-      ),
+      voucherIssuers: voucherIssuers,
+      voucherIssuance: voucherIssuance,
+      vouchers: voucherRepository,
       operations: SqliteOperationRepository(database),
       audit: audit,
       history: history,
