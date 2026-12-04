@@ -185,6 +185,207 @@ class VerificationSessionRepository {
     });
   }
 
+  /// Persists one response immediately so later interruption cannot erase it.
+  /// Only provider-confirmed vouchers belonging to this router are eligible.
+  Future<void> recordItemResult({
+    required String sessionId,
+    required RouterVoucherVerificationItemResult item,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final sessions = await txn.query(
+        'verification_sessions',
+        columns: ['status', 'router_profile_id', 'verifier_id'],
+        where: 'id = ?',
+        whereArgs: [sessionId],
+        limit: 1,
+      );
+      if (sessions.isEmpty || sessions.single['status'] != 'running') {
+        throw StateError('Verification session is not running.');
+      }
+
+      final routerProfileId =
+          sessions.single['router_profile_id']! as String;
+      final eligible = await txn.query(
+        'vouchers',
+        columns: ['id'],
+        where: 'id = ? AND issuance_confirmed = 1 AND router_profile_id = ?',
+        whereArgs: [item.voucherId, routerProfileId],
+        limit: 1,
+      );
+      if (eligible.isEmpty) {
+        throw StateError(
+          'Result does not belong to a provider-confirmed voucher for this router.',
+        );
+      }
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final verifierId = sessions.single['verifier_id']! as String;
+      await txn.insert('verification_session_items', {
+        'id': const Uuid().v4(),
+        'session_id': sessionId,
+        'voucher_id': item.voucherId,
+        'result_status': item.status.name,
+        'safe_message': SensitiveDataRedactor.redact(item.safeMessage),
+        'provider_reference': item.providerReference == null
+            ? null
+            : SensitiveDataRedactor.redact(item.providerReference!),
+        'verified_at': now,
+      });
+
+      await txn.update(
+        'vouchers',
+        {
+          'verification_status': item.status.name,
+          'verification_source': verifierId,
+          'verified_at': now,
+          'updated_at': now,
+        },
+        where: 'id = ? AND issuance_confirmed = 1 AND router_profile_id = ?',
+        whereArgs: [item.voucherId, routerProfileId],
+      );
+
+      final counter = switch (item.status) {
+        VoucherVerificationItemStatus.valid => 'valid_count',
+        VoucherVerificationItemStatus.invalid => 'invalid_count',
+        VoucherVerificationItemStatus.suspended => 'suspended_count',
+        VoucherVerificationItemStatus.unknown => 'unknown_count',
+      };
+      final changed = await txn.rawUpdate(
+        'UPDATE verification_sessions SET $counter = $counter + 1 '
+        "WHERE id = ? AND status = 'running'",
+        [sessionId],
+      );
+      if (changed != 1) {
+        throw StateError('Verification session changed while recording a result.');
+      }
+    });
+  }
+
+  /// Completes only after each requested voucher has one persisted result.
+  Future<VerificationSessionStatus> finishRecorded({
+    required String sessionId,
+  }) async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'verification_sessions',
+        columns: [
+          'status',
+          'requested_count',
+          'valid_count',
+          'invalid_count',
+          'suspended_count',
+          'unknown_count',
+        ],
+        where: 'id = ?',
+        whereArgs: [sessionId],
+        limit: 1,
+      );
+      if (rows.isEmpty || rows.single['status'] != 'running') {
+        throw StateError('Verification session is not running.');
+      }
+
+      final row = rows.single;
+      final requested = row['requested_count']! as int;
+      final itemRows = await txn.rawQuery(
+        'SELECT COUNT(*) AS item_count FROM verification_session_items '
+        'WHERE session_id = ?',
+        [sessionId],
+      );
+      final itemCount = itemRows.single['item_count']! as int;
+      if (itemCount != requested) {
+        throw const FormatException(
+          'A session cannot finish until every requested voucher has a stored result.',
+        );
+      }
+
+      final unknown = row['unknown_count']! as int;
+      final finalStatus = unknown == 0
+          ? VerificationSessionStatus.completed
+          : VerificationSessionStatus.partial;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await txn.update(
+        'verification_sessions',
+        {
+          'status': finalStatus.name,
+          'finished_at': now,
+        },
+        where: "id = ? AND status = 'running'",
+        whereArgs: [sessionId],
+      );
+      await _auditRepository.insertInTransaction(
+        txn,
+        entityType: 'verification_session',
+        entityId: sessionId,
+        action: finalStatus.name,
+        summary: 'Authorized verification session finalized',
+        safeMetadata: {
+          'valid': row['valid_count'],
+          'invalid': row['invalid_count'],
+          'suspended': row['suspended_count'],
+          'unknown': unknown,
+          'processed': itemCount,
+        },
+      );
+      return finalStatus;
+    });
+  }
+
+  /// Finalizes fully recorded sessions after process death; incomplete ones
+  /// become indeterminate and are never sent again automatically.
+  Future<int> recoverInterruptedSessions() async {
+    final db = await _database.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'verification_sessions',
+        where: "status = 'running'",
+      );
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final row in rows) {
+        final id = row['id']! as String;
+        final requested = row['requested_count']! as int;
+        final itemRows = await txn.rawQuery(
+          'SELECT COUNT(*) AS item_count FROM verification_session_items '
+          'WHERE session_id = ?',
+          [id],
+        );
+        final itemCount = itemRows.single['item_count']! as int;
+        final unknown = row['unknown_count']! as int;
+        final recoveredStatus = itemCount == requested
+            ? unknown == 0
+                ? VerificationSessionStatus.completed
+                : VerificationSessionStatus.partial
+            : VerificationSessionStatus.indeterminate;
+
+        await txn.update(
+          'verification_sessions',
+          {
+            'status': recoveredStatus.name,
+            'finished_at': now,
+          },
+          where: "id = ? AND status = 'running'",
+          whereArgs: [id],
+        );
+        await _auditRepository.insertInTransaction(
+          txn,
+          entityType: 'verification_session',
+          entityId: id,
+          action: 'recovered_session',
+          summary: itemCount == requested
+              ? 'Interrupted session had all item results persisted and was finalized.'
+              : 'Interrupted session was marked indeterminate; no remote request was repeated.',
+          safeMetadata: {
+            'requested': requested,
+            'processed': itemCount,
+            'status': recoveredStatus.name,
+          },
+        );
+      }
+      return rows.length;
+    });
+  }
+
   Future<void> markUncertain({
     required String sessionId,
     required VerificationSessionStatus status,

@@ -427,6 +427,25 @@ class AppStrings {
 
 
   String get verificationTitle => _value('Authorized verification', 'التحقق المصرح');
+  String get verificationLiveProgress => _value('Live session progress', 'تقدم الجلسة المباشر');
+  String verificationProgressCount(int completed, int requested) =>
+      _value('$completed of $requested completed', 'اكتمل $completed من $requested');
+  String get verificationPause => _value('Pause', 'إيقاف مؤقت');
+  String get verificationResume => _value('Resume', 'استئناف');
+  String get verificationCancelAfterCurrent =>
+      _value('Cancel after current request', 'الإلغاء بعد الطلب الحالي');
+  String get verificationPaused =>
+      _value('Paused at a safe checkpoint', 'متوقف مؤقتاً عند نقطة آمنة');
+  String get verificationWaitingForWifi =>
+      _value('Waiting for Wi-Fi before the next request', 'بانتظار Wi-Fi قبل الطلب التالي');
+  String get verificationCancelling =>
+      _value('Cancelling at the next safe checkpoint', 'سيتم الإلغاء عند نقطة التوقف الآمنة التالية');
+  String get verificationCancelled =>
+      _value('Session cancelled. Recorded results were kept.', 'أُلغيت الجلسة مع الاحتفاظ بالنتائج المسجلة.');
+  String get verificationWifiRequired =>
+      _value('Connect to Wi-Fi before starting verification.', 'اتصل بشبكة Wi-Fi قبل بدء التحقق.');
+  String get verificationAlreadyRunning =>
+      _value('A verification session is already running.', 'توجد جلسة تحقق قيد التشغيل بالفعل.');
   String get verificationDescription => _value(
         'Verify only vouchers with confirmed issuance, using a registered HTTPS administrative verifier. This does not submit codes to captive-portal login forms.',
         'تحقق فقط من البطاقات التي تأكد إصدارها، عبر موصل تحقق إداري HTTPS مسجل. لا يرسل هذا القسم الرموز إلى نماذج بوابات الدخول.',

@@ -5,6 +5,7 @@ import '../../../core/theme/app_palette.dart';
 import '../../integrations/application/voucher_verification_service.dart';
 import '../../operations/data/verification_session_repository.dart';
 import '../../operations/domain/verification_session.dart';
+import '../application/verification_session_control.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
 import '../../vouchers/data/voucher_repository.dart';
@@ -39,6 +40,8 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
   bool _loading = true;
   bool _busy = false;
   bool _failed = false;
+  VerificationSessionControl? _activeControl;
+  VerificationSessionProgress? _progress;
 
   List<RouterProfile> get _eligibleRouters => _routers
       .where((router) =>
@@ -147,7 +150,12 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
       return;
     }
 
-    setState(() => _busy = true);
+    final control = VerificationSessionControl();
+    setState(() {
+      _busy = true;
+      _activeControl = control;
+      _progress = null;
+    });
     try {
       final selectedIds = _vouchers
           .where((voucher) => _selectedVoucherIds.contains(voucher.id))
@@ -156,6 +164,11 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
       final result = await widget.verificationService.verifyIssuedVouchers(
         routerProfileId: routerId,
         voucherIds: selectedIds,
+        control: control,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _progress = progress);
+        },
       );
       if (!mounted) return;
 
@@ -166,6 +179,9 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
         VoucherVerificationStartStatus.verifierMissing => strings.verificationNoVerifier,
         VoucherVerificationStartStatus.vouchersNotConfirmed => strings.verificationNoVouchers,
         VoucherVerificationStartStatus.invalidSelection => strings.verificationSelectFirst,
+        VoucherVerificationStartStatus.cancelled => strings.verificationCancelled,
+        VoucherVerificationStartStatus.wifiUnavailable => strings.verificationWifiRequired,
+        VoucherVerificationStartStatus.alreadyRunning => strings.verificationAlreadyRunning,
         VoucherVerificationStartStatus.failed ||
         VoucherVerificationStartStatus.profileMissing ||
         VoucherVerificationStartStatus.profileInactive ||
@@ -177,14 +193,20 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
           strings.verificationFailed,
       };
       final isError = result.status != VoucherVerificationStartStatus.completed &&
-          result.status != VoucherVerificationStartStatus.partial;
+          result.status != VoucherVerificationStartStatus.partial &&
+          result.status != VoucherVerificationStartStatus.cancelled;
       _message(message, error: isError);
       _selectedVoucherIds.clear();
       await _load();
     } catch (_) {
       if (mounted) _message(strings.verificationFailed, error: true);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _activeControl = null;
+        });
+      }
     }
   }
 
@@ -267,6 +289,109 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
                             ),
                       ),
                       const SizedBox(height: 14),
+                      if (_progress != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      strings.verificationLiveProgress,
+                                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                  ),
+                                  Text(
+                                    strings.verificationProgressCount(
+                                      _progress!.completedCount,
+                                      _progress!.requestedCount,
+                                    ),
+                                    style: Theme.of(context).textTheme.labelMedium,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              LinearProgressIndicator(
+                                value: _progress!.requestedCount == 0
+                                    ? 0
+                                    : _progress!.completedCount /
+                                        _progress!.requestedCount,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                switch (_progress!.state) {
+                                  VerificationExecutionState.running =>
+                                    strings.verificationStatusRunning,
+                                  VerificationExecutionState.paused =>
+                                    strings.verificationPaused,
+                                  VerificationExecutionState.waitingForWifi =>
+                                    strings.verificationWaitingForWifi,
+                                  VerificationExecutionState.cancelling =>
+                                    strings.verificationCancelling,
+                                  VerificationExecutionState.cancelled =>
+                                    strings.verificationCancelled,
+                                  VerificationExecutionState.completed =>
+                                    strings.verificationStatusCompleted,
+                                  VerificationExecutionState.failed =>
+                                    strings.verificationStatusFailed,
+                                },
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                              ),
+                              if (_progress!.currentItemLabel != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  _progress!.currentItemLabel!,
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                              ],
+                              if (_busy && _activeControl != null) ...[
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: _progress!.state ==
+                                              VerificationExecutionState.paused
+                                          ? _activeControl!.resume
+                                          : _activeControl!.pause,
+                                      icon: Icon(
+                                        _progress!.state ==
+                                                VerificationExecutionState.paused
+                                            ? Icons.play_arrow_rounded
+                                            : Icons.pause_rounded,
+                                      ),
+                                      label: Text(
+                                        _progress!.state ==
+                                                VerificationExecutionState.paused
+                                            ? strings.verificationResume
+                                            : strings.verificationPause,
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: _activeControl!.cancel,
+                                      icon: const Icon(Icons.stop_circle_outlined),
+                                      label: Text(strings.verificationCancelAfterCurrent),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       if (!_hasVerifier)
                         _Notice(
                           icon: Icons.link_off_rounded,

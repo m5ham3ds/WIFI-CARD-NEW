@@ -1,3 +1,4 @@
+import '../core/platform/wifi_connectivity.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../core/security/voucher_code_protector.dart';
@@ -123,7 +124,9 @@ class AppServices {
       sessions: verificationSessions,
       operations: operationRepository,
       auditRepository: audit,
+      isWifiConnected: WifiConnectivity().isConnected,
     );
+    await voucherVerification.recoverInterruptedSessions();
     final backup = BackupService(
       database: database,
       vouchers: voucherRepository,

@@ -1,5 +1,7 @@
+import '../../../core/platform/wifi_connectivity.dart';
 import '../../../core/security/secure_credential_store.dart';
 import '../../history/data/audit_repository.dart';
+import '../../operations/application/verification_session_control.dart';
 import '../../operations/data/operation_repository.dart';
 import '../../operations/data/verification_session_repository.dart';
 import '../../operations/domain/admin_operation.dart';
@@ -14,6 +16,7 @@ enum VoucherVerificationStartStatus {
   completed,
   partial,
   indeterminate,
+  cancelled,
   failed,
   invalidSelection,
   profileMissing,
@@ -25,6 +28,8 @@ enum VoucherVerificationStartStatus {
   credentialsMissing,
   secureStorageUnavailable,
   vouchersNotConfirmed,
+  wifiUnavailable,
+  alreadyRunning,
 }
 
 class VoucherVerificationStartResult {
@@ -39,8 +44,8 @@ class VoucherVerificationStartResult {
   final String? operationId;
 }
 
-/// Verifies only provider-confirmed vouchers through a registered, documented
-/// HTTPS administrative verifier. There is no captive-portal fallback.
+/// Runs one request at a time against a documented HTTPS administrative
+/// verifier. It never falls back to Captive Portal or WebView automation.
 class VoucherVerificationService {
   VoucherVerificationService({
     required RouterProfileRepository routerProfiles,
@@ -50,13 +55,15 @@ class VoucherVerificationService {
     required VerificationSessionRepository sessions,
     required OperationRepository operations,
     required AuditRepository auditRepository,
+    required Future<bool> Function() isWifiConnected,
   })  : _routerProfiles = routerProfiles,
         _credentialStore = credentialStore,
         _vouchers = vouchers,
         _registry = registry,
         _sessions = sessions,
         _operations = operations,
-        _auditRepository = auditRepository;
+        _auditRepository = auditRepository,
+        _isWifiConnected = isWifiConnected;
 
   final RouterProfileRepository _routerProfiles;
   final SecureCredentialStore _credentialStore;
@@ -65,13 +72,56 @@ class VoucherVerificationService {
   final VerificationSessionRepository _sessions;
   final OperationRepository _operations;
   final AuditRepository _auditRepository;
+  final Future<bool> Function() _isWifiConnected;
+
+  bool _active = false;
 
   List<RouterVoucherVerifier> get verifiers => _registry.verifiers;
+  bool get hasActiveSession => _active;
+
+  Future<void> recoverInterruptedSessions() async {
+    await _sessions.recoverInterruptedSessions();
+    final running = await _operations.getAll(
+      status: AdminOperationStatus.running,
+      limit: 1000,
+    );
+    for (final operation in running) {
+      if (operation.type != AdminOperationType.officialApiSync ||
+          operation.totalItems < 1) {
+        continue;
+      }
+      final events = await _operations.getEvents(operation.id);
+      if (!events.any(
+        (event) => event.eventCode == 'verification.session.started',
+      )) {
+        continue;
+      }
+      final fullyRecorded = operation.completedItems == operation.totalItems;
+      await _operations.updateProgress(
+        operationId: operation.id,
+        status: fullyRecorded
+            ? AdminOperationStatus.completed
+            : AdminOperationStatus.failed,
+        completedItems: operation.completedItems,
+        totalItems: operation.totalItems,
+        resultSummary: fullyRecorded
+            ? 'All item results had been persisted before the app restarted.'
+            : 'The app stopped during verification. The outcome was not retried automatically.',
+      );
+    }
+  }
 
   Future<VoucherVerificationStartResult> verifyIssuedVouchers({
     required String routerProfileId,
     required List<String> voucherIds,
+    VerificationSessionControl? control,
+    void Function(VerificationSessionProgress progress)? onProgress,
   }) async {
+    if (_active) {
+      return const VoucherVerificationStartResult(
+        status: VoucherVerificationStartStatus.alreadyRunning,
+      );
+    }
     if (voucherIds.isEmpty ||
         voucherIds.length > 500 ||
         voucherIds.toSet().length != voucherIds.length) {
@@ -80,74 +130,105 @@ class VoucherVerificationService {
       );
     }
 
-    final profile = await _routerProfiles.getById(routerProfileId);
-    if (profile == null) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.profileMissing,
-      );
-    }
-    if (!profile.isActive) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.profileInactive,
-      );
-    }
-    if (profile.integrationKind != RouterIntegrationKind.officialAdminApi) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.notOfficialApi,
-      );
-    }
-    if (profile.protocol != RouterProtocol.https) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.insecureTransport,
-      );
-    }
-
-    RouterVoucherVerifier? verifier;
-    try {
-      verifier = _registry.forProfile(profile);
-    } on StateError {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.verifierAmbiguous,
-      );
-    }
-    if (verifier == null) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.verifierMissing,
-      );
-    }
-
-    RouterCredentials? credentials;
-    try {
-      credentials = await _credentialStore.readRouterCredentials(
-        profile.credentialRef ?? profile.id,
-      );
-    } catch (_) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.secureStorageUnavailable,
-      );
-    }
-    if (credentials == null ||
-        (credentials.username.isEmpty &&
-            credentials.password.isEmpty &&
-            (credentials.apiToken?.isNotEmpty ?? false) == false)) {
-      return const VoucherVerificationStartResult(
-        status: VoucherVerificationStartStatus.credentialsMissing,
-      );
-    }
-
+    _active = true;
+    final sessionControl = control ?? VerificationSessionControl();
     String? sessionId;
     String? operationId;
     var sessionFinalized = false;
-    var finalStatus = VoucherVerificationStartStatus.indeterminate;
-    var requestedCount = voucherIds.length;
+    var processed = 0;
+    var valid = 0;
+    var invalid = 0;
+    var suspended = 0;
+    var unknown = 0;
+
+    void publish(
+      VerificationExecutionState state, {
+      String? currentItemLabel,
+    }) {
+      try {
+        onProgress?.call(
+          VerificationSessionProgress(
+            sessionId: sessionId ?? '',
+            requestedCount: voucherIds.length,
+            completedCount: processed,
+            validCount: valid,
+            invalidCount: invalid,
+            suspendedCount: suspended,
+            unknownCount: unknown,
+            state: state,
+            currentItemLabel: currentItemLabel,
+          ),
+        );
+      } catch (_) {
+        // A detached UI listener must never interrupt a verification session.
+      }
+    }
 
     try {
+      final profile = await _routerProfiles.getById(routerProfileId);
+      if (profile == null) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.profileMissing,
+        );
+      }
+      if (!profile.isActive) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.profileInactive,
+        );
+      }
+      if (profile.integrationKind != RouterIntegrationKind.officialAdminApi) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.notOfficialApi,
+        );
+      }
+      if (profile.protocol != RouterProtocol.https) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.insecureTransport,
+        );
+      }
+
+      RouterVoucherVerifier? verifier;
+      try {
+        verifier = _registry.forProfile(profile);
+      } on StateError {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.verifierAmbiguous,
+        );
+      }
+      if (verifier == null) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.verifierMissing,
+        );
+      }
+
+      final credentials = await _credentialStore.readRouterCredentials(
+        profile.credentialRef ?? profile.id,
+      );
+      if (credentials == null ||
+          (credentials.username.isEmpty &&
+              credentials.password.isEmpty &&
+              (credentials.apiToken?.isNotEmpty ?? false) == false)) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.credentialsMissing,
+        );
+      }
+
+      var wifiConnected = false;
+      try {
+        wifiConnected = await _isWifiConnected();
+      } catch (_) {
+        wifiConnected = false;
+      }
+      if (!wifiConnected) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.wifiUnavailable,
+        );
+      }
+
       final secrets = await _vouchers.getVoucherCodesForVerification(
         routerProfileId: profile.id,
         voucherIds: voucherIds,
       );
-      requestedCount = secrets.length;
-
       final session = await _sessions.create(
         routerProfileId: profile.id,
         verifierId: verifier.id,
@@ -179,130 +260,142 @@ class VoucherVerificationService {
         safeMetadata: {'session_id': session.id, 'count': secrets.length},
       );
 
-      final items = await verifier.verifyBatch(
-        profile: profile,
-        credentials: credentials,
-        sessionId: session.id,
-        vouchers: secrets
-            .map(
-              (secret) => RouterVoucherVerificationPayload(
-                voucherId: secret.voucherId,
-                code: secret.code,
-              ),
-            )
-            .toList(growable: false),
-      );
-
-      final expectedIds = voucherIds.toSet();
-      final seenIds = <String>{};
-      var invalidResponse = false;
-      for (final item in items) {
-        if (!expectedIds.contains(item.voucherId) ||
-            !seenIds.add(item.voucherId)) {
-          invalidResponse = true;
-        }
-      }
-      if (items.length != voucherIds.length ||
-          seenIds.length != expectedIds.length) {
-        invalidResponse = true;
-      }
-
-      if (invalidResponse) {
-        await _sessions.markUncertain(
-          sessionId: session.id,
-          status: VerificationSessionStatus.indeterminate,
+      for (var itemIndex = 0; itemIndex < secrets.length; itemIndex++) {
+        final canContinue = await sessionControl.waitUntilRunnable(
+          isWifiConnected: _isWifiConnected,
+          onState: (state) => publish(state),
         );
-        sessionFinalized = true;
-        finalStatus = VoucherVerificationStartStatus.indeterminate;
+        if (!canContinue) {
+          await _sessions.markUncertain(
+            sessionId: session.id,
+            status: VerificationSessionStatus.indeterminate,
+          );
+          sessionFinalized = true;
+          await _operations.updateProgress(
+            operationId: operation.id,
+            status: AdminOperationStatus.cancelled,
+            completedItems: processed,
+            totalItems: secrets.length,
+            resultSummary:
+                'Cancelled at a safe checkpoint. No request was repeated.',
+          );
+          publish(VerificationExecutionState.cancelled);
+          return VoucherVerificationStartResult(
+            status: VoucherVerificationStartStatus.cancelled,
+            sessionId: session.id,
+            operationId: operation.id,
+          );
+        }
+
+        final secret = secrets[itemIndex];
+        final currentLabel = 'Voucher ' +
+            (itemIndex + 1).toString() +
+            ' of ' +
+            secrets.length.toString();
+        publish(
+          VerificationExecutionState.running,
+          currentItemLabel: currentLabel,
+        );
+
+        // Exactly one request is in flight. Each adapter must apply a bounded
+        // timeout and must not perform hidden retries.
+        final item = await verifier.verifyVoucher(
+          profile: profile,
+          credentials: credentials,
+          sessionId: session.id,
+          voucher: RouterVoucherVerificationPayload(
+            voucherId: secret.voucherId,
+            code: secret.code,
+          ),
+        );
+        if (item.voucherId != secret.voucherId) {
+          throw const FormatException(
+            'Verifier returned a result for a different voucher.',
+          );
+        }
+
+        await _sessions.recordItemResult(
+          sessionId: session.id,
+          item: item,
+        );
+        processed++;
+        switch (item.status) {
+          case VoucherVerificationItemStatus.valid:
+            valid++;
+            break;
+          case VoucherVerificationItemStatus.invalid:
+            invalid++;
+            break;
+          case VoucherVerificationItemStatus.suspended:
+            suspended++;
+            break;
+          case VoucherVerificationItemStatus.unknown:
+            unknown++;
+            break;
+        }
         await _operations.updateProgress(
           operationId: operation.id,
-          status: AdminOperationStatus.failed,
-          completedItems: 0,
+          status: AdminOperationStatus.running,
+          completedItems: processed,
           totalItems: secrets.length,
-          resultSummary:
-              'Provider response was incomplete or ambiguous; no voucher status was changed.',
         );
-        return VoucherVerificationStartResult(
-          status: finalStatus,
-          sessionId: sessionId,
-          operationId: operationId,
+        publish(
+          VerificationExecutionState.running,
+          currentItemLabel: currentLabel,
         );
       }
 
-      final unknownCount = items.where(
-        (item) => item.status == VoucherVerificationItemStatus.unknown,
-      ).length;
-      await _sessions.complete(
-        sessionId: session.id,
-        status: unknownCount == 0
-            ? VerificationSessionStatus.completed
-            : VerificationSessionStatus.partial,
-        items: items,
-      );
-      // Once the session and per-voucher results have committed, never turn
-      // them into an indeterminate result due to a secondary history failure.
+      final status = await _sessions.finishRecorded(sessionId: session.id);
       sessionFinalized = true;
-      finalStatus = unknownCount == 0
+      final finalStatus = status == VerificationSessionStatus.completed
           ? VoucherVerificationStartStatus.completed
           : VoucherVerificationStartStatus.partial;
 
-      try {
-        await _operations.appendEvent(
-          operationId: operation.id,
-          level: OperationEventLevel.success,
-          eventCode: 'verification.session.completed',
-          message: 'Per-voucher verification results were stored',
-          safeMetadata: {
-            'session_id': session.id,
-            'resolved': items.length - unknownCount,
-            'unknown': unknownCount,
-          },
-        );
-        await _operations.updateProgress(
-          operationId: operation.id,
-          status: AdminOperationStatus.completed,
-          completedItems: secrets.length,
-          totalItems: secrets.length,
-          resultSummary: 'Verification session: ' +
-              (items.length - unknownCount).toString() +
-              ' resolved, ' +
-              unknownCount.toString() +
-              ' unknown.',
-        );
-      } catch (_) {
-        // The provider result already committed. Retry only the local tracking
-        // write; never repeat the remote verification request.
-        try {
-          await _operations.updateProgress(
-            operationId: operation.id,
-            status: AdminOperationStatus.completed,
-            completedItems: secrets.length,
-            totalItems: secrets.length,
-            resultSummary: 'Verification results were persisted; an activity event could not be saved.',
-          );
-        } catch (_) {}
-      }
+      await _operations.appendEvent(
+        operationId: operation.id,
+        level: status == VerificationSessionStatus.completed
+            ? OperationEventLevel.success
+            : OperationEventLevel.warning,
+        eventCode: 'verification.session.completed',
+        message: 'Per-voucher verification results were stored',
+        safeMetadata: {
+          'session_id': session.id,
+          'processed': processed,
+          'unknown': unknown,
+        },
+      );
+      await _operations.updateProgress(
+        operationId: operation.id,
+        status: AdminOperationStatus.completed,
+        completedItems: secrets.length,
+        totalItems: secrets.length,
+        resultSummary:
+            'Verification session: ' + valid.toString() + ' valid, ' +
+            invalid.toString() + ' invalid, ' + suspended.toString() +
+            ' suspended, ' + unknown.toString() + ' unresolved.',
+      );
 
       try {
         await _auditRepository.record(
           entityType: 'verification_session',
           entityId: session.id,
           action: 'provider_response_recorded',
-          summary: 'Provider verification results recorded',
+          summary: 'Provider verification results recorded incrementally',
           safeMetadata: {
             'verifier': verifier.id,
-            'count': items.length,
-            'unknown': unknownCount,
+            'count': processed,
+            'unknown': unknown,
           },
         );
       } catch (_) {
-        // Do not downgrade a committed verification result for audit failure.
+        // Persisted per-item results remain authoritative if audit writing fails.
       }
 
+      publish(VerificationExecutionState.completed);
       return VoucherVerificationStartResult(
         status: finalStatus,
-        sessionId: sessionId,
-        operationId: operationId,
+        sessionId: session.id,
+        operationId: operation.id,
       );
     } on VoucherNotEligibleForVerificationException {
       return const VoucherVerificationStartResult(
@@ -310,13 +403,24 @@ class VoucherVerificationService {
       );
     } catch (_) {
       if (sessionId != null && !sessionFinalized) {
-        try {
-          await _sessions.markUncertain(
-            sessionId: sessionId,
-            status: VerificationSessionStatus.indeterminate,
-          );
-        } catch (_) {
-          // The session may be unreadable; no blind network retry is made.
+        if (processed == voucherIds.length) {
+          try {
+            await _sessions.finishRecorded(sessionId: sessionId);
+            sessionFinalized = true;
+          } catch (_) {
+            // Preserve the session as indeterminate if finalization is not safe.
+          }
+        }
+        if (!sessionFinalized) {
+          try {
+            await _sessions.markUncertain(
+              sessionId: sessionId,
+              status: VerificationSessionStatus.indeterminate,
+            );
+            sessionFinalized = true;
+          } catch (_) {
+            // Never repeat the potentially completed remote request.
+          }
         }
       }
       if (operationId != null) {
@@ -326,36 +430,37 @@ class VoucherVerificationService {
               operation.status != AdminOperationStatus.completed &&
               operation.status != AdminOperationStatus.failed &&
               operation.status != AdminOperationStatus.cancelled) {
+            final allStored = processed == voucherIds.length && sessionFinalized;
             await _operations.updateProgress(
               operationId: operationId,
-              status: finalStatus == VoucherVerificationStartStatus.completed ||
-                      finalStatus == VoucherVerificationStartStatus.partial
+              status: allStored
                   ? AdminOperationStatus.completed
                   : AdminOperationStatus.failed,
-              completedItems: finalStatus == VoucherVerificationStartStatus.completed ||
-                      finalStatus == VoucherVerificationStartStatus.partial
-                  ? operation.totalItems
-                  : operation.completedItems,
+              completedItems: processed.clamp(0, operation.totalItems).toInt(),
               totalItems: operation.totalItems,
-              resultSummary: finalStatus == VoucherVerificationStartStatus.completed ||
-                      finalStatus == VoucherVerificationStartStatus.partial
-                  ? 'Voucher verification results were committed; a secondary history update failed.'
-                  : 'Verification setup or transport outcome is indeterminate; no automatic retry was performed.',
+              resultSummary: allStored
+                  ? 'All voucher results were persisted before a secondary operation update failed.'
+                  : 'Verification stopped with an indeterminate transport or persistence outcome. No automatic retry was performed.',
             );
           }
         } catch (_) {
-          // Best-effort cleanup only.
+          // Best-effort local bookkeeping only.
         }
       }
+      publish(VerificationExecutionState.failed);
       return VoucherVerificationStartResult(
-        status: sessionFinalized
-            ? finalStatus
+        status: sessionFinalized && processed == voucherIds.length
+            ? (unknown == 0
+                ? VoucherVerificationStartStatus.completed
+                : VoucherVerificationStartStatus.partial)
             : sessionId == null
                 ? VoucherVerificationStartStatus.failed
                 : VoucherVerificationStartStatus.indeterminate,
         sessionId: sessionId,
         operationId: operationId,
       );
+    } finally {
+      _active = false;
     }
   }
 }
