@@ -17,12 +17,14 @@ class VerificationSessionsPage extends StatefulWidget {
     required this.voucherRepository,
     required this.sessionRepository,
     required this.verificationService,
+    this.showAppBar = true,
   });
 
   final RouterProfileRepository routerRepository;
   final VoucherRepository voucherRepository;
   final VerificationSessionRepository sessionRepository;
   final VoucherVerificationService verificationService;
+  final bool showAppBar;
 
   @override
   State<VerificationSessionsPage> createState() => _VerificationSessionsPageState();
@@ -218,16 +220,18 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
     final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(strings.verificationTitle),
-        actions: [
-          IconButton(
-            tooltip: strings.retry,
-            onPressed: _busy ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: showAppBar
+          ? AppBar(
+              title: Text(strings.verificationTitle),
+              actions: [
+                IconButton(
+                  tooltip: strings.retry,
+                  onPressed: _busy ? null : _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            )
+          : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed
@@ -249,6 +253,12 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                     children: [
+                      _Notice(
+                        icon: Icons.info_outline_rounded,
+                        text: strings.testEngineNotAvailable,
+                        warning: true,
+                      ),
+                      const SizedBox(height: 10),
                       Text(
                         strings.verificationDescription,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(

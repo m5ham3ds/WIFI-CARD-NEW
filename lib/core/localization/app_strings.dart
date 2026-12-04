@@ -22,7 +22,13 @@ class AppStrings {
 
   String get appName => _value('WiFi Card', 'واي فاي كارد');
   String get tagline => _value('Router & voucher management', 'إدارة ملفات الراوتر والبطاقات');
-  String get dashboard => _value('Overview', 'الرئيسية');
+  String get dashboard => _value('Home', 'الرئيسية');
+  String get testTab => _value('Test', 'الاختبار');
+  String get additionalTools => _value('Additional tools', 'أدوات إضافية');
+  String get aboutApp => _value('About', 'حول التطبيق');
+  String get exitApp => _value('Exit', 'الخروج');
+  String get exitConfirmMessage => _value('Do you want to exit WiFi Card?', 'هل تريد الخروج من تطبيق واي فاي كارد؟');
+  String get testEngineNotAvailable => _value('The live legacy WebView test engine has not been rebuilt yet. This tab currently provides the authorized verification-session foundation only.', 'لم تتم إعادة بناء محرك الاختبار الحي القديم المعتمد على WebView بعد. تعرض هذه الصفحة حالياً أساس جلسات التحقق المصرح فقط.');
   String get routers => _value('Routers', 'الراوترات');
   String get vouchers => _value('Vouchers', 'البطاقات');
   String get operations => _value('Operations', 'العمليات');

@@ -35,6 +35,7 @@ class SettingsPage extends StatelessWidget {
     required this.verificationSessions,
     required this.verificationService,
     required this.voucherRepository,
+    this.showAppBar = true,
   });
 
   final AppController controller;
@@ -48,6 +49,7 @@ class SettingsPage extends StatelessWidget {
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
   final VoucherRepository voucherRepository;
+  final bool showAppBar;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +60,7 @@ class SettingsPage extends StatelessWidget {
         final colors = Theme.of(context).colorScheme;
 
         return Scaffold(
-          appBar: AppBar(title: Text(strings.settings)),
+          appBar: showAppBar ? AppBar(title: Text(strings.settings)) : null,
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
