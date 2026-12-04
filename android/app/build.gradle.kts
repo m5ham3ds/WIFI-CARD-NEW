@@ -19,7 +19,7 @@ android {
         val configuredMinSdk = providers.gradleProperty("wifiCardMinSdk")
             .orNull
             ?.toIntOrNull()
-            ?: flutter.minSdkVersion
+            ?: 26
         require(configuredMinSdk >= 24) {
             "WiFi Card supports Android 7.0 (API 24) and newer; minSdk must be >= 24."
         }
