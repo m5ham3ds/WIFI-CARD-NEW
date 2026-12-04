@@ -87,7 +87,7 @@ class AppStrings {
         'متابعة المهام الإدارية المصرح بها وتقدمها ونتائجها. لا يتضمن التطبيق تخمين كلمات المرور أو محاولات تسجيل الدخول الآلية الجماعية.',
       );
   String get sectionNextStep => _value('Next: connect the feature screens', 'الخطوة التالية: ربط شاشات الأقسام');
-  String get versionLabel => _value('Foundation 0.4.0', 'الإصدار التأسيسي 0.4.0');
+  String get versionLabel => _value('Foundation 0.7.0', 'الإصدار التأسيسي 0.7.0');
 
   String get routerProfilesTitle => _value('Router profiles', 'ملفات الراوتر');
   String get addRouter => _value('Add router', 'إضافة راوتر');
@@ -271,6 +271,25 @@ class AppStrings {
   String get typeOfficialApiSync => _value('Official API sync', 'مزامنة API رسمية');
   String get typeProfileMaintenance => _value('Profile maintenance', 'صيانة الملفات');
 
+  String get appLockTitle => _value('App lock', 'قفل التطبيق');
+  String get appLockEnable => _value('Enable PIN lock', 'تفعيل قفل PIN');
+  String get appLockChange => _value('Change PIN', 'تغيير رمز PIN');
+  String get appLockDisable => _value('Disable lock', 'تعطيل القفل');
+  String get appLockCurrent => _value('Current PIN', 'رمز PIN الحالي');
+  String get appLockNew => _value('New PIN', 'رمز PIN الجديد');
+  String get appLockConfirm => _value('Confirm PIN', 'تأكيد رمز PIN');
+  String get appLockPin => _value('PIN', 'رمز PIN');
+  String get appLockUnlock => _value('Unlock', 'فتح القفل');
+  String get appLockInvalid => _value('The PIN is incorrect.', 'رمز PIN غير صحيح.');
+  String get appLockMismatch => _value('The PIN entries do not match.', 'رمزا PIN غير متطابقين.');
+  String get appLockLength => _value('Use 6 to 10 digits.', 'استخدم من 6 إلى 10 أرقام.');
+  String get appLockLocked => _value('Too many attempts. Wait before trying again.', 'محاولات كثيرة. انتظر قبل المحاولة مجدداً.');
+  String get appLockUnavailable => _value('Secure lock storage is unavailable. The app remains locked.', 'التخزين الآمن للقفل غير متاح. سيبقى التطبيق مقفلاً.');
+  String get appLockRetry => _value('Retry', 'إعادة المحاولة');
+  String get appLockEnabled => _value('PIN lock enabled', 'قفل PIN مفعّل');
+  String get appLockDisabled => _value('PIN lock disabled', 'قفل PIN غير مفعّل');
+  String get appLockSaved => _value('PIN saved.', 'تم حفظ رمز PIN.');
+  String get appLockRemoved => _value('PIN lock disabled.', 'تم تعطيل قفل PIN.');
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;
 }
