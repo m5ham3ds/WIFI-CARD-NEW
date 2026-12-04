@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
@@ -6,6 +8,8 @@ import '../../../core/security/voucher_code_protector.dart';
 import '../../../core/storage/app_database.dart';
 import '../../history/data/audit_repository.dart';
 import '../domain/voucher.dart';
+import '../domain/voucher_draft.dart';
+import '../domain/voucher_generation_settings.dart';
 import '../domain/voucher_import_batch.dart';
 
 class DuplicateVoucherException implements Exception {
@@ -35,10 +39,11 @@ class VoucherRepository {
     String notes = '',
   }) async {
     final db = await _database.database;
-    final currentCount = Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM vouchers'),
-        ) ??
-        0;
+    final existingFingerprintRows = await db.rawQuery(
+      'SELECT code_fingerprint FROM vouchers '
+      'UNION SELECT code_fingerprint FROM voucher_drafts',
+    );
+    final currentCount = existingFingerprintRows.length;
 
     final protected = await _codeProtector.protect(
       code,
@@ -68,7 +73,14 @@ class VoucherRepository {
         whereArgs: [protected.fingerprint],
         limit: 1,
       );
-      if (duplicate.isNotEmpty) {
+      final duplicateDraft = await txn.query(
+        'voucher_drafts',
+        columns: ['id'],
+        where: 'code_fingerprint = ?',
+        whereArgs: [protected.fingerprint],
+        limit: 1,
+      );
+      if (duplicate.isNotEmpty || duplicateDraft.isNotEmpty) {
         throw const DuplicateVoucherException();
       }
 
@@ -105,6 +117,172 @@ class VoucherRepository {
     });
 
     return voucher;
+  }
+
+
+  /// Creates a locally encrypted draft batch. It never sends codes to a
+  /// router. Previously created batches and issued vouchers are preserved.
+  Future<VoucherDraftBatch> createDraftBatch({
+    required String routerProfileId,
+    required String routerName,
+    required VoucherGenerationSettings settings,
+  }) async {
+    if (routerProfileId.trim().isEmpty || routerName.trim().isEmpty) {
+      throw const FormatException('A valid router profile is required.');
+    }
+    if (settings.routerProfileId != routerProfileId) {
+      throw const FormatException('The generation settings belong to another router.');
+    }
+    settings.validate();
+
+    final db = await _database.database;
+    final existingRows = await db.rawQuery(
+      'SELECT code_fingerprint FROM vouchers '
+      'UNION SELECT code_fingerprint FROM voucher_drafts',
+    );
+    final knownFingerprints = <String>{
+      for (final row in existingRows) row['code_fingerprint']! as String,
+    };
+    final hasExistingRecords = knownFingerprints.isNotEmpty;
+    final alphabet = settings.charset.runes.toList(growable: false);
+    var codeSpace = BigInt.one;
+    for (var index = 0; index < settings.codeLength; index++) {
+      codeSpace *= BigInt.from(alphabet.length);
+    }
+    if (codeSpace < BigInt.from(settings.count)) {
+      throw StateError(
+        'The selected character set and suffix length cannot produce enough unique codes.',
+      );
+    }
+
+    final random = math.Random.secure();
+    final prepared = <ProtectedVoucherCode>[];
+    final generatedCodes = <String>{};
+    final maxAttempts = settings.count * 50 + 50;
+    var attempts = 0;
+
+    while (prepared.length < settings.count && attempts < maxAttempts) {
+      attempts++;
+      final suffix = String.fromCharCodes(
+        List<int>.generate(
+          settings.codeLength,
+          (_) => alphabet[random.nextInt(alphabet.length)],
+          growable: false,
+        ),
+      );
+      final code = settings.prefix + suffix;
+      if (!generatedCodes.add(code)) continue;
+
+      final protected = await _codeProtector.protect(
+        code,
+        hasExistingRecords: hasExistingRecords,
+      );
+      if (knownFingerprints.add(protected.fingerprint)) {
+        prepared.add(protected);
+      } else {
+        generatedCodes.remove(code);
+      }
+    }
+
+    if (prepared.length != settings.count) {
+      throw StateError(
+        'Could not generate enough unique drafts. Increase the suffix length or character set.',
+      );
+    }
+
+    final batch = VoucherDraftBatch(
+      id: const Uuid().v4(),
+      routerProfileId: routerProfileId,
+      routerNameSnapshot: routerName,
+      prefix: settings.prefix,
+      codeLength: settings.codeLength,
+      requestedCount: settings.count,
+      charset: settings.charset,
+      createdAt: DateTime.now(),
+    );
+
+    await db.transaction((txn) async {
+      await txn.insert('voucher_generation_batches', {
+        'id': batch.id,
+        'router_profile_id': batch.routerProfileId,
+        'router_name_snapshot': batch.routerNameSnapshot,
+        'prefix': batch.prefix,
+        'code_length': batch.codeLength,
+        'requested_count': batch.requestedCount,
+        'charset': batch.charset,
+        'created_at': batch.createdAt.millisecondsSinceEpoch,
+      });
+      for (final protected in prepared) {
+        await txn.insert('voucher_drafts', {
+          'id': const Uuid().v4(),
+          'batch_id': batch.id,
+          'code_ciphertext': protected.ciphertext,
+          'code_nonce': protected.nonce,
+          'code_mac': protected.mac,
+          'code_fingerprint': protected.fingerprint,
+          'code_hint': protected.maskedHint,
+          'created_at': batch.createdAt.millisecondsSinceEpoch,
+        });
+      }
+      await _auditRepository.insertInTransaction(
+        txn,
+        entityType: 'voucher_draft_batch',
+        entityId: batch.id,
+        action: 'generated',
+        summary: 'Encrypted voucher draft batch generated',
+        safeMetadata: {
+          'router_profile_id': routerProfileId,
+          'draft_count': prepared.length,
+          'code_length': settings.codeLength,
+        },
+      );
+    });
+    return batch;
+  }
+
+  Future<List<VoucherDraftBatch>> getDraftBatches({
+    String? routerProfileId,
+    int limit = 50,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'voucher_generation_batches',
+      where: routerProfileId == null ? null : 'router_profile_id = ?',
+      whereArgs: routerProfileId == null ? null : [routerProfileId],
+      orderBy: 'created_at DESC',
+      limit: limit.clamp(1, 200).toInt(),
+    );
+    return rows.map(VoucherDraftBatch.fromDatabaseMap).toList(growable: false);
+  }
+
+  Future<List<VoucherDraft>> getDraftsByBatch(String batchId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'voucher_drafts',
+      where: 'batch_id = ?',
+      whereArgs: [batchId],
+      orderBy: 'created_at ASC, id ASC',
+      limit: 5000,
+    );
+    return rows.map(VoucherDraft.fromDatabaseMap).toList(growable: false);
+  }
+
+  Future<String> revealDraftCode(String draftId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'voucher_drafts',
+      columns: ['code_ciphertext', 'code_nonce', 'code_mac'],
+      where: 'id = ?',
+      whereArgs: [draftId],
+      limit: 1,
+    );
+    if (rows.isEmpty) throw StateError('Voucher draft not found.');
+    final row = rows.single;
+    return _codeProtector.reveal(
+      ciphertext: row['code_ciphertext']! as String,
+      nonce: row['code_nonce']! as String,
+      mac: row['code_mac']! as String,
+    );
   }
 
   Future<List<Voucher>> getAll({
@@ -267,10 +445,11 @@ class VoucherRepository {
     }
 
     final db = await _database.database;
-    final existingCount = Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM vouchers'),
-        ) ??
-        0;
+    final existingFingerprintRows = await db.rawQuery(
+      'SELECT code_fingerprint FROM vouchers '
+      'UNION SELECT code_fingerprint FROM voucher_drafts',
+    );
+    final existingCount = existingFingerprintRows.length;
 
     final prepared = <ProtectedVoucherCode>[];
     var rejectedRows = 0;
@@ -305,9 +484,9 @@ class VoucherRepository {
 
     try {
       await db.transaction((txn) async {
-        final existingRows = await txn.query(
-          'vouchers',
-          columns: ['code_fingerprint'],
+        final existingRows = await txn.rawQuery(
+          'SELECT code_fingerprint FROM vouchers '
+          'UNION SELECT code_fingerprint FROM voucher_drafts',
         );
         final knownFingerprints = <String>{
           for (final row in existingRows)

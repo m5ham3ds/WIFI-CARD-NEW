@@ -13,6 +13,7 @@ import '../features/operations/data/operation_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/data/sqlite_router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
+import '../features/vouchers/data/voucher_generation_settings_repository.dart';
 
 /// Application-scoped service graph.
 ///
@@ -26,6 +27,7 @@ class AppServices {
     required this.secureCredentials,
     required this.routerProfiles,
     required this.vouchers,
+    required this.voucherGenerationSettings,
     required this.operations,
     required this.audit,
     required this.history,
@@ -41,6 +43,7 @@ class AppServices {
   final SecureCredentialStore secureCredentials;
   final RouterProfileRepository routerProfiles;
   final VoucherRepository vouchers;
+  final VoucherGenerationSettingsRepository voucherGenerationSettings;
   final OperationRepository operations;
   final AuditRepository audit;
   final HistoryRepository history;
@@ -85,6 +88,8 @@ class AppServices {
       settings: settings,
       secureCredentials: secureCredentials,
       routerProfiles: routerProfiles,
+      voucherGenerationSettings:
+          SqliteVoucherGenerationSettingsRepository(database),
       vouchers: VoucherRepository(
         database,
         codeProtector: codeProtector,

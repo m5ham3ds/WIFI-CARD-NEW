@@ -8,13 +8,25 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
 import '../data/voucher_file_importer.dart';
 import '../data/voucher_repository.dart';
+import '../data/voucher_generation_settings_repository.dart';
+import '../../routers/data/router_profile_repository.dart';
+import '../../routers/domain/router_profile.dart';
 import '../domain/voucher.dart';
 import '../domain/voucher_import_batch.dart';
+import '../domain/voucher_draft.dart';
+import '../domain/voucher_generation_settings.dart';
 
 class VoucherInventoryPage extends StatefulWidget {
-  const VoucherInventoryPage({super.key, required this.repository});
+  const VoucherInventoryPage({
+    super.key,
+    required this.repository,
+    required this.routerRepository,
+    required this.generationSettingsRepository,
+  });
 
   final VoucherRepository repository;
+  final RouterProfileRepository routerRepository;
+  final VoucherGenerationSettingsRepository generationSettingsRepository;
 
   @override
   State<VoucherInventoryPage> createState() => _VoucherInventoryPageState();
@@ -89,6 +101,17 @@ class _VoucherInventoryPageState extends State<VoucherInventoryPage> {
           voucher.sourceLabel.toLowerCase().contains(query) ||
           voucher.notes.toLowerCase().contains(query);
     }).toList(growable: false);
+  }
+
+  Future<void> _openGenerator() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _VoucherGenerationDialog(
+        routerRepository: widget.routerRepository,
+        settingsRepository: widget.generationSettingsRepository,
+        voucherRepository: widget.repository,
+      ),
+    );
   }
 
   Future<void> _addManually() async {
@@ -416,6 +439,11 @@ class _VoucherInventoryPageState extends State<VoucherInventoryPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _openGenerator,
+                    icon: const Icon(Icons.auto_awesome_rounded),
+                    label: Text(strings.generateDrafts),
+                  ),
                   FilledButton.icon(
                     onPressed: _busy ? null : _addManually,
                     icon: const Icon(Icons.add_rounded),
@@ -877,3 +905,520 @@ class _ImportCountRow extends StatelessWidget {
     );
   }
 }
+
+
+class _VoucherGenerationDialog extends StatefulWidget {
+  const _VoucherGenerationDialog({
+    required this.routerRepository,
+    required this.settingsRepository,
+    required this.voucherRepository,
+  });
+
+  final RouterProfileRepository routerRepository;
+  final VoucherGenerationSettingsRepository settingsRepository;
+  final VoucherRepository voucherRepository;
+
+  @override
+  State<_VoucherGenerationDialog> createState() =>
+      _VoucherGenerationDialogState();
+}
+
+class _VoucherGenerationDialogState extends State<_VoucherGenerationDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _prefix = TextEditingController(text: 'D');
+  final _length = TextEditingController(text: '6');
+  final _count = TextEditingController(text: '50');
+  final _charset = TextEditingController(text: '0123456789');
+
+  List<RouterProfile> _routers = const [];
+  List<VoucherDraftBatch> _batches = const [];
+  String? _routerId;
+  bool _loading = true;
+  bool _busy = false;
+  String? _message;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRouters();
+  }
+
+  @override
+  void dispose() {
+    _prefix.dispose();
+    _length.dispose();
+    _count.dispose();
+    _charset.dispose();
+    super.dispose();
+  }
+
+  RouterProfile? _routerById(String? id) {
+    for (final router in _routers) {
+      if (router.id == id) return router;
+    }
+    return null;
+  }
+
+  Future<void> _loadRouters() async {
+    try {
+      final routers = await widget.routerRepository.getAll();
+      RouterProfile? selected;
+      for (final router in routers) {
+        if (router.isDefault) {
+          selected = router;
+          break;
+        }
+      }
+      selected ??= routers.isEmpty ? null : routers.first;
+      if (!mounted) return;
+      setState(() {
+        _routers = routers;
+        _routerId = selected?.id;
+      });
+      if (selected == null) {
+        setState(() => _loading = false);
+      } else {
+        await _loadRouter(selected);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _message = AppStrings.of(context).voucherLoadFailed;
+        _failed = true;
+      });
+    }
+  }
+
+  Future<void> _loadRouter(RouterProfile router) async {
+    setState(() => _loading = true);
+    try {
+      final settings = await widget.settingsRepository.getForRouter(router.id);
+      final batches = await widget.voucherRepository.getDraftBatches(
+        routerProfileId: router.id,
+        limit: 50,
+      );
+      if (!mounted) return;
+      _prefix.text = settings.prefix;
+      _length.text = settings.codeLength.toString();
+      _count.text = settings.count.toString();
+      _charset.text = settings.charset;
+      setState(() {
+        _batches = batches;
+        _loading = false;
+        _message = null;
+        _failed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _message = AppStrings.of(context).voucherLoadFailed;
+        _failed = true;
+      });
+    }
+  }
+
+  Future<void> _changeRouter(String? id) async {
+    if (id == null || _busy || id == _routerId) return;
+    final router = _routerById(id);
+    if (router == null) return;
+    setState(() {
+      _routerId = id;
+      _batches = const [];
+    });
+    await _loadRouter(router);
+  }
+
+  String? _integerValidator(String? value, int minimum, int maximum) {
+    final parsed = int.tryParse(value ?? '');
+    return parsed == null || parsed < minimum || parsed > maximum
+        ? AppStrings.of(context).generationFieldInvalid
+        : null;
+  }
+
+  String? _prefixValidator(String? value) {
+    final runes = (value ?? '').runes;
+    return runes.length > 32 || runes.any((rune) => rune <= 32 || rune == 127)
+        ? AppStrings.of(context).generationFieldInvalid
+        : null;
+  }
+
+  String? _charsetValidator(String? value) {
+    final runes = (value ?? '').runes.toList(growable: false);
+    return runes.length < 2 ||
+            runes.length > 128 ||
+            runes.toSet().length != runes.length ||
+            runes.any((rune) => rune <= 32 || rune == 127)
+        ? AppStrings.of(context).generationCharacterSetInvalid
+        : null;
+  }
+
+  VoucherGenerationSettings? _readSettings() {
+    if (!_formKey.currentState!.validate() || _routerId == null) return null;
+    final settings = VoucherGenerationSettings(
+      routerProfileId: _routerId!,
+      prefix: _prefix.text,
+      codeLength: int.parse(_length.text),
+      count: int.parse(_count.text),
+      charset: _charset.text,
+      updatedAt: DateTime.now(),
+    );
+    try {
+      settings.validate();
+      return settings;
+    } on FormatException {
+      setState(() {
+        _message = AppStrings.of(context).generationInvalidSettings;
+        _failed = true;
+      });
+      return null;
+    }
+  }
+
+  Future<void> _saveSettings() async {
+    if (_busy) return;
+    final settings = _readSettings();
+    if (settings == null) return;
+    setState(() => _busy = true);
+    try {
+      await widget.settingsRepository.save(settings);
+      if (!mounted) return;
+      setState(() {
+        _message = AppStrings.of(context).generationSaved;
+        _failed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _message = AppStrings.of(context).genericSaveError;
+        _failed = true;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _generate() async {
+    if (_busy) return;
+    final settings = _readSettings();
+    final router = _routerById(_routerId);
+    if (settings == null || router == null) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await widget.settingsRepository.save(settings);
+      final batch = await widget.voucherRepository.createDraftBatch(
+        routerProfileId: router.id,
+        routerName: router.name,
+        settings: settings,
+      );
+      final batches = await widget.voucherRepository.getDraftBatches(
+        routerProfileId: router.id,
+        limit: 50,
+      );
+      if (!mounted) return;
+      setState(() {
+        _batches = batches;
+        _message = AppStrings.of(context).generationCompleted +
+            ' (' + batch.requestedCount.toString() + ')';
+        _failed = false;
+      });
+    } on FormatException {
+      if (!mounted) return;
+      setState(() {
+        _message = AppStrings.of(context).generationInvalidSettings;
+        _failed = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _message = AppStrings.of(context).generationFailed;
+        _failed = true;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openBatch(VoucherDraftBatch batch) async {
+    final drafts = await widget.voucherRepository.getDraftsByBatch(batch.id);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _VoucherDraftDetailsDialog(
+        batch: batch,
+        drafts: drafts,
+        repository: widget.voucherRepository,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final colors = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(strings.generationTitle),
+      content: SizedBox(
+        width: 520,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      strings.generationDescription,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_routers.isEmpty)
+                      Text(strings.generationNoRouters)
+                    else ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: _routerId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: strings.generationRouter,
+                        ),
+                        items: _routers.map((router) {
+                          return DropdownMenuItem(
+                            value: router.id,
+                            child: Text(router.name),
+                          );
+                        }).toList(growable: false),
+                        onChanged: _busy ? null : _changeRouter,
+                      ),
+                      const SizedBox(height: 12),
+                      Form(
+                        key: _formKey,
+                        child: Column(
+                          children: [
+                            TextFormField(
+                              controller: _prefix,
+                              decoration: InputDecoration(
+                                labelText: strings.generationPrefix,
+                              ),
+                              validator: _prefixValidator,
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _length,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      labelText: strings.generationLength,
+                                    ),
+                                    validator: (v) => _integerValidator(v, 1, 32),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextFormField(
+                                    controller: _count,
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      labelText: strings.generationCount,
+                                    ),
+                                    validator: (v) => _integerValidator(v, 1, 5000),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            TextFormField(
+                              controller: _charset,
+                              decoration: InputDecoration(
+                                labelText: strings.generationCharset,
+                              ),
+                              validator: _charsetValidator,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _busy ? null : _saveSettings,
+                            child: Text(strings.generationSaveSettings),
+                          ),
+                          FilledButton.icon(
+                            onPressed: _busy ? null : _generate,
+                            icon: const Icon(Icons.auto_awesome_rounded),
+                            label: Text(strings.generationRun),
+                          ),
+                        ],
+                      ),
+                      if (_busy) ...[
+                        const SizedBox(height: 10),
+                        const LinearProgressIndicator(),
+                      ],
+                      if (_message != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          _message!,
+                          style: TextStyle(
+                            color: _failed ? colors.error : colors.primary,
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 24),
+                      Text(
+                        strings.generationDraftHistory,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      if (_batches.isEmpty)
+                        Text(strings.generationNoDrafts)
+                      else
+                        ..._batches.take(5).map(
+                          (batch) => ListTile(
+                            title: Text(batch.routerNameSnapshot),
+                            subtitle: Text(
+                              batch.requestedCount.toString() + ' • ' +
+                              batch.prefix + '/' + batch.codeLength.toString(),
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: _busy ? null : () => _openBatch(batch),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(strings.cancel),
+        ),
+      ],
+    );
+  }
+}
+
+class _VoucherDraftDetailsDialog extends StatefulWidget {
+  const _VoucherDraftDetailsDialog({
+    required this.batch,
+    required this.drafts,
+    required this.repository,
+  });
+
+  final VoucherDraftBatch batch;
+  final List<VoucherDraft> drafts;
+  final VoucherRepository repository;
+
+  @override
+  State<_VoucherDraftDetailsDialog> createState() =>
+      _VoucherDraftDetailsDialogState();
+}
+
+class _VoucherDraftDetailsDialogState extends State<_VoucherDraftDetailsDialog> {
+  bool _busy = false;
+
+  Future<void> _reveal(VoucherDraft draft) async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.revealVoucher),
+        content: Text(strings.revealVoucherWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.confirmReveal),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final code = await widget.repository.revealDraftCode(draft.id);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(strings.voucherCodeRevealed),
+          content: SelectableText(code, textAlign: TextAlign.center),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(strings.hideCode),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.exportFailed)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    return AlertDialog(
+      title: Text(strings.generationBatchDetails),
+      content: SizedBox(
+        width: 480,
+        height: 360,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.batch.routerNameSnapshot),
+            const SizedBox(height: 6),
+            Text(
+              strings.generationDraftOnly,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView.separated(
+                itemCount: widget.drafts.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final draft = widget.drafts[index];
+                  return ListTile(
+                    title: Text(draft.maskedCode),
+                    trailing: IconButton(
+                      tooltip: strings.revealVoucher,
+                      onPressed: _busy ? null : () => _reveal(draft),
+                      icon: const Icon(Icons.visibility_outlined),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(strings.hideCode),
+        ),
+      ],
+    );
+  }
+}
+

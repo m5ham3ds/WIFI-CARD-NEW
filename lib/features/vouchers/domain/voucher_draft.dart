@@ -1,0 +1,55 @@
+class VoucherDraftBatch {
+  const VoucherDraftBatch({
+    required this.id,
+    required this.routerProfileId,
+    required this.routerNameSnapshot,
+    required this.prefix,
+    required this.codeLength,
+    required this.requestedCount,
+    required this.charset,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String routerProfileId;
+  final String routerNameSnapshot;
+  final String prefix;
+  final int codeLength;
+  final int requestedCount;
+  final String charset;
+  final DateTime createdAt;
+
+  factory VoucherDraftBatch.fromDatabaseMap(Map<String, Object?> row) =>
+      VoucherDraftBatch(
+        id: row['id']! as String,
+        routerProfileId: row['router_profile_id']! as String,
+        routerNameSnapshot: row['router_name_snapshot']! as String,
+        prefix: row['prefix']! as String,
+        codeLength: row['code_length']! as int,
+        requestedCount: row['requested_count']! as int,
+        charset: row['charset']! as String,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at']! as int),
+      );
+}
+
+class VoucherDraft {
+  const VoucherDraft({
+    required this.id,
+    required this.batchId,
+    required this.maskedCode,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String batchId;
+  final String maskedCode;
+  final DateTime createdAt;
+
+  factory VoucherDraft.fromDatabaseMap(Map<String, Object?> row) =>
+      VoucherDraft(
+        id: row['id']! as String,
+        batchId: row['batch_id']! as String,
+        maskedCode: row['code_hint']! as String,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at']! as int),
+      );
+}

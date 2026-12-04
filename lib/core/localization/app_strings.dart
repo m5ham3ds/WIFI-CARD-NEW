@@ -178,6 +178,43 @@ class AppStrings {
   String get confirmReveal => _value('Show code', 'إظهار الرمز');
   String get hideCode => _value('Close', 'إغلاق');
   String get voucherCodeRevealed => _value('Full voucher code', 'رمز البطاقة الكامل');
+
+  String get generateDrafts => _value('Generate voucher drafts', 'إنشاء دفعات بطاقات');
+  String get generationTitle => _value('Voucher generation settings', 'إعدادات إنشاء البطاقات');
+  String get generationDescription => _value(
+        'Settings are saved separately for each router. Generated codes remain encrypted drafts until they are issued through the router administration system.',
+        'تُحفظ الإعدادات بصورة مستقلة لكل راوتر. تبقى الرموز المنشأة مسودات مشفرة حتى يتم إصدارها عبر نظام إدارة الراوتر.',
+      );
+  String get generationRouter => _value('Router profile', 'ملف الراوتر');
+  String get generationPrefix => _value('Prefix', 'البادئة');
+  String get generationLength => _value('Code length', 'طول الرمز');
+  String get generationCount => _value('Number of codes', 'عدد البطاقات');
+  String get generationCharset => _value('Allowed characters', 'مجموعة المحارف');
+  String get generationSaveSettings => _value('Save settings', 'حفظ الإعدادات');
+  String get generationRun => _value('Generate draft batch', 'إنشاء دفعة مسودات');
+  String get generationSaved => _value('Generation settings saved.', 'تم حفظ إعدادات الإنشاء.');
+  String get generationCompleted => _value('Encrypted draft batch created.', 'تم إنشاء دفعة المسودات المشفرة.');
+  String get generationFailed => _value('The draft batch could not be generated.', 'تعذر إنشاء دفعة المسودات.');
+  String get generationNoRouters => _value('Add a router profile before generating codes.', 'أضف ملف راوتر قبل إنشاء البطاقات.');
+  String get generationInvalidSettings => _value(
+        'Check the prefix, length, quantity and unique character set.',
+        'تحقق من البادئة والطول والعدد ومجموعة المحارف غير المكررة.',
+      );
+  String get generationDraftHistory => _value('Saved draft batches', 'دفعات المسودات المحفوظة');
+  String get generationNoDrafts => _value('No draft batches have been created for this router.', 'لم تُنشأ دفعات مسودات لهذا الراوتر بعد.');
+  String get generationDraftOnly => _value('Draft only — not issued on the router', 'مسودة فقط — لم تُصدر على الراوتر');
+  String get generationBatchDetails => _value('Draft batch details', 'تفاصيل دفعة المسودات');
+  String get generationExportDrafts => _value('Export draft codes', 'تصدير رموز المسودة');
+  String get generationExportWarning => _value(
+        'This exports the full codes in this draft batch. Exporting does not issue them on the router. Keep the file private.',
+        'سيصدر هذا الملف الرموز الكاملة لهذه الدفعة. التصدير لا يعني إصدارها على الراوتر. احتفظ بالملف في مكان خاص.',
+      );
+  String get generationExported => _value('Draft codes exported.', 'تم تصدير رموز المسودة.');
+  String get generationCodes => _value('Codes', 'البطاقات');
+  String get generationPrefixLength => _value('Prefix / length', 'البادئة / الطول');
+  String get generationCharacterSetInvalid => _value('Use unique visible characters only.', 'استخدم محارف ظاهرة وغير مكررة فقط.');
+  String get generationFieldInvalid => _value('Enter a valid value.', 'أدخل قيمة صحيحة.');
+
   String get importFileTooLarge => _value('The selected file is larger than 5 MB.', 'حجم الملف المحدد أكبر من 5 ميغابايت.');
   String get importTooManyRows => _value('The selected file contains more than 5000 rows.', 'يحتوي الملف المحدد على أكثر من 5000 صف.');
   String get importUnsupportedFile => _value('Choose a CSV or TXT file.', 'اختر ملف CSV أو TXT.');

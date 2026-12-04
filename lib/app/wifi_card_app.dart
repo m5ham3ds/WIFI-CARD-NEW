@@ -5,6 +5,7 @@ import '../core/theme/app_theme.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
+import '../features/vouchers/data/voucher_generation_settings_repository.dart';
 import '../features/operations/data/operation_repository.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/integrations/application/integration_service.dart';
@@ -26,6 +27,7 @@ class WifiCardApp extends StatelessWidget {
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
     required this.voucherRepository,
+    required this.voucherGenerationSettingsRepository,
     required this.operationRepository,
     required this.secureCredentialStore,
   });
@@ -38,6 +40,7 @@ class WifiCardApp extends StatelessWidget {
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
+  final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
 
@@ -69,6 +72,7 @@ class WifiCardApp extends StatelessWidget {
               dashboardSummaryRepository: dashboardSummaryRepository,
               routerProfileRepository: routerProfileRepository,
               voucherRepository: voucherRepository,
+              voucherGenerationSettingsRepository: voucherGenerationSettingsRepository,
               operationRepository: operationRepository,
               secureCredentialStore: secureCredentialStore,
             ),

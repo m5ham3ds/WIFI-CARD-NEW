@@ -19,6 +19,11 @@ abstract final class DatabaseMigrations {
       version = 1;
     }
 
+    if (version < 2 && newVersion >= 2) {
+      await DatabaseSchema.createV2(db);
+      version = 2;
+    }
+
     if (version != newVersion) {
       throw StateError(
         'No database migration path from version $oldVersion to $newVersion.',

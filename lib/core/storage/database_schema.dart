@@ -161,4 +161,57 @@ abstract final class DatabaseSchema {
       );
     }
   }
+
+  static Future<void> createV2(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE router_voucher_settings (
+        router_profile_id TEXT PRIMARY KEY NOT NULL,
+        prefix TEXT NOT NULL DEFAULT 'D',
+        code_length INTEGER NOT NULL DEFAULT 6
+          CHECK (code_length BETWEEN 1 AND 32),
+        count INTEGER NOT NULL DEFAULT 50
+          CHECK (count BETWEEN 1 AND 5000),
+        charset TEXT NOT NULL DEFAULT '0123456789',
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE voucher_generation_batches (
+        id TEXT PRIMARY KEY NOT NULL,
+        router_profile_id TEXT NOT NULL,
+        router_name_snapshot TEXT NOT NULL,
+        prefix TEXT NOT NULL,
+        code_length INTEGER NOT NULL CHECK (code_length BETWEEN 1 AND 32),
+        requested_count INTEGER NOT NULL
+          CHECK (requested_count BETWEEN 1 AND 5000),
+        charset TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE voucher_drafts (
+        id TEXT PRIMARY KEY NOT NULL,
+        batch_id TEXT NOT NULL,
+        code_ciphertext TEXT NOT NULL,
+        code_nonce TEXT NOT NULL,
+        code_mac TEXT NOT NULL,
+        code_fingerprint TEXT NOT NULL UNIQUE,
+        code_hint TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (batch_id) REFERENCES voucher_generation_batches(id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_voucher_generation_router_created '
+      'ON voucher_generation_batches(router_profile_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_voucher_drafts_batch_created '
+      'ON voucher_drafts(batch_id, created_at ASC)',
+    );
+  }
+
 }

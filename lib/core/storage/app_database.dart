@@ -2,14 +2,13 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
 import 'database_migrations.dart';
-import 'database_schema.dart';
 
 /// Owns the single local SQLite database used by the app.
 class AppDatabase {
   AppDatabase();
 
   static const String databaseFileName = 'wifi_card_local.db';
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   Database? _database;
   Future<Database>? _opening;
@@ -45,7 +44,7 @@ class AppDatabase {
         await db.execute('PRAGMA foreign_keys = ON');
         await db.rawQuery('PRAGMA journal_mode = WAL');
       },
-      onCreate: (db, version) => DatabaseSchema.createV1(db),
+      onCreate: (db, version) => DatabaseMigrations.migrate(db, 0, version),
       onUpgrade: (db, oldVersion, newVersion) =>
           DatabaseMigrations.migrate(db, oldVersion, newVersion),
       onDowngrade: (db, oldVersion, newVersion) async {
