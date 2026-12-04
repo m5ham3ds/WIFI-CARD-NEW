@@ -208,6 +208,69 @@ class AppStrings {
         'قد تبقى بعض الصفوف دون معالجة. راجع دفعة الاستيراد في قسم التدقيق.',
       );
 
+  String get operationTrackingOnly => _value(
+        'This section records administrative task lifecycle only. It does not execute router or network jobs.',
+        'يتابع هذا القسم دورة حياة المهام الإدارية فقط، ولا ينفذ مهاماً على الراوتر أو الشبكة.',
+      );
+  String get createOperation => _value('Create task record', 'إنشاء سجل مهمة');
+  String get operationTitle => _value('Task title', 'عنوان المهمة');
+  String get operationType => _value('Task type', 'نوع المهمة');
+  String get operationSource => _value('Source or reference', 'المصدر أو المرجع');
+  String get operationRouter => _value('Related router profile', 'ملف الراوتر المرتبط');
+  String get noRouterSelected => _value('No router selected', 'دون ملف راوتر');
+  String get operationTotalItems => _value('Total items (optional)', 'إجمالي العناصر (اختياري)');
+  String get operationTitleRequired => _value('Enter a task title.', 'أدخل عنوان المهمة.');
+  String get operationCountInvalid => _value('Enter a whole number zero or greater.', 'أدخل عدداً صحيحاً يساوي صفراً أو أكبر.');
+  String get operationProgressInvalid => _value('Completed items cannot exceed the total count.', 'لا يمكن أن يتجاوز عدد العناصر المكتملة العدد الإجمالي.');
+  String get operationCreated => _value('Task record created.', 'تم إنشاء سجل المهمة.');
+  String get operationCreateFailed => _value('Could not create the task record.', 'تعذر إنشاء سجل المهمة.');
+  String get operationUpdateFailed => _value('Could not update task tracking.', 'تعذر تحديث متابعة المهمة.');
+  String get operationDetails => _value('Task details', 'تفاصيل المهمة');
+  String get operationEvents => _value('Activity timeline', 'سجل الأحداث');
+  String get noOperationEvents => _value('No events recorded yet.', 'لا توجد أحداث مسجلة بعد.');
+  String get noOperations => _value(
+        'No task records yet. Create a record to track an authorized administrative task.',
+        'لا توجد سجلات مهام بعد. أنشئ سجلاً لمتابعة مهمة إدارية مصرح بها.',
+      );
+  String get filterOperations => _value('Filter tasks', 'تصفية المهام');
+  String get allOperations => _value('All tasks', 'كل المهام');
+  String get operationQueued => _value('Queued', 'في الانتظار');
+  String get operationRunning => _value('In progress', 'قيد المتابعة');
+  String get operationCompleted => _value('Completed', 'مكتملة');
+  String get operationFailed => _value('Failed', 'فشلت');
+  String get operationCancelled => _value('Cancelled', 'أُلغيت');
+  String get operationStartTracking => _value('Start tracking', 'بدء المتابعة');
+  String get operationUpdateProgress => _value('Update progress', 'تحديث التقدم');
+  String get operationMarkCompleted => _value('Mark completed', 'تحديد كمكتملة');
+  String get operationMarkFailed => _value('Mark failed', 'تحديد كفاشلة');
+  String get operationCancel => _value('Cancel task', 'إلغاء المهمة');
+  String get operationProgress => _value('Progress', 'التقدم');
+  String get operationCompletedItems => _value('Completed items', 'العناصر المكتملة');
+  String get operationTotalItemsLabel => _value('Total items', 'إجمالي العناصر');
+  String get operationNote => _value('Add an event note', 'إضافة ملاحظة حدث');
+  String get operationNoteRequired => _value('Enter a note.', 'أدخل ملاحظة.');
+  String get operationConfirmCancel => _value(
+        'Cancel this task record? The existing progress and events will be kept.',
+        'هل تريد إلغاء سجل المهمة؟ سيبقى التقدم والأحداث السابقة محفوظة.',
+      );
+  String get operationConfirmFail => _value(
+        'Mark this task as failed? The existing progress and events will be kept.',
+        'هل تريد تحديد المهمة كفاشلة؟ سيبقى التقدم والأحداث السابقة محفوظة.',
+      );
+  String get operationStateReadOnly => _value(
+        'This task is terminal and can no longer be changed.',
+        'هذه المهمة منتهية ولا يمكن تغيير حالتها.',
+      );
+  String get operationNoExecution => _value(
+        'No task is executed by this screen. It only records progress reported by an authorized process or by the administrator.',
+        'هذه الشاشة لا تنفذ المهام بنفسها؛ بل تسجل التقدم الذي تبلّغ به عملية مصرح بها أو المسؤول.',
+      );
+  String get typeVoucherImport => _value('Voucher import', 'استيراد بطاقات');
+  String get typeVoucherExport => _value('Voucher export', 'تصدير بطاقات');
+  String get typeBackupRestore => _value('Backup / restore', 'نسخ احتياطي / استعادة');
+  String get typeOfficialApiSync => _value('Official API sync', 'مزامنة API رسمية');
+  String get typeProfileMaintenance => _value('Profile maintenance', 'صيانة الملفات');
+
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;
 }
