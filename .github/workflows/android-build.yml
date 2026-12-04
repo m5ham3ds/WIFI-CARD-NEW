@@ -1,0 +1,79 @@
+name: Android APK
+run-name: Android APK (${{ inputs.android_compatibility || 'modern' }})
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      android_compatibility:
+        description: Android compatibility profile
+        required: true
+        default: modern
+        type: choice
+        options:
+          - modern
+          - android_7
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ inputs.android_compatibility || 'modern' }} APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+
+      - name: Resolve compatibility profile
+        id: profile
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.android_compatibility }}" == "android_7" ]]; then
+            echo "min_sdk=24" >> "$GITHUB_OUTPUT"
+            echo "slug=android-7-api24-plus" >> "$GITHUB_OUTPUT"
+          else
+            echo "min_sdk=26" >> "$GITHUB_OUTPUT"
+            echo "slug=modern-api26-plus" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        env:
+          ORG_GRADLE_PROJECT_wifiCardMinSdk: ${{ steps.profile.outputs.min_sdk }}
+        run: flutter build apk --release
+
+      - name: Prepare named APK
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/wifi-card-${{ steps.profile.outputs.slug }}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wifi-card-${{ steps.profile.outputs.slug }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30

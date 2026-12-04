@@ -1,7 +1,7 @@
 name: wifi_card_new
 description: A secure, offline-first Wi-Fi voucher and router administration app.
 publish_to: "none"
-version: 0.4.0+4
+version: 0.6.0+6
 
 environment:
   sdk: ">=3.14.0 <4.0.0"
