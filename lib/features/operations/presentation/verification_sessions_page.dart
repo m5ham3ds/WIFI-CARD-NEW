@@ -220,7 +220,7 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
     final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: showAppBar
+      appBar: widget.showAppBar
           ? AppBar(
               title: Text(strings.verificationTitle),
               actions: [
