@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/app_strings.dart';
 import '../core/theme/app_palette.dart';
+import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/operations/presentation/operations_page.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
@@ -10,9 +11,14 @@ import '../features/vouchers/presentation/voucher_inventory_page.dart';
 import 'app_controller.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.controller});
+  const MainShell({
+    super.key,
+    required this.controller,
+    required this.dashboardSummaryRepository,
+  });
 
   final AppController controller;
+  final DashboardSummaryRepository dashboardSummaryRepository;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -37,7 +43,10 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final pages = <Widget>[
-      DashboardPage(onOpenSection: _openSection),
+      DashboardPage(
+        onOpenSection: _openSection,
+        summaryRepository: widget.dashboardSummaryRepository,
+      ),
       const RouterProfilesPage(),
       const VoucherInventoryPage(),
       const OperationsPage(),

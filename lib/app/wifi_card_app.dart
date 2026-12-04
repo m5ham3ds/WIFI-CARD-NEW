@@ -2,13 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/app_strings.dart';
 import '../core/theme/app_theme.dart';
+import '../features/dashboard/data/dashboard_summary_repository.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
 
 class WifiCardApp extends StatelessWidget {
-  const WifiCardApp({super.key, required this.controller});
+  const WifiCardApp({
+    super.key,
+    required this.controller,
+    required this.dashboardSummaryRepository,
+  });
 
   final AppController controller;
+  final DashboardSummaryRepository dashboardSummaryRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +33,10 @@ class WifiCardApp extends StatelessWidget {
             AppStrings.delegate,
             ...GlobalMaterialLocalizations.delegates,
           ],
-          home: MainShell(controller: controller),
+          home: MainShell(
+            controller: controller,
+            dashboardSummaryRepository: dashboardSummaryRepository,
+          ),
         );
       },
     );

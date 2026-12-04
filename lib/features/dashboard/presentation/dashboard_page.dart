@@ -2,11 +2,39 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
+import '../data/dashboard_summary_repository.dart';
 
-class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key, required this.onOpenSection});
+class DashboardPage extends StatefulWidget {
+  const DashboardPage({
+    super.key,
+    required this.onOpenSection,
+    required this.summaryRepository,
+  });
 
   final ValueChanged<int> onOpenSection;
+  final DashboardSummaryRepository summaryRepository;
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  late Future<DashboardSummary> _summaryFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _summaryFuture = widget.summaryRepository.load();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _summaryFuture = widget.summaryRepository.load());
+    try {
+      await _summaryFuture;
+    } catch (_) {
+      // The visible summary area displays a localized, non-sensitive error.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -14,169 +42,219 @@ class DashboardPage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-      children: [
-        _WelcomePanel(
-          title: strings.localModeTitle,
-          description: strings.localModeDescription,
-          label: strings.localMode,
-        ),
-        const SizedBox(height: 22),
-        Text(
-          strings.dashboard,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          _WelcomePanel(
+            title: strings.localModeTitle,
+            description: strings.localModeDescription,
+            label: strings.localMode,
+          ),
+          const SizedBox(height: 22),
+          Text(
+            strings.dashboard,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 12),
+          FutureBuilder<DashboardSummary>(
+            future: _summaryFuture,
+            builder: (context, snapshot) {
+              final summary = snapshot.data;
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final itemWidth = (constraints.maxWidth - 12) / 2;
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      SizedBox(
+                        width: itemWidth,
+                        child: _MetricCard(
+                          icon: Icons.router_outlined,
+                          label: strings.statsProfiles,
+                          value: summary == null
+                              ? '—'
+                              : summary.routerProfiles.toString(),
+                          accent: colors.primary,
+                        ),
+                      ),
+                      SizedBox(
+                        width: itemWidth,
+                        child: _MetricCard(
+                          icon: Icons.confirmation_number_outlined,
+                          label: strings.statsVouchers,
+                          value: summary == null
+                              ? '—'
+                              : summary.availableVouchers.toString(),
+                          accent: AppPalette.successDark,
+                        ),
+                      ),
+                      SizedBox(
+                        width: itemWidth,
+                        child: _MetricCard(
+                          icon: Icons.sync_alt_rounded,
+                          label: strings.statsOperations,
+                          value: summary == null
+                              ? '—'
+                              : summary.openOperations.toString(),
+                          accent: AppPalette.networkErrorDark,
+                        ),
+                      ),
+                      SizedBox(
+                        width: itemWidth,
+                        child: _MetricCard(
+                          icon: Icons.history_rounded,
+                          label: strings.statsHistory,
+                          value: summary == null
+                              ? '—'
+                              : summary.auditEvents.toString(),
+                          accent: AppPalette.warningDark,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          FutureBuilder<DashboardSummary>(
+            future: _summaryFuture,
+            builder: (context, snapshot) => _InlineNote(
+              icon: snapshot.hasError
+                  ? Icons.error_outline_rounded
+                  : Icons.info_outline_rounded,
+              message: snapshot.hasError
+                  ? strings.dashboardDataError
+                  : strings.dataFoundationNote,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            strings.quickActions,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 12),
+          _SectionAction(
+            icon: Icons.router_rounded,
+            title: strings.manageRouters,
+            subtitle: strings.manageRoutersSubtitle,
+            accent: colors.primary,
+            onTap: () => widget.onOpenSection(1),
+          ),
+          const SizedBox(height: 10),
+          _SectionAction(
+            icon: Icons.confirmation_number_rounded,
+            title: strings.manageVouchers,
+            subtitle: strings.manageVouchersSubtitle,
+            accent: AppPalette.successDark,
+            onTap: () => widget.onOpenSection(2),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            strings.recentActivity,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 12),
+          FutureBuilder<DashboardSummary>(
+            future: _summaryFuture,
+            builder: (context, snapshot) {
+              final events = snapshot.data?.recentActivity ?? const [];
+              if (events.isEmpty) {
+                return Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.inbox_outlined,
+                        color: colors.onSurfaceVariant,
+                        size: 26,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          strings.emptyActivity,
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return Column(
+                children: [
+                  for (final event in events) ...[
+                    _ActivityEntry(
+                      summary: event.summary,
+                      timestamp: event.createdAt,
+                      isDark: isDark,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: isDark ? AppPalette.darkSurfaceRaised : AppPalette.lightSurfaceRaised,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
               ),
-        ),
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final itemWidth = (constraints.maxWidth - 12) / 2;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: itemWidth,
-                  child: _MetricCard(
-                    icon: Icons.router_outlined,
-                    label: strings.statsProfiles,
-                    value: '0',
-                    accent: colors.primary,
-                  ),
-                ),
-                SizedBox(
-                  width: itemWidth,
-                  child: _MetricCard(
-                    icon: Icons.confirmation_number_outlined,
-                    label: strings.statsVouchers,
-                    value: '0',
-                    accent: AppPalette.successDark,
-                  ),
-                ),
-                SizedBox(
-                  width: itemWidth,
-                  child: _MetricCard(
-                    icon: Icons.sync_alt_rounded,
-                    label: strings.statsOperations,
-                    value: '0',
-                    accent: AppPalette.networkErrorDark,
-                  ),
-                ),
-                SizedBox(
-                  width: itemWidth,
-                  child: _MetricCard(
-                    icon: Icons.history_rounded,
-                    label: strings.statsHistory,
-                    value: '0',
-                    accent: AppPalette.warningDark,
+                Icon(Icons.verified_user_outlined, color: colors.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.safeScopeTitle,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        strings.safeScopeDescription,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              height: 1.55,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        _InlineNote(
-          icon: Icons.info_outline_rounded,
-          message: strings.dataFoundationNote,
-        ),
-        const SizedBox(height: 24),
-        Text(
-          strings.quickActions,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 12),
-        _SectionAction(
-          icon: Icons.router_rounded,
-          title: strings.manageRouters,
-          subtitle: strings.manageRoutersSubtitle,
-          accent: colors.primary,
-          onTap: () => onOpenSection(1),
-        ),
-        const SizedBox(height: 10),
-        _SectionAction(
-          icon: Icons.confirmation_number_rounded,
-          title: strings.manageVouchers,
-          subtitle: strings.manageVouchersSubtitle,
-          accent: AppPalette.successDark,
-          onTap: () => onOpenSection(2),
-        ),
-        const SizedBox(height: 24),
-        Text(
-          strings.recentActivity,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
             ),
           ),
-          child: Row(
-            children: [
-              Icon(Icons.inbox_outlined, color: colors.onSurfaceVariant, size: 26),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  strings.emptyActivity,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: isDark ? AppPalette.darkSurfaceRaised : AppPalette.lightSurfaceRaised,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.verified_user_outlined, color: colors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.safeScopeTitle,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      strings.safeScopeDescription,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            height: 1.55,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -444,6 +522,54 @@ class _InlineNote extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ActivityEntry extends StatelessWidget {
+  const _ActivityEntry({
+    required this.summary,
+    required this.timestamp,
+    required this.isDark,
+  });
+
+  final String summary;
+  final DateTime timestamp;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final timeLabel = timestamp.toLocal().toString().substring(0, 16);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.receipt_long_outlined, color: colors.primary, size: 21),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              summary,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            timeLabel,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

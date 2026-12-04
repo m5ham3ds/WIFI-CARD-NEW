@@ -1,0 +1,164 @@
+import 'package:sqflite/sqflite.dart';
+
+abstract final class DatabaseSchema {
+  static Future<void> createV1(DatabaseExecutor db) async {
+    const statements = <String>[
+      '''
+      CREATE TABLE app_settings (
+        setting_key TEXT PRIMARY KEY NOT NULL,
+        setting_value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+      ''',
+      '''
+      CREATE TABLE router_profiles (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        host TEXT NOT NULL,
+        protocol TEXT NOT NULL DEFAULT 'https'
+          CHECK (protocol IN ('http', 'https')),
+        port INTEGER NOT NULL DEFAULT 443
+          CHECK (port BETWEEN 1 AND 65535),
+        description TEXT NOT NULL DEFAULT '',
+        integration_kind TEXT NOT NULL DEFAULT 'manual'
+          CHECK (integration_kind IN ('manual', 'official_admin_api')),
+        credential_ref TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1
+          CHECK (is_active IN (0, 1)),
+        is_default INTEGER NOT NULL DEFAULT 0
+          CHECK (is_default IN (0, 1)),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+      ''',
+      '''
+      CREATE TABLE voucher_import_batches (
+        id TEXT PRIMARY KEY NOT NULL,
+        source_name TEXT NOT NULL,
+        source_label TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'completed', 'completed_with_errors', 'failed')),
+        total_rows INTEGER NOT NULL DEFAULT 0 CHECK (total_rows >= 0),
+        accepted_rows INTEGER NOT NULL DEFAULT 0 CHECK (accepted_rows >= 0),
+        duplicate_rows INTEGER NOT NULL DEFAULT 0 CHECK (duplicate_rows >= 0),
+        rejected_rows INTEGER NOT NULL DEFAULT 0 CHECK (rejected_rows >= 0),
+        created_at INTEGER NOT NULL,
+        completed_at INTEGER
+      )
+      ''',
+      '''
+      CREATE TABLE vouchers (
+        id TEXT PRIMARY KEY NOT NULL,
+        batch_id TEXT,
+        router_profile_id TEXT,
+        code_ciphertext TEXT NOT NULL,
+        code_nonce TEXT NOT NULL,
+        code_mac TEXT NOT NULL,
+        code_fingerprint TEXT NOT NULL UNIQUE,
+        code_hint TEXT NOT NULL,
+        local_state TEXT NOT NULL DEFAULT 'available'
+          CHECK (local_state IN ('available', 'assigned', 'archived', 'unknown')),
+        verification_status TEXT NOT NULL DEFAULT 'unknown'
+          CHECK (verification_status IN ('unknown', 'valid', 'invalid', 'suspended')),
+        verification_source TEXT,
+        verified_at INTEGER,
+        source_label TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (batch_id) REFERENCES voucher_import_batches(id)
+          ON UPDATE CASCADE ON DELETE SET NULL,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE SET NULL
+      )
+      ''',
+      '''
+      CREATE TABLE admin_operations (
+        id TEXT PRIMARY KEY NOT NULL,
+        operation_type TEXT NOT NULL
+          CHECK (operation_type IN (
+            'voucher_import',
+            'voucher_export',
+            'backup_restore',
+            'official_api_sync',
+            'profile_maintenance'
+          )),
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'queued'
+          CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
+        source_label TEXT NOT NULL DEFAULT '',
+        router_profile_id TEXT,
+        router_name_snapshot TEXT,
+        completed_items INTEGER NOT NULL DEFAULT 0 CHECK (completed_items >= 0),
+        total_items INTEGER NOT NULL DEFAULT 0 CHECK (total_items >= 0),
+        result_summary TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        started_at INTEGER,
+        finished_at INTEGER,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE SET NULL
+      )
+      ''',
+      '''
+      CREATE TABLE operation_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        operation_id TEXT NOT NULL,
+        level TEXT NOT NULL DEFAULT 'info'
+          CHECK (level IN ('info', 'success', 'warning', 'error')),
+        event_code TEXT NOT NULL,
+        message TEXT NOT NULL,
+        metadata_json TEXT,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (operation_id) REFERENCES admin_operations(id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+      ''',
+      '''
+      CREATE TABLE audit_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        metadata_json TEXT,
+        created_at INTEGER NOT NULL
+      )
+      ''',
+      'CREATE UNIQUE INDEX idx_router_profiles_name ON router_profiles(name COLLATE NOCASE)',
+      'CREATE UNIQUE INDEX idx_router_profiles_single_default ON router_profiles(is_default) WHERE is_default = 1',
+      'CREATE INDEX idx_router_profiles_active ON router_profiles(is_active, name COLLATE NOCASE)',
+      'CREATE INDEX idx_vouchers_state_created ON vouchers(local_state, created_at DESC)',
+      'CREATE INDEX idx_vouchers_batch ON vouchers(batch_id)',
+      'CREATE INDEX idx_vouchers_router ON vouchers(router_profile_id)',
+      'CREATE INDEX idx_voucher_batches_created ON voucher_import_batches(created_at DESC)',
+      'CREATE INDEX idx_admin_operations_status_created ON admin_operations(status, created_at DESC)',
+      'CREATE INDEX idx_admin_operations_router ON admin_operations(router_profile_id, created_at DESC)',
+      'CREATE INDEX idx_operation_events_operation_created ON operation_events(operation_id, created_at ASC)',
+      'CREATE INDEX idx_audit_events_entity_created ON audit_events(entity_type, entity_id, created_at DESC)',
+      'CREATE INDEX idx_audit_events_created ON audit_events(created_at DESC)',
+    ];
+
+    for (final statement in statements) {
+      await db.execute(statement);
+    }
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const defaults = <String, String>{
+      'locale': 'ar',
+      'theme_mode': 'dark',
+      'accent_color': 'red',
+    };
+
+    for (final entry in defaults.entries) {
+      await db.insert(
+        'app_settings',
+        {
+          'setting_key': entry.key,
+          'setting_value': entry.value,
+          'updated_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
+}

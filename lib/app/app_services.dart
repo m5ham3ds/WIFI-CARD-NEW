@@ -1,0 +1,67 @@
+import '../core/security/secure_credential_store.dart';
+import '../core/security/voucher_code_protector.dart';
+import '../core/storage/app_database.dart';
+import '../core/storage/app_settings_repository.dart';
+import '../features/dashboard/data/dashboard_summary_repository.dart';
+import '../features/history/data/audit_repository.dart';
+import '../features/operations/data/operation_repository.dart';
+import '../features/routers/data/router_profile_repository.dart';
+import '../features/routers/data/sqlite_router_profile_repository.dart';
+import '../features/vouchers/data/voucher_repository.dart';
+
+/// Application-scoped service graph.
+///
+/// Repositories share one database connection and one voucher key protector
+/// so schema state and encrypted voucher fingerprints stay consistent.
+class AppServices {
+  AppServices._({
+    required this.database,
+    required this.settings,
+    required this.secureCredentials,
+    required this.routerProfiles,
+    required this.vouchers,
+    required this.operations,
+    required this.audit,
+    required this.dashboardSummary,
+  });
+
+  final AppDatabase database;
+  final AppSettingsRepository settings;
+  final SecureCredentialStore secureCredentials;
+  final RouterProfileRepository routerProfiles;
+  final VoucherRepository vouchers;
+  final OperationRepository operations;
+  final AuditRepository audit;
+  final DashboardSummaryRepository dashboardSummary;
+
+  static Future<AppServices> initialize() async {
+    final database = AppDatabase();
+    await database.database;
+
+    final settings = SqliteAppSettingsRepository(database);
+    final secureCredentials = SecureCredentialStore();
+    final audit = AuditRepository(database);
+    final codeProtector = VoucherCodeProtector();
+
+    return AppServices._(
+      database: database,
+      settings: settings,
+      secureCredentials: secureCredentials,
+      routerProfiles: SqliteRouterProfileRepository(
+        database,
+        auditRepository: audit,
+        credentialStore: secureCredentials,
+      ),
+      vouchers: VoucherRepository(
+        database,
+        codeProtector: codeProtector,
+        auditRepository: audit,
+      ),
+      operations: SqliteOperationRepository(database),
+      audit: audit,
+      dashboardSummary: DashboardSummaryRepository(database),
+    );
+  }
+
+  Future<void> close() => database.close();
+}

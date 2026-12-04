@@ -1,0 +1,28 @@
+import 'package:sqflite/sqflite.dart';
+
+import 'database_schema.dart';
+
+/// Central migration entry point.
+///
+/// Every future schema change must add a sequential versioned migration here.
+/// Existing data is never dropped or recreated automatically.
+abstract final class DatabaseMigrations {
+  static Future<void> migrate(
+    DatabaseExecutor db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    var version = oldVersion;
+
+    if (version < 1 && newVersion >= 1) {
+      await DatabaseSchema.createV1(db);
+      version = 1;
+    }
+
+    if (version != newVersion) {
+      throw StateError(
+        'No database migration path from version $oldVersion to $newVersion.',
+      );
+    }
+  }
+}

@@ -1,7 +1,7 @@
 name: wifi_card_new
 description: A secure, offline-first Wi-Fi voucher and router administration app.
 publish_to: "none"
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ">=3.14.0 <4.0.0"
@@ -10,6 +10,11 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.12.0
+  sqflite: ^2.4.6
+  path: ^1.9.1
+  uuid: ^4.6.0
+  flutter_secure_storage: ^11.2.0
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_lints: ^6.0.0
