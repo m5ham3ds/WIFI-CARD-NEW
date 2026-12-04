@@ -58,8 +58,10 @@ class VoucherCodeProtector {
       aad: utf8.encode(_associatedData),
     );
 
+    // Preserve case sensitivity. Different issued values must not be merged
+    // merely because one source uses upper- and another lower-case characters.
     final fingerprint = await _fingerprintAlgorithm.calculateMac(
-      utf8.encode(normalized.toUpperCase()),
+      utf8.encode(normalized),
       secretKey: keys.fingerprintKey,
     );
 

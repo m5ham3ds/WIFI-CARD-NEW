@@ -4,6 +4,7 @@ import '../core/localization/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
+import '../features/vouchers/data/voucher_repository.dart';
 import '../core/security/secure_credential_store.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
@@ -14,12 +15,14 @@ class WifiCardApp extends StatelessWidget {
     required this.controller,
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
+    required this.voucherRepository,
     required this.secureCredentialStore,
   });
 
   final AppController controller;
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
+  final VoucherRepository voucherRepository;
   final SecureCredentialStore secureCredentialStore;
 
   @override
@@ -43,6 +46,7 @@ class WifiCardApp extends StatelessWidget {
             controller: controller,
             dashboardSummaryRepository: dashboardSummaryRepository,
             routerProfileRepository: routerProfileRepository,
+            voucherRepository: voucherRepository,
             secureCredentialStore: secureCredentialStore,
           ),
         );

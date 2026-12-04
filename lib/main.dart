@@ -18,6 +18,7 @@ Future<void> main() async {
         controller: controller,
         dashboardSummaryRepository: services.dashboardSummary,
         routerProfileRepository: services.routerProfiles,
+        voucherRepository: services.vouchers,
         secureCredentialStore: services.secureCredentials,
       ),
     );

@@ -248,6 +248,167 @@ class VoucherRepository {
     return batch;
   }
 
+  /// Imports a complete file in one SQLite transaction after protecting
+  /// codes. Each row is classified as accepted, duplicate or rejected.
+  /// The returned batch retains counts even when the database transaction fails.
+  Future<VoucherImportBatch> importCodes({
+    required String sourceName,
+    required String sourceLabel,
+    required List<String?> codes,
+  }) async {
+    if (sourceName.trim().isEmpty) {
+      throw ArgumentError.value(sourceName, 'sourceName');
+    }
+    if (codes.isEmpty) {
+      throw const FormatException('Import file contains no rows.');
+    }
+    if (codes.length > 5000) {
+      throw const FormatException('Import file contains more than 5000 rows.');
+    }
+
+    final db = await _database.database;
+    final existingCount = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM vouchers'),
+        ) ??
+        0;
+
+    final prepared = <ProtectedVoucherCode>[];
+    var rejectedRows = 0;
+    for (final rawCode in codes) {
+      final code = rawCode?.trim() ?? '';
+      if (code.isEmpty || code.length > 256) {
+        rejectedRows++;
+        continue;
+      }
+
+      try {
+        prepared.add(
+          await _codeProtector.protect(
+            code,
+            hasExistingRecords: existingCount > 0,
+          ),
+        );
+      } on FormatException {
+        rejectedRows++;
+      }
+    }
+
+    final batch = await createImportBatch(
+      sourceName: sourceName,
+      sourceLabel: sourceLabel,
+      totalRows: codes.length,
+    );
+
+    var acceptedRows = 0;
+    var duplicateRows = 0;
+    var failed = false;
+
+    try {
+      await db.transaction((txn) async {
+        final existingRows = await txn.query(
+          'vouchers',
+          columns: ['code_fingerprint'],
+        );
+        final knownFingerprints = <String>{
+          for (final row in existingRows)
+            row['code_fingerprint']! as String,
+        };
+
+        for (final protected in prepared) {
+          if (!knownFingerprints.add(protected.fingerprint)) {
+            duplicateRows++;
+            continue;
+          }
+
+          final id = const Uuid().v4();
+          final now = DateTime.now().millisecondsSinceEpoch;
+          await txn.insert('vouchers', {
+            'id': id,
+            'batch_id': batch.id,
+            'router_profile_id': null,
+            'code_ciphertext': protected.ciphertext,
+            'code_nonce': protected.nonce,
+            'code_mac': protected.mac,
+            'code_fingerprint': protected.fingerprint,
+            'code_hint': protected.maskedHint,
+            'local_state': VoucherLocalState.available.name,
+            'verification_status': VoucherVerificationStatus.unknown.name,
+            'verification_source': null,
+            'verified_at': null,
+            'source_label': SensitiveDataRedactor.redact(sourceLabel),
+            'notes': '',
+            'created_at': now,
+            'updated_at': now,
+          });
+          acceptedRows++;
+        }
+
+        final status = (duplicateRows > 0 || rejectedRows > 0)
+            ? VoucherImportBatchStatus.completedWithErrors
+            : VoucherImportBatchStatus.completed;
+        final completedAt = DateTime.now().millisecondsSinceEpoch;
+
+        await txn.update(
+          'voucher_import_batches',
+          {
+            'status': status.databaseValue,
+            'accepted_rows': acceptedRows,
+            'duplicate_rows': duplicateRows,
+            'rejected_rows': rejectedRows,
+            'completed_at': completedAt,
+          },
+          where: 'id = ?',
+          whereArgs: [batch.id],
+        );
+
+        await _auditRepository.insertInTransaction(
+          txn,
+          entityType: 'voucher_import_batch',
+          entityId: batch.id,
+          action: 'completed',
+          summary: 'Voucher import batch completed',
+          safeMetadata: {
+            'status': status.databaseValue,
+            'accepted_rows': acceptedRows,
+            'duplicate_rows': duplicateRows,
+            'rejected_rows': rejectedRows,
+          },
+        );
+      });
+    } catch (_) {
+      failed = true;
+      acceptedRows = 0;
+      duplicateRows = 0;
+      rejectedRows = codes.length;
+      await completeImportBatch(
+        id: batch.id,
+        acceptedRows: acceptedRows,
+        duplicateRows: duplicateRows,
+        rejectedRows: rejectedRows,
+        failed: true,
+      );
+    }
+
+    final status = failed
+        ? VoucherImportBatchStatus.failed
+        : (duplicateRows > 0 || rejectedRows > 0
+            ? VoucherImportBatchStatus.completedWithErrors
+            : VoucherImportBatchStatus.completed);
+
+    return VoucherImportBatch(
+      id: batch.id,
+      sourceName: batch.sourceName,
+      sourceLabel: batch.sourceLabel,
+      status: status,
+      totalRows: codes.length,
+      acceptedRows: acceptedRows,
+      duplicateRows: duplicateRows,
+      rejectedRows: rejectedRows,
+      createdAt: batch.createdAt,
+      completedAt: DateTime.now(),
+    );
+  }
+
   Future<void> completeImportBatch({
     required String id,
     required int acceptedRows,

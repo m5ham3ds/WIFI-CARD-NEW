@@ -87,7 +87,7 @@ class AppStrings {
         'متابعة المهام الإدارية المصرح بها وتقدمها ونتائجها. لا يتضمن التطبيق تخمين كلمات المرور أو محاولات تسجيل الدخول الآلية الجماعية.',
       );
   String get sectionNextStep => _value('Next: connect the feature screens', 'الخطوة التالية: ربط شاشات الأقسام');
-  String get versionLabel => _value('Foundation 0.3.0', 'الإصدار التأسيسي 0.3.0');
+  String get versionLabel => _value('Foundation 0.4.0', 'الإصدار التأسيسي 0.4.0');
 
   String get routerProfilesTitle => _value('Router profiles', 'ملفات الراوتر');
   String get addRouter => _value('Add router', 'إضافة راوتر');
@@ -143,6 +143,70 @@ class AppStrings {
   String get genericSaveError => _value('Could not save the router profile.', 'تعذر حفظ ملف الراوتر.');
   String get genericDeleteError => _value('Could not delete the router profile.', 'تعذر حذف ملف الراوتر.');
   String get loadingError => _value('Could not load router profiles.', 'تعذر تحميل ملفات الراوتر.');
+
+  String get voucherInventoryTitle => _value('Voucher inventory', 'مخزون البطاقات');
+  String get addVoucher => _value('Add issued voucher', 'إضافة بطاقة صادرة');
+  String get importVouchers => _value('Import CSV / TXT', 'استيراد CSV / TXT');
+  String get exportVouchers => _value('Export codes', 'تصدير الرموز');
+  String get voucherCode => _value('Voucher code', 'رمز البطاقة');
+  String get sourceLabel => _value('Source label', 'مصدر البطاقة');
+  String get notes => _value('Notes', 'ملاحظات');
+  String get searchVouchers => _value('Search masked code, source or notes', 'ابحث بالرمز المقنّع أو المصدر أو الملاحظات');
+  String get allVouchers => _value('All', 'الكل');
+  String get filterVoucherState => _value('Filter by state', 'تصفية حسب الحالة');
+  String get noMatchingVouchers => _value('No vouchers match the current search or filter.', 'لا توجد بطاقات تطابق البحث أو التصفية الحالية.');
+  String get availableVouchers => _value('Available', 'متاحة');
+  String get assignedVouchers => _value('Assigned', 'مخصصة');
+  String get archivedVouchers => _value('Archived', 'مؤرشفة');
+  String get unknownVoucherState => _value('Unknown', 'غير محدد');
+  String get verificationUnknown => _value('Not verified', 'غير متحقق');
+  String get voucherInventoryEmpty => _value(
+        'No issued vouchers have been added yet. Add a code manually or import a CSV/TXT file.',
+        'لم تتم إضافة بطاقات صادرة بعد. أضف رمزاً يدوياً أو استورد ملف CSV/TXT.',
+      );
+  String get voucherAdded => _value('Issued voucher added.', 'تمت إضافة البطاقة الصادرة.');
+  String get voucherDuplicate => _value('This code already exists in the local inventory.', 'هذا الرمز موجود مسبقاً في المخزون المحلي.');
+  String get voucherSaveFailed => _value('The voucher could not be saved.', 'تعذر حفظ البطاقة.');
+  String get voucherLoadFailed => _value('Could not load the voucher inventory.', 'تعذر تحميل مخزون البطاقات.');
+  String get voucherCodeRequired => _value('Enter a voucher code.', 'أدخل رمز البطاقة.');
+  String get revealVoucher => _value('Reveal code', 'إظهار الرمز');
+  String get revealVoucherWarning => _value(
+        'The full voucher code will be shown on screen. Continue only when you need to view or export this issued code.',
+        'سيظهر رمز البطاقة كاملاً على الشاشة. تابع فقط عندما تحتاج إلى الاطلاع على البطاقة الصادرة.',
+      );
+  String get confirmReveal => _value('Show code', 'إظهار الرمز');
+  String get hideCode => _value('Close', 'إغلاق');
+  String get voucherCodeRevealed => _value('Full voucher code', 'رمز البطاقة الكامل');
+  String get importFileTooLarge => _value('The selected file is larger than 5 MB.', 'حجم الملف المحدد أكبر من 5 ميغابايت.');
+  String get importTooManyRows => _value('The selected file contains more than 5000 rows.', 'يحتوي الملف المحدد على أكثر من 5000 صف.');
+  String get importUnsupportedFile => _value('Choose a CSV or TXT file.', 'اختر ملف CSV أو TXT.');
+  String get importFileEmpty => _value('The selected file is empty or contains no voucher rows.', 'الملف المحدد فارغ أو لا يحتوي على صفوف بطاقات.');
+  String get importFileInvalid => _value('The file could not be read as UTF-8 text. Save it as UTF-8 CSV or TXT and try again.', 'تعذر قراءة الملف كنص UTF-8. احفظه بصيغة UTF-8 CSV أو TXT ثم أعد المحاولة.');
+  String get importStarted => _value('Importing issued vouchers…', 'جارٍ استيراد البطاقات الصادرة…');
+  String get importCompleted => _value('Import completed', 'اكتمل الاستيراد');
+  String get importFailed => _value('Import stopped before every row was processed.', 'توقف الاستيراد قبل معالجة جميع الصفوف.');
+  String get importAccepted => _value('Added', 'تمت إضافتها');
+  String get importDuplicates => _value('Duplicates', 'مكررة');
+  String get importRejected => _value('Rejected', 'مرفوضة');
+  String get importTotal => _value('Rows', 'الصفوف');
+  String get importUnexpectedError => _value('The import stopped because local storage could not complete the operation.', 'توقف الاستيراد لأن التخزين المحلي لم يتمكن من إكمال العملية.');
+  String get exportConfirmTitle => _value('Export voucher codes?', 'تصدير رموز البطاقات؟');
+  String get exportConfirmBody => _value(
+        'This creates a CSV file containing the full codes for up to 2000 recent vouchers. Keep the exported file private.',
+        'سينشئ ذلك ملف CSV يتضمن الرموز الكاملة لما يصل إلى 2000 بطاقة حديثة. احتفظ بالملف المُصدّر في مكان خاص.',
+      );
+  String get exportCompleted => _value('Voucher CSV saved.', 'تم حفظ ملف CSV للبطاقات.');
+  String get exportCancelled => _value('Export cancelled.', 'تم إلغاء التصدير.');
+  String get exportFailed => _value('Could not export the voucher file.', 'تعذر تصدير ملف البطاقات.');
+  String get noVouchersToExport => _value('There are no vouchers to export.', 'لا توجد بطاقات لتصديرها.');
+  String get changeVoucherState => _value('Change inventory state', 'تغيير حالة المخزون');
+  String get importedSource => _value('Imported', 'مستوردة');
+  String get manualSource => _value('Manual entry', 'إدخال يدوي');
+  String get importReportTitle => _value('Import summary', 'ملخص الاستيراد');
+  String get processingFailedWarning => _value(
+        'Some rows may remain unprocessed. Review the import batch in the audit section.',
+        'قد تبقى بعض الصفوف دون معالجة. راجع دفعة الاستيراد في قسم التدقيق.',
+      );
 
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;
