@@ -7,6 +7,7 @@ import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/operations/presentation/operations_page.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
+import '../features/operations/data/operation_repository.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
 import '../core/security/secure_credential_store.dart';
 import '../features/settings/presentation/settings_page.dart';
@@ -20,6 +21,7 @@ class MainShell extends StatefulWidget {
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
     required this.voucherRepository,
+    required this.operationRepository,
     required this.secureCredentialStore,
   });
 
@@ -27,6 +29,7 @@ class MainShell extends StatefulWidget {
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
+  final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
 
   @override
@@ -61,7 +64,10 @@ class _MainShellState extends State<MainShell> {
         credentialStore: widget.secureCredentialStore,
       ),
       VoucherInventoryPage(repository: widget.voucherRepository),
-      const OperationsPage(),
+      OperationsPage(
+        repository: widget.operationRepository,
+        routerRepository: widget.routerProfileRepository,
+      ),
     ];
 
     return Scaffold(
