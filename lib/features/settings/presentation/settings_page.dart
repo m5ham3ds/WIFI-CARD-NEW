@@ -143,12 +143,16 @@ class SettingsPage extends StatelessWidget {
                     final label = strings.isArabic
                         ? accent.labelArabic
                         : accent.labelEnglish;
-                    return Tooltip(
-                      message: label,
-                      child: InkWell(
-                        onTap: () => unawaited(controller.setAccent(accent)),
-                        customBorder: const CircleBorder(),
-                        child: AnimatedContainer(
+                    return Semantics(
+                      button: true,
+                      selected: selected,
+                      label: label,
+                      child: Tooltip(
+                        message: label,
+                        child: InkWell(
+                          onTap: () => unawaited(controller.setAccent(accent)),
+                          customBorder: const CircleBorder(),
+                          child: AnimatedContainer(
                           duration: const Duration(milliseconds: 160),
                           width: 48,
                           height: 48,
@@ -172,6 +176,7 @@ class SettingsPage extends StatelessWidget {
                           child: selected
                               ? const Icon(Icons.check_rounded, color: Colors.white)
                               : null,
+                          ),
                         ),
                       ),
                     );

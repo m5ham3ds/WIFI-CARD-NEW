@@ -87,7 +87,7 @@ class AppStrings {
         'متابعة المهام الإدارية المصرح بها وتقدمها ونتائجها. لا يتضمن التطبيق تخمين كلمات المرور أو محاولات تسجيل الدخول الآلية الجماعية.',
       );
   String get sectionNextStep => _value('Next: connect the feature screens', 'الخطوة التالية: ربط شاشات الأقسام');
-  String get versionLabel => _value('Foundation 0.7.0', 'الإصدار التأسيسي 0.7.0');
+  String get versionLabel => _value('Version 0.9.0', 'الإصدار 0.9.0');
 
   String get routerProfilesTitle => _value('Router profiles', 'ملفات الراوتر');
   String get addRouter => _value('Add router', 'إضافة راوتر');
@@ -290,6 +290,55 @@ class AppStrings {
   String get appLockDisabled => _value('PIN lock disabled', 'قفل PIN غير مفعّل');
   String get appLockSaved => _value('PIN saved.', 'تم حفظ رمز PIN.');
   String get appLockRemoved => _value('PIN lock disabled.', 'تم تعطيل قفل PIN.');
+  String get historyTitle => _value('Activity history', 'سجل النشاط');
+  String get historyTab => _value('History', 'السجل');
+  String get searchHistory => _value('Search activity history', 'ابحث في سجل النشاط');
+  String get historySource => _value('Event source', 'مصدر الحدث');
+  String get allHistory => _value('All sources', 'كل المصادر');
+  String get auditHistory => _value('Audit events', 'أحداث التدقيق');
+  String get operationHistory => _value('Operation events', 'أحداث المهام');
+  String get historyLoadFailed => _value('Could not load activity history.', 'تعذر تحميل سجل النشاط.');
+  String get historyEmpty => _value('No activity has been recorded yet.', 'لم يتم تسجيل أي نشاط بعد.');
+  String get historyNoMatches => _value('No events match this search.', 'لا توجد أحداث تطابق البحث.');
+  String get historyDetails => _value('Event details', 'تفاصيل الحدث');
+  String get historyEntityType => _value('Entity type', 'نوع العنصر');
+  String get historyReference => _value('Reference', 'المعرّف المرجعي');
+  String get historyAction => _value('Action', 'الإجراء');
+  String get historyTime => _value('Time', 'الوقت');
+  String get historyMetadata => _value('Additional details', 'تفاصيل إضافية');
+  String get managementTools => _value('Management tools', 'أدوات الإدارة');
+  String get integrationsTitle => _value('Official API integrations', 'تكاملات API الرسمية');
+  String get integrationsSubtitle => _value('Manage documented and authorized router connectors.', 'إدارة موصلات الراوتر الموثقة والمصرح بها.');
+  String get integrationSafetyTitle => _value('Authorized connections only', 'الاتصالات المصرح بها فقط');
+  String get integrationSafetyDescription => _value('Only a separately installed connector for a documented administrative API can make a request. The base app does not probe router login pages, guess credentials, or send bulk attempts. Credentials are read from secure storage only for the request and are never written to the audit log.', 'لا يمكن إجراء أي طلب إلا عبر موصل مستقل لواجهة API إدارية موثقة. لا يفحص التطبيق صفحات تسجيل الدخول ولا يخمّن بيانات الاعتماد ولا يرسل محاولات جماعية. تُقرأ بيانات الاعتماد من التخزين الآمن وقت الطلب فقط ولا تُكتب في سجل التدقيق.');
+  String integrationAdapterCount(int count) => _value('Registered API adapters: ' + count.toString(), 'موصلات API المسجلة: ' + count.toString());
+  String get integrationProfilesTitle => _value('Router profiles using an official API', 'ملفات الراوتر المحددة لاستخدام API رسمي');
+  String get integrationProfilesLoadFailed => _value('Could not load router profiles.', 'تعذر تحميل ملفات الراوتر.');
+  String get integrationNoProfiles => _value('No router profiles are configured for an official API yet.', 'لا توجد ملفات راوتر معدّة لاستخدام API رسمي حتى الآن.');
+  String get integrationConnected => _value('Administrative access confirmed by the connector.', 'أكد الموصل صلاحية الوصول الإداري.');
+  String get integrationAccessDenied => _value('The official API denied administrative access.', 'رفضت واجهة API الرسمية الوصول الإداري.');
+  String get integrationUnavailable => _value('The connector or secure credential store is unavailable.', 'الموصل أو التخزين الآمن لبيانات الاعتماد غير متاح.');
+  String get integrationAdapterMissing => _value('No compatible official API adapter is installed.', 'لا يوجد موصل API رسمي متوافق مثبت.');
+  String get integrationCredentialsMissing => _value('Save administrative credentials in the router profile first.', 'احفظ بيانات الاعتماد الإدارية في ملف الراوتر أولاً.');
+  String get integrationProfileMissing => _value('The router profile could not be found.', 'تعذر العثور على ملف الراوتر.');
+  String get integrationProfileInactive => _value('This router profile is disabled.', 'ملف الراوتر هذا معطّل.');
+  String get integrationNotOfficial => _value('This profile is not configured for an official API.', 'ملف الراوتر غير معدّ لاستخدام API رسمي.');
+  String get integrationCheckedAt => _value('Checked at', 'وقت الفحص');
+  String get integrationCheckAccess => _value('Check admin access', 'فحص الوصول الإداري');
+  String get diagnosticsTitle => _value('Diagnostics', 'التشخيص');
+  String get diagnosticsSubtitle => _value('Review local storage and integration readiness.', 'مراجعة جاهزية التخزين المحلي والتكاملات.');
+  String get diagnosticsPrivacyNote => _value('This report contains only local component status and app version. It excludes router addresses, account names, passwords, API tokens, and voucher codes.', 'يحتوي هذا التقرير على حالة المكونات المحلية وإصدار التطبيق فقط. ولا يتضمن عناوين الراوترات أو أسماء الحسابات أو كلمات المرور أو رموز API أو رموز البطاقات.');
+  String get diagnosticDatabase => _value('Local database', 'قاعدة البيانات المحلية');
+  String get diagnosticSecureStorage => _value('Secure storage', 'التخزين الآمن');
+  String get diagnosticAppLock => _value('App lock', 'قفل التطبيق');
+  String get diagnosticConnectors => _value('Admin API adapters', 'موصلات API الإدارية');
+  String get diagnosticHealthy => _value('Available', 'متاح');
+  String get diagnosticUnavailable => _value('Unavailable', 'غير متاح');
+  String get diagnosticNotConfigured => _value('Not configured', 'غير معدّ');
+  String get diagnosticRefresh => _value('Refresh report', 'تحديث التقرير');
+  String get diagnosticCopy => _value('Copy safe report', 'نسخ التقرير المنقّح');
+  String get diagnosticCopied => _value('Safe diagnostic report copied.', 'تم نسخ تقرير التشخيص المنقّح.');
+  String get diagnosticLoadFailed => _value('Could not collect local diagnostics.', 'تعذر جمع معلومات التشخيص المحلية.');
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;
 }
