@@ -457,6 +457,23 @@ class AppStrings {
   String get verificationResultUnknown => _value('Unknown', 'غير محسومة');
   String get verificationSelectedCount => _value('Selected', 'المحدد');
 
+  String get homeConnectionStatus => _value('Wi-Fi connection', 'حالة اتصال Wi-Fi');
+  String get homeWifiConnected => _value('Connected to Wi-Fi', 'متصل بشبكة Wi-Fi');
+  String get homeWifiDisconnected => _value('Wi-Fi is disconnected', 'اتصال Wi-Fi غير متاح');
+  String get homeWifiUnknown => _value('Connection status unavailable', 'تعذر قراءة حالة الاتصال');
+  String get homeActiveRouter => _value('Active router profile', 'ملف الراوتر النشط');
+  String get homeSelectRouter => _value('Select target router', 'اختر الراوتر المستهدف');
+  String get homeGenerationSettings => _value('Voucher generation settings', 'إعدادات إنشاء البطاقات');
+  String get homeGenerateDrafts => _value('Generate draft batch', 'إنشاء دفعة مسودات');
+  String get homeLatestBatch => _value('Latest saved draft batch', 'آخر دفعة مسودات محفوظة');
+  String get homeVerificationStatistics => _value('Recorded verification results', 'إحصاءات نتائج التحقق المسجلة');
+  String get homeTotalResults => _value('Total results', 'إجمالي النتائج');
+  String get homeRejectedResults => _value('Invalid / suspended', 'غير صالحة / موقوفة');
+  String get homeLiveActivity => _value('Recent activity log', 'سجل النشاط الأخير');
+  String get homeTestEngineNotice => _value('The legacy live WebView test engine is not part of this build yet. Draft generation is local only; it does not submit codes to a router.', 'محرك الاختبار الحي القديم المعتمد على WebView لم يُعد بناؤه في هذه النسخة بعد. إنشاء المسودات محلي فقط ولا يرسل الرموز إلى الراوتر.');
+  String get homeUnknownResults => _value('Unknown results', 'نتائج غير محسومة');
+  String get homeSavedDrafts => _value('Saved draft codes', 'المسودات المحفوظة');
+
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;
 }

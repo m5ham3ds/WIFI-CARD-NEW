@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/app_strings.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
-import '../features/dashboard/presentation/dashboard_page.dart';
+import '../features/dashboard/presentation/home_dashboard_page.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/history/presentation/history_page.dart';
 import '../features/integrations/application/integration_service.dart';
@@ -372,9 +372,12 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final pages = <Widget>[
-      DashboardPage(
-        onOpenSection: _openDashboardSection,
+      HomeDashboardPage(
         summaryRepository: widget.dashboardSummaryRepository,
+        routerRepository: widget.routerProfileRepository,
+        generationSettingsRepository: widget.voucherGenerationSettingsRepository,
+        voucherRepository: widget.voucherRepository,
+        onOpenTest: () => _selectTab(1),
       ),
       _buildTestPage(),
       HistoryPage(repository: widget.historyRepository),
