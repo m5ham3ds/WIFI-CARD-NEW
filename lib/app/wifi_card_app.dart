@@ -6,6 +6,9 @@ import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../features/history/data/history_repository.dart';
+import '../features/integrations/application/integration_service.dart';
+import '../features/diagnostics/application/diagnostics_service.dart';
 import '../core/security/app_lock_gate.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
@@ -17,6 +20,9 @@ class WifiCardApp extends StatelessWidget {
     super.key,
     required this.controller,
     required this.appLockService,
+    required this.historyRepository,
+    required this.integrationService,
+    required this.diagnosticsService,
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
     required this.voucherRepository,
@@ -26,6 +32,9 @@ class WifiCardApp extends StatelessWidget {
 
   final AppController controller;
   final AppLockService appLockService;
+  final HistoryRepository historyRepository;
+  final IntegrationService integrationService;
+  final DiagnosticsService diagnosticsService;
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
@@ -54,10 +63,13 @@ class WifiCardApp extends StatelessWidget {
             child: MainShell(
               controller: controller,
               appLockService: appLockService,
-            dashboardSummaryRepository: dashboardSummaryRepository,
-            routerProfileRepository: routerProfileRepository,
-            voucherRepository: voucherRepository,
-            operationRepository: operationRepository,
+              historyRepository: historyRepository,
+              integrationService: integrationService,
+              diagnosticsService: diagnosticsService,
+              dashboardSummaryRepository: dashboardSummaryRepository,
+              routerProfileRepository: routerProfileRepository,
+              voucherRepository: voucherRepository,
+              operationRepository: operationRepository,
               secureCredentialStore: secureCredentialStore,
             ),
           ),

@@ -38,6 +38,12 @@ class SecureCredentialStore {
 
   final FlutterSecureStorage _storage;
 
+  /// Reads a harmless, fixed key to confirm secure storage is reachable.
+  /// It does not create or change any secure-storage entry.
+  Future<void> checkAvailability() async {
+    await _storage.read(key: 'wifi-card.diagnostics.probe.v1');
+  }
+
   String _keyFor(String profileId) {
     if (profileId.trim().isEmpty) {
       throw ArgumentError.value(profileId, 'profileId');

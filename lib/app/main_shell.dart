@@ -8,6 +8,10 @@ import '../features/operations/presentation/operations_page.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../features/history/data/history_repository.dart';
+import '../features/history/presentation/history_page.dart';
+import '../features/integrations/application/integration_service.dart';
+import '../features/diagnostics/application/diagnostics_service.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
@@ -20,6 +24,9 @@ class MainShell extends StatefulWidget {
     super.key,
     required this.controller,
     required this.appLockService,
+    required this.historyRepository,
+    required this.integrationService,
+    required this.diagnosticsService,
     required this.dashboardSummaryRepository,
     required this.routerProfileRepository,
     required this.voucherRepository,
@@ -29,6 +36,9 @@ class MainShell extends StatefulWidget {
 
   final AppController controller;
   final AppLockService appLockService;
+  final HistoryRepository historyRepository;
+  final IntegrationService integrationService;
+  final DiagnosticsService diagnosticsService;
   final DashboardSummaryRepository dashboardSummaryRepository;
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
@@ -49,7 +59,13 @@ class _MainShellState extends State<MainShell> {
   Future<void> _openSettings() {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(controller: widget.controller, appLockService: widget.appLockService),
+        builder: (_) => SettingsPage(
+          controller: widget.controller,
+          appLockService: widget.appLockService,
+          routerRepository: widget.routerProfileRepository,
+          integrationService: widget.integrationService,
+          diagnosticsService: widget.diagnosticsService,
+        ),
       ),
     );
   }
@@ -71,6 +87,7 @@ class _MainShellState extends State<MainShell> {
         repository: widget.operationRepository,
         routerRepository: widget.routerProfileRepository,
       ),
+      HistoryPage(repository: widget.historyRepository),
     ];
 
     return Scaffold(
@@ -150,6 +167,11 @@ class _MainShellState extends State<MainShell> {
             icon: const Icon(Icons.track_changes_outlined),
             selectedIcon: const Icon(Icons.track_changes_rounded),
             label: strings.operations,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.history_outlined),
+            selectedIcon: const Icon(Icons.history_rounded),
+            label: strings.historyTab,
           ),
         ],
       ),

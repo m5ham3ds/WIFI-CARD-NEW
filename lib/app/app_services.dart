@@ -5,6 +5,10 @@ import '../core/storage/app_database.dart';
 import '../core/storage/app_settings_repository.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/history/data/audit_repository.dart';
+import '../features/history/data/history_repository.dart';
+import '../features/integrations/data/integration_registry.dart';
+import '../features/integrations/application/integration_service.dart';
+import '../features/diagnostics/application/diagnostics_service.dart';
 import '../features/operations/data/operation_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/data/sqlite_router_profile_repository.dart';
@@ -24,6 +28,10 @@ class AppServices {
     required this.vouchers,
     required this.operations,
     required this.audit,
+    required this.history,
+    required this.integrationRegistry,
+    required this.integrations,
+    required this.diagnostics,
     required this.dashboardSummary,
   });
 
@@ -35,6 +43,10 @@ class AppServices {
   final VoucherRepository vouchers;
   final OperationRepository operations;
   final AuditRepository audit;
+  final HistoryRepository history;
+  final IntegrationRegistry integrationRegistry;
+  final IntegrationService integrations;
+  final DiagnosticsService diagnostics;
   final DashboardSummaryRepository dashboardSummary;
 
   static Future<AppServices> initialize() async {
@@ -47,6 +59,24 @@ class AppServices {
     final secureCredentials = SecureCredentialStore();
     final audit = AuditRepository(database);
     final codeProtector = VoucherCodeProtector();
+    final history = SqliteHistoryRepository(database);
+    final integrationRegistry = IntegrationRegistry();
+    final integrations = IntegrationService(
+      routerProfiles: SqliteRouterProfileRepository(
+        database,
+        auditRepository: audit,
+        credentialStore: secureCredentials,
+      ),
+      credentialStore: secureCredentials,
+      auditRepository: audit,
+      registry: integrationRegistry,
+    );
+    final diagnostics = DiagnosticsService(
+      database: database,
+      credentialStore: secureCredentials,
+      appLockService: appLock,
+      integrationRegistry: integrationRegistry,
+    );
 
     return AppServices._(
       database: database,
@@ -65,6 +95,10 @@ class AppServices {
       ),
       operations: SqliteOperationRepository(database),
       audit: audit,
+      history: history,
+      integrationRegistry: integrationRegistry,
+      integrations: integrations,
+      diagnostics: diagnostics,
       dashboardSummary: DashboardSummaryRepository(database),
     );
   }

@@ -7,12 +7,27 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/security/app_lock_service.dart';
 import '../../../core/security/app_lock_settings_card.dart';
 import '../../../core/theme/app_palette.dart';
+import '../../routers/data/router_profile_repository.dart';
+import '../../integrations/application/integration_service.dart';
+import '../../integrations/presentation/integrations_page.dart';
+import '../../diagnostics/application/diagnostics_service.dart';
+import '../../diagnostics/presentation/diagnostics_page.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.controller, required this.appLockService});
+  const SettingsPage({
+    super.key,
+    required this.controller,
+    required this.appLockService,
+    required this.routerRepository,
+    required this.integrationService,
+    required this.diagnosticsService,
+  });
 
   final AppController controller;
   final AppLockService appLockService;
+  final RouterProfileRepository routerRepository;
+  final IntegrationService integrationService;
+  final DiagnosticsService diagnosticsService;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +43,42 @@ class SettingsPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
               AppLockSettingsCard(service: appLockService),
+              const SizedBox(height: 14),
+              _SettingsGroup(
+                title: strings.managementTools,
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.hub_outlined),
+                      title: Text(strings.integrationsTitle),
+                      subtitle: Text(strings.integrationsSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => IntegrationsPage(
+                            routerRepository: routerRepository,
+                            integrationService: integrationService,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.health_and_safety_outlined),
+                      title: Text(strings.diagnosticsTitle),
+                      subtitle: Text(strings.diagnosticsSubtitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => DiagnosticsPage(service: diagnosticsService),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
               _SettingsGroup(
                 title: strings.appearance,
