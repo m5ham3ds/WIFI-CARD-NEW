@@ -102,12 +102,6 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
     final profile = await getById(id);
     if (profile == null) return;
 
-    // SQLite and secure storage do not share a transaction. Remove the secret
-    // first so a failed database deletion cannot leave an orphaned credential.
-    if (profile.credentialRef != null) {
-      await _credentialStore.deleteRouterCredentials(profile.credentialRef!);
-    }
-
     final db = await _database.database;
     await db.transaction((txn) async {
       final deleted = await txn.delete(
@@ -125,5 +119,26 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         summary: 'Router profile deleted: ${profile.name}',
       );
     });
+
+    // Remove the secure-store entry only after the database transaction commits.
+    // If cleanup fails, the caller receives a distinct warning: the profile is
+    // already deleted, but a secure-store entry may need cleanup.
+    if (profile.credentialRef != null) {
+      try {
+        await _credentialStore.deleteRouterCredentials(profile.credentialRef!);
+      } catch (_) {
+        try {
+          await _auditRepository.record(
+            entityType: 'router_credential',
+            entityId: id,
+            action: 'cleanup_pending',
+            summary: 'Router profile was deleted but secure credential cleanup failed',
+          );
+        } catch (_) {
+          // Preserve the original cleanup exception for the caller.
+        }
+        throw const RouterCredentialCleanupException();
+      }
+    }
   }
 }

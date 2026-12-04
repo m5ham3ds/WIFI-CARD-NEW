@@ -5,7 +5,9 @@ import '../core/theme/app_palette.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/dashboard/presentation/dashboard_page.dart';
 import '../features/operations/presentation/operations_page.dart';
+import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
+import '../core/security/secure_credential_store.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/vouchers/presentation/voucher_inventory_page.dart';
 import 'app_controller.dart';
@@ -15,10 +17,14 @@ class MainShell extends StatefulWidget {
     super.key,
     required this.controller,
     required this.dashboardSummaryRepository,
+    required this.routerProfileRepository,
+    required this.secureCredentialStore,
   });
 
   final AppController controller;
   final DashboardSummaryRepository dashboardSummaryRepository;
+  final RouterProfileRepository routerProfileRepository;
+  final SecureCredentialStore secureCredentialStore;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -47,7 +53,10 @@ class _MainShellState extends State<MainShell> {
         onOpenSection: _openSection,
         summaryRepository: widget.dashboardSummaryRepository,
       ),
-      const RouterProfilesPage(),
+      RouterProfilesPage(
+        repository: widget.routerProfileRepository,
+        credentialStore: widget.secureCredentialStore,
+      ),
       const VoucherInventoryPage(),
       const OperationsPage(),
     ];

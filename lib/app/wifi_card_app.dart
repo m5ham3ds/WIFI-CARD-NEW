@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/localization/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
+import '../features/routers/data/router_profile_repository.dart';
+import '../core/security/secure_credential_store.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
 
@@ -11,10 +13,14 @@ class WifiCardApp extends StatelessWidget {
     super.key,
     required this.controller,
     required this.dashboardSummaryRepository,
+    required this.routerProfileRepository,
+    required this.secureCredentialStore,
   });
 
   final AppController controller;
   final DashboardSummaryRepository dashboardSummaryRepository;
+  final RouterProfileRepository routerProfileRepository;
+  final SecureCredentialStore secureCredentialStore;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +42,8 @@ class WifiCardApp extends StatelessWidget {
           home: MainShell(
             controller: controller,
             dashboardSummaryRepository: dashboardSummaryRepository,
+            routerProfileRepository: routerProfileRepository,
+            secureCredentialStore: secureCredentialStore,
           ),
         );
       },

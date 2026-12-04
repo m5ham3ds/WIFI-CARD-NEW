@@ -87,7 +87,62 @@ class AppStrings {
         'متابعة المهام الإدارية المصرح بها وتقدمها ونتائجها. لا يتضمن التطبيق تخمين كلمات المرور أو محاولات تسجيل الدخول الآلية الجماعية.',
       );
   String get sectionNextStep => _value('Next: connect the feature screens', 'الخطوة التالية: ربط شاشات الأقسام');
-  String get versionLabel => _value('Foundation 0.2.0', 'الإصدار التأسيسي 0.2.0');
+  String get versionLabel => _value('Foundation 0.3.0', 'الإصدار التأسيسي 0.3.0');
+
+  String get routerProfilesTitle => _value('Router profiles', 'ملفات الراوتر');
+  String get addRouter => _value('Add router', 'إضافة راوتر');
+  String get editRouter => _value('Edit router', 'تعديل ملف الراوتر');
+  String get routerName => _value('Profile name', 'اسم الملف');
+  String get routerHost => _value('Host or IP address', 'اسم المضيف أو عنوان IP');
+  String get routerProtocol => _value('Protocol', 'البروتوكول');
+  String get httpProtocol => 'HTTP';
+  String get httpsProtocol => 'HTTPS';
+  String get port => _value('Port', 'المنفذ');
+  String get description => _value('Description', 'الوصف');
+  String get integrationKind => _value('Management type', 'نوع الإدارة');
+  String get manualProfile => _value('Manual profile', 'ملف يدوي');
+  String get officialAdminApi => _value('Official admin API', 'واجهة API إدارية رسمية');
+  String get username => _value('Username', 'اسم المستخدم');
+  String get password => _value('Password', 'كلمة المرور');
+  String get apiToken => _value('API token', 'رمز API');
+  String get credentialsOptionalNote => _value(
+        'Credentials are optional and stored in Android secure storage, not in the router profile database. Leave them blank to keep the current credentials.',
+        'بيانات الاعتماد اختيارية وتُحفظ في التخزين الآمن لنظام Android وليس في قاعدة بيانات ملفات الراوتر. اتركها فارغة للاحتفاظ بالبيانات الحالية.',
+      );
+  String get save => _value('Save', 'حفظ');
+  String get cancel => _value('Cancel', 'إلغاء');
+  String get retry => _value('Retry', 'إعادة المحاولة');
+  String get delete => _value('Delete', 'حذف');
+  String get setAsDefault => _value('Set as default', 'تعيين كافتراضي');
+  String get defaultLabel => _value('DEFAULT', 'افتراضي');
+  String get active => _value('Active', 'نشط');
+  String get inactive => _value('Disabled', 'معطّل');
+  String get noRouterProfiles => _value(
+        'No router profiles yet. Add a profile to organize your router settings.',
+        'لا توجد ملفات راوتر بعد. أضف ملفاً لتنظيم إعدادات الراوتر.',
+      );
+  String get routerNameRequired => _value('Enter a profile name.', 'أدخل اسم الملف.');
+  String get routerHostRequired => _value('Enter a host or IP address.', 'أدخل اسم المضيف أو عنوان IP.');
+  String get routerHostInvalid => _value('Enter a host only, without protocol, path or port.', 'أدخل اسم المضيف فقط دون البروتوكول أو المسار أو المنفذ.');
+  String get routerPortInvalid => _value('Enter a port from 1 to 65535.', 'أدخل منفذاً بين 1 و65535.');
+  String get usernamePasswordPairRequired => _value('Enter both username and password, or leave both blank.', 'أدخل اسم المستخدم وكلمة المرور معاً أو اتركهما فارغين.');
+  String get confirmDeleteRouter => _value(
+        'Delete this router profile? Its saved credentials will also be removed.',
+        'هل تريد حذف ملف الراوتر؟ ستُحذف بيانات اعتماده المحفوظة أيضاً.',
+      );
+  String get routerSaved => _value('Router profile saved.', 'تم حفظ ملف الراوتر.');
+  String get routerDeleted => _value('Router profile deleted.', 'تم حذف ملف الراوتر.');
+  String get credentialsCleanupFailed => _value(
+        'The profile was deleted, but its saved credential could not be removed from secure storage.',
+        'تم حذف الملف، لكن تعذر إزالة بيانات اعتماده من التخزين الآمن.',
+      );
+  String get credentialsNotSaved => _value(
+        'The profile was saved, but secure credentials could not be stored.',
+        'تم حفظ الملف، لكن تعذر حفظ بيانات الاعتماد في التخزين الآمن.',
+      );
+  String get genericSaveError => _value('Could not save the router profile.', 'تعذر حفظ ملف الراوتر.');
+  String get genericDeleteError => _value('Could not delete the router profile.', 'تعذر حذف ملف الراوتر.');
+  String get loadingError => _value('Could not load router profiles.', 'تعذر تحميل ملفات الراوتر.');
 
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;

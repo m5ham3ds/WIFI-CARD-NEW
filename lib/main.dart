@@ -17,6 +17,8 @@ Future<void> main() async {
       WifiCardApp(
         controller: controller,
         dashboardSummaryRepository: services.dashboardSummary,
+        routerProfileRepository: services.routerProfiles,
+        secureCredentialStore: services.secureCredentials,
       ),
     );
   } catch (_) {
