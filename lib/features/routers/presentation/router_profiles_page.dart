@@ -521,7 +521,7 @@ class _RouterProfileCard extends StatelessWidget {
             children: [
               if (profile.isDefault)
                 const _StatusChip(
-                  label: strings.defaultLabel,
+                  label: strings.routerDefaultBadge,
                   color: AppPalette.successDark,
                 ),
               _StatusChip(

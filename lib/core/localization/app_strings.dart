@@ -138,6 +138,7 @@ class AppStrings {
   String get cancel => _value('Cancel', 'إلغاء');
   String get retry => _value('Retry', 'إعادة المحاولة');
   String get delete => _value('Delete', 'حذف');
+  String get routerDefaultBadge => _value('DEFAULT', 'افتراضي');
   String get setAsDefault => _value('Set as default', 'تعيين كافتراضي');
   String get defaultLabel => _value('DEFAULT', 'افتراضي');
   String get active => _value('Active', 'نشط');
