@@ -34,6 +34,16 @@ class VerificationSessionProgress {
   final String? currentItemLabel;
 }
 
+class VerificationSessionRuntimeSnapshot {
+  const VerificationSessionRuntimeSnapshot({
+    required this.active,
+    this.progress,
+  });
+
+  final bool active;
+  final VerificationSessionProgress? progress;
+}
+
 /// Coordinates safe checkpoints between individual, documented verifier
 /// requests. Pause and cancellation never cause an in-flight request to be
 /// replayed. Cancellation takes effect after the current request returns.

@@ -579,6 +579,39 @@ class AppStrings {
   String get homeTestEngineNotice => _value('The legacy live WebView test engine is not part of this build yet. Draft generation is local only; it does not submit codes to a router.', 'محرك الاختبار الحي القديم المعتمد على WebView لم يُعد بناؤه في هذه النسخة بعد. إنشاء المسودات محلي فقط ولا يرسل الرموز إلى الراوتر.');
   String get homeUnknownResults => _value('Unknown results', 'نتائج غير محسومة');
   String get homeSavedDrafts => _value('Saved draft codes', 'المسودات المحفوظة');
+  String get homeVerificationControls =>
+      _value('Verification controls', 'أدوات التحكم في التحقق');
+  String get homePrepareVerification =>
+      _value('Open verification setup', 'فتح إعدادات التحقق');
+  String get homeStopSession => _value('Stop session', 'إيقاف الجلسة');
+  String get homeStartVerificationNote => _value(
+        'Choose provider-confirmed issued vouchers on the Test screen. A session starts only after you select them and press Verify selected vouchers.',
+        'اختر البطاقات المؤكد إصدارها من صفحة التجربة. لا تبدأ الجلسة إلا بعد تحديدها والضغط على زر التحقق من البطاقات المحددة.',
+      );
+  String get homeCancelConfirmTitle =>
+      _value('Stop the current session?', 'هل تريد إيقاف الجلسة الحالية؟');
+  String get homeCancelConfirmMessage => _value(
+        'Cancellation takes effect after the current administrative request returns. The request will not be repeated.',
+        'يُنفذ الإلغاء بعد عودة طلب الإدارة الحالي. ولن يُعاد إرسال الطلب مرة أخرى.',
+      );
+  String get homeCancellationRequested => _value(
+        'Cancellation requested. It will take effect at the next safe checkpoint.',
+        'تم طلب الإلغاء، وسيُنفذ عند نقطة التوقف الآمنة التالية.',
+      );
+  String get homeSessionPreparing =>
+      _value('Preparing authorized session', 'جارٍ تجهيز جلسة التحقق المصرح');
+  String get homeSessionProgress =>
+      _value('Current verification progress', 'تقدم عملية التحقق الحالية');
+  String get testStatusTitle => _value('Test status', 'حالة الاختبار');
+  String get testReturnHome => _value('Return to Home', 'العودة إلى الرئيسية');
+  String get testPreviewPreparing => _value('PREPARING', 'جارٍ التجهيز');
+  String get testPreviewVerifying => _value('VERIFYING', 'جارٍ التحقق');
+  String get testPreviewPaused => _value('PAUSED', 'متوقف مؤقتاً');
+  String get testPreviewWaiting => _value('WAITING', 'بانتظار الاتصال');
+  String get testPreviewStopping => _value('STOPPING', 'جارٍ الإيقاف');
+  String get testPreviewDone => _value('DONE', 'اكتمل');
+  String get testPreviewCancelled => _value('CANCELLED', 'أُلغي');
+  String get testPreviewFailed => _value('FAILED', 'فشل');
 
   String _value(String englishText, String arabicText) =>
       isArabic ? arabicText : englishText;

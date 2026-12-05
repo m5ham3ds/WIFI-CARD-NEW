@@ -21,6 +21,7 @@ class VerificationSessionsPage extends StatefulWidget {
     required this.voucherRepository,
     required this.sessionRepository,
     required this.verificationService,
+    this.onNavigateHome,
     this.showAppBar = true,
   });
 
@@ -28,6 +29,7 @@ class VerificationSessionsPage extends StatefulWidget {
   final VoucherRepository voucherRepository;
   final VerificationSessionRepository sessionRepository;
   final VoucherVerificationService verificationService;
+  final VoidCallback? onNavigateHome;
   final bool showAppBar;
 
   @override
@@ -331,12 +333,13 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
                         availableCount: _vouchers.length,
                         busy: _busy,
                         strings: strings,
-                        onPause: _activeControl?.pause,
-                        onResume: _activeControl?.resume,
-                        onCancel: _activeControl?.cancel,
                       ),
                       const SizedBox(height: 12),
-                      _LegacyTestPreviewPanel(strings: strings),
+                      _LegacyTestPreviewPanel(
+                        strings: strings,
+                        progress: _progress,
+                        busy: _busy,
+                      ),
                       const SizedBox(height: 10),
                       _Notice(
                         icon: Icons.info_outline_rounded,
@@ -427,23 +430,24 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          FilledButton.icon(
-                            onPressed: !_hasVerifier ||
-                                    _selectedVoucherIds.isEmpty ||
-                                    _busy
-                                ? null
-                                : _startVerification,
-                            icon: _busy
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.verified_user_outlined),
-                            label: Text(strings.verificationStart),
-                          ),
                         ],
                       ],
+                      const SizedBox(height: 14),
+                      _VerificationActionControls(
+                        busy: _busy,
+                        paused:
+                            _progress?.state == VerificationExecutionState.paused,
+                        canStart: _hasVerifier &&
+                            _selectedVoucherIds.isNotEmpty &&
+                            !_busy &&
+                            _eligibleRouters.isNotEmpty,
+                        strings: strings,
+                        onNavigateHome: widget.onNavigateHome,
+                        onStart: _startVerification,
+                        onPause: _activeControl?.pause,
+                        onResume: _activeControl?.resume,
+                        onCancel: _activeControl?.cancel,
+                      ),
                       const SizedBox(height: 26),
                       Text(
                         strings.verificationSessions,
@@ -550,9 +554,6 @@ class _LegacyTestStatusPanel extends StatelessWidget {
     required this.availableCount,
     required this.busy,
     required this.strings,
-    required this.onPause,
-    required this.onResume,
-    required this.onCancel,
   });
 
   final VerificationSessionProgress? progress;
@@ -560,13 +561,12 @@ class _LegacyTestStatusPanel extends StatelessWidget {
   final int availableCount;
   final bool busy;
   final AppStrings strings;
-  final VoidCallback? onPause;
-  final VoidCallback? onResume;
-  final VoidCallback? onCancel;
 
   String _statusLabel() {
     final current = progress;
-    if (current == null) return strings.verificationStandby;
+    if (current == null) {
+      return busy ? strings.homeSessionPreparing : strings.verificationStandby;
+    }
     return switch (current.state) {
       VerificationExecutionState.running => strings.verificationStatusRunning,
       VerificationExecutionState.paused => strings.verificationPaused,
@@ -577,6 +577,43 @@ class _LegacyTestStatusPanel extends StatelessWidget {
       VerificationExecutionState.completed =>
         strings.verificationStatusCompleted,
       VerificationExecutionState.failed => strings.verificationStatusFailed,
+    };
+  }
+
+  String _statusDescription() {
+    final current = progress;
+    if (current == null) {
+      return busy ? strings.homeSessionPreparing : strings.verificationDescription;
+    }
+    return switch (current.state) {
+      VerificationExecutionState.running =>
+        strings.verificationNotificationRunning,
+      VerificationExecutionState.paused => strings.verificationPaused,
+      VerificationExecutionState.waitingForWifi =>
+        strings.verificationWaitingForWifi,
+      VerificationExecutionState.cancelling => strings.verificationCancelling,
+      VerificationExecutionState.cancelled => strings.verificationCancelled,
+      VerificationExecutionState.completed => strings.verificationComplete,
+      VerificationExecutionState.failed => strings.verificationFailed,
+    };
+  }
+
+  Color _statusColor(BuildContext context) {
+    final current = progress;
+    if (current == null) {
+      return busy
+          ? Theme.of(context).colorScheme.primary
+          : AppPalette.darkTextMuted;
+    }
+    return switch (current.state) {
+      VerificationExecutionState.running => AppPalette.successDark,
+      VerificationExecutionState.paused ||
+      VerificationExecutionState.waitingForWifi ||
+      VerificationExecutionState.cancelling => AppPalette.warningDark,
+      VerificationExecutionState.cancelled =>
+        Theme.of(context).colorScheme.onSurfaceVariant,
+      VerificationExecutionState.completed => AppPalette.networkErrorDark,
+      VerificationExecutionState.failed => Theme.of(context).colorScheme.error,
     };
   }
 
@@ -591,90 +628,119 @@ class _LegacyTestStatusPanel extends StatelessWidget {
         ? 0.0
         : (completed / requested).clamp(0.0, 1.0).toDouble();
     final percent = hasProgress ? '${(ratio * 100).round()}%' : '--';
-    final isPaused = current?.state == VerificationExecutionState.paused;
+    final statusColor = _statusColor(context);
+    final currentLabel = current?.currentItemLabel ??
+        (hasProgress
+            ? strings.verificationProgressCount(completed, requested)
+            : strings.verificationStandby);
 
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppPalette.darkSurface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: busy ? colors.primary.withAlpha(190) : AppPalette.darkBorder,
+          color: busy ? AppPalette.brandSignalRed : AppPalette.darkBorder,
           width: busy ? 1.5 : 1,
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 50,
+                height: 50,
                 decoration: BoxDecoration(
-                  color: (busy ? colors.primary : AppPalette.darkTextMuted)
-                      .withAlpha(22),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: (busy ? colors.primary : AppPalette.darkTextMuted)
-                        .withAlpha(90),
-                  ),
+                  color: statusColor.withAlpha(22),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: statusColor.withAlpha(110)),
                 ),
                 child: Icon(
                   busy
                       ? Icons.wifi_tethering_rounded
                       : Icons.wifi_tethering_off_rounded,
-                  color: busy ? colors.primary : AppPalette.darkTextSecondary,
-                  size: 23,
+                  color: statusColor,
+                  size: 25,
                 ),
               ),
-              const SizedBox(width: 11),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      strings.verificationTitle,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _statusLabel(),
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: statusColor,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
+                        ),
+                        const SizedBox(width: 5),
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          color: statusColor,
+                          size: 15,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            strings.testStatusTitle,
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
-                      _statusLabel(),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: busy
-                                ? colors.primary
-                                : AppPalette.darkTextSecondary,
-                            fontWeight: FontWeight.w700,
-                          ),
+                      _statusDescription(),
+                      textAlign: TextAlign.end,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppPalette.darkTextSecondary,
+                        fontSize: 10,
+                        height: 1.35,
+                      ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
               SizedBox(
-                width: 62,
-                height: 62,
+                width: 50,
+                height: 50,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
                     SizedBox.expand(
                       child: CircularProgressIndicator(
                         value: hasProgress ? ratio : 0,
-                        strokeWidth: 5,
+                        strokeWidth: 4,
                         backgroundColor: AppPalette.darkBorder,
-                        color: busy ? colors.primary : AppPalette.darkTextMuted,
+                        color: statusColor,
                       ),
                     ),
-                    Text(
-                      percent,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        fontFamily: 'monospace',
-                      ),
+                    Icon(
+                      Icons.wifi_rounded,
+                      color: statusColor,
+                      size: 21,
                     ),
                   ],
                 ),
@@ -685,9 +751,41 @@ class _LegacyTestStatusPanel extends StatelessWidget {
           Row(
             children: [
               Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: hasProgress ? ratio : 0,
+                    minHeight: 6,
+                    backgroundColor: const Color(0xFF141A28),
+                    color: statusColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  currentLabel,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppPalette.darkTextSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
                 child: _LegacyTestCounter(
                   label: strings.verificationSelectedCount,
-                  value: '$selectedCount / $availableCount',
+                  value: '${selectedCount} / ${availableCount}',
                   color: colors.primary,
                 ),
               ),
@@ -696,68 +794,28 @@ class _LegacyTestStatusPanel extends StatelessWidget {
                 child: _LegacyTestCounter(
                   label: strings.verificationProgressLabel,
                   value: hasProgress
-                      ? '$completed / $requested'
+                      ? '${completed} / ${requested}'
                       : strings.verificationStandby,
-                  color: AppPalette.darkTextSecondary,
+                  color: statusColor,
                 ),
               ),
             ],
           ),
-          if (hasProgress) ...[
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 7,
-                backgroundColor: AppPalette.darkBorder,
-                color: colors.primary,
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Text(
+                percent,
+                style: TextStyle(
+                  color: statusColor,
+                  fontSize: 10,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
-            if (current.currentItemLabel != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                current.currentItemLabel!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textDirection: TextDirection.ltr,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: AppPalette.darkTextSecondary,
-                      fontFamily: 'monospace',
-                    ),
-              ),
-            ],
-          ],
-          if (busy && current != null) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: isPaused ? onResume : onPause,
-                    icon: Icon(
-                      isPaused
-                          ? Icons.play_arrow_rounded
-                          : Icons.pause_rounded,
-                    ),
-                    label: Text(
-                      isPaused
-                          ? strings.verificationResume
-                          : strings.verificationPause,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: TextButton.icon(
-                    onPressed: onCancel,
-                    icon: const Icon(Icons.stop_circle_outlined),
-                    label: Text(strings.verificationCancelAfterCurrent),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ],
       ),
     );
@@ -812,19 +870,63 @@ class _LegacyTestCounter extends StatelessWidget {
 }
 
 class _LegacyTestPreviewPanel extends StatelessWidget {
-  const _LegacyTestPreviewPanel({required this.strings});
+  const _LegacyTestPreviewPanel({
+    required this.strings,
+    required this.progress,
+    required this.busy,
+  });
 
   final AppStrings strings;
+  final VerificationSessionProgress? progress;
+  final bool busy;
+
+  String _badgeLabel() {
+    final current = progress;
+    if (current == null) {
+      return busy ? strings.testPreviewPreparing : strings.testPreviewStandby;
+    }
+    return switch (current.state) {
+      VerificationExecutionState.running => strings.testPreviewVerifying,
+      VerificationExecutionState.paused => strings.testPreviewPaused,
+      VerificationExecutionState.waitingForWifi => strings.testPreviewWaiting,
+      VerificationExecutionState.cancelling => strings.testPreviewStopping,
+      VerificationExecutionState.cancelled => strings.testPreviewCancelled,
+      VerificationExecutionState.completed => strings.testPreviewDone,
+      VerificationExecutionState.failed => strings.testPreviewFailed,
+    };
+  }
+
+  Color _badgeColor(BuildContext context) {
+    final current = progress;
+    if (current == null) {
+      return busy
+          ? Theme.of(context).colorScheme.primary
+          : AppPalette.darkTextMuted;
+    }
+    return switch (current.state) {
+      VerificationExecutionState.running => AppPalette.successDark,
+      VerificationExecutionState.paused ||
+      VerificationExecutionState.waitingForWifi ||
+      VerificationExecutionState.cancelling => AppPalette.warningDark,
+      VerificationExecutionState.cancelled =>
+        Theme.of(context).colorScheme.onSurfaceVariant,
+      VerificationExecutionState.completed => AppPalette.networkErrorDark,
+      VerificationExecutionState.failed => Theme.of(context).colorScheme.error,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final badgeColor = _badgeColor(context);
     return Container(
       padding: const EdgeInsets.all(1),
       decoration: BoxDecoration(
         color: AppPalette.darkSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppPalette.darkBorder),
+        border: Border.all(
+          color: busy ? badgeColor.withAlpha(175) : AppPalette.darkBorder,
+        ),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(17),
@@ -846,17 +948,17 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1B2433),
+                      color: badgeColor.withAlpha(22),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppPalette.darkBorder),
+                      border: Border.all(color: badgeColor.withAlpha(100)),
                     ),
                     child: Text(
-                      strings.testPreviewStandby,
-                      style: const TextStyle(
-                        color: Color(0xFF94A3B8),
+                      _badgeLabel(),
+                      style: TextStyle(
+                        color: badgeColor,
                         fontSize: 9,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
@@ -931,6 +1033,84 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
   }
 }
 
+class _VerificationActionControls extends StatelessWidget {
+  const _VerificationActionControls({
+    required this.busy,
+    required this.paused,
+    required this.canStart,
+    required this.strings,
+    required this.onStart,
+    required this.onPause,
+    required this.onResume,
+    required this.onCancel,
+    this.onNavigateHome,
+  });
+
+  final bool busy;
+  final bool paused;
+  final bool canStart;
+  final AppStrings strings;
+  final VoidCallback onStart;
+  final VoidCallback? onPause;
+  final VoidCallback? onResume;
+  final VoidCallback? onCancel;
+  final VoidCallback? onNavigateHome;
+
+  @override
+  Widget build(BuildContext context) {
+    if (busy) {
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: onCancel,
+              icon: const Icon(Icons.stop_circle_outlined),
+              label: Text(strings.verificationCancelAfterCurrent),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                side: BorderSide(
+                  color: Theme.of(context).colorScheme.error.withAlpha(190),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: paused ? onResume : onPause,
+              icon: Icon(
+                paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              ),
+              label: Text(
+                paused ? strings.verificationResume : strings.verificationPause,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: onNavigateHome,
+            icon: const Icon(Icons.home_outlined),
+            label: Text(strings.testReturnHome),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: canStart ? onStart : null,
+            icon: const Icon(Icons.verified_user_outlined),
+            label: Text(strings.verificationStart),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _Notice extends StatelessWidget {
   const _Notice({required this.icon, required this.text, this.warning = false});

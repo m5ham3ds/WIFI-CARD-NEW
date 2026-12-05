@@ -234,6 +234,7 @@ class _MainShellState extends State<MainShell> {
         voucherRepository: widget.voucherRepository,
         sessionRepository: widget.verificationSessions,
         verificationService: widget.verificationService,
+        onNavigateHome: () => _selectTab(0),
         showAppBar: false,
       );
 
@@ -656,6 +657,7 @@ class _MainShellState extends State<MainShell> {
         routerRepository: widget.routerProfileRepository,
         generationSettingsRepository: widget.voucherGenerationSettingsRepository,
         voucherRepository: widget.voucherRepository,
+        verificationService: widget.verificationService,
         onOpenTest: () => _selectTab(1),
       ),
       _buildTestPage(),

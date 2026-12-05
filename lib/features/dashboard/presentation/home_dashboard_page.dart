@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../history/domain/audit_event.dart';
+import '../../integrations/application/voucher_verification_service.dart';
+import '../../operations/application/verification_session_control.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
 import '../../vouchers/data/voucher_generation_settings_repository.dart';
@@ -19,6 +23,7 @@ class HomeDashboardPage extends StatefulWidget {
     required this.routerRepository,
     required this.generationSettingsRepository,
     required this.voucherRepository,
+    required this.verificationService,
     required this.onOpenTest,
   });
 
@@ -26,6 +31,7 @@ class HomeDashboardPage extends StatefulWidget {
   final RouterProfileRepository routerRepository;
   final VoucherGenerationSettingsRepository generationSettingsRepository;
   final VoucherRepository voucherRepository;
+  final VoucherVerificationService verificationService;
   final VoidCallback onOpenTest;
 
   @override
@@ -51,6 +57,10 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
   bool _loadFailed = false;
   String? _message;
   bool _messageIsError = false;
+  VerificationSessionRuntimeSnapshot _runtime =
+      const VerificationSessionRuntimeSnapshot(active: false);
+  late final StreamSubscription<VerificationSessionRuntimeSnapshot>
+      _runtimeSubscription;
 
   RouterProfile? get _selectedRouter {
     for (final router in _routers) {
@@ -62,6 +72,12 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
   @override
   void initState() {
     super.initState();
+    _runtime = widget.verificationService.runtimeSnapshot;
+    _runtimeSubscription =
+        widget.verificationService.runtimeChanges.listen((runtime) {
+      if (!mounted) return;
+      setState(() => _runtime = runtime);
+    });
     _load();
   }
 
@@ -71,6 +87,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     _length.dispose();
     _count.dispose();
     _charset.dispose();
+    _runtimeSubscription.cancel();
     super.dispose();
   }
 
@@ -404,6 +421,32 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       );
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelActiveSession() async {
+    if (!_runtime.active) return;
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.homeCancelConfirmTitle),
+        content: Text(strings.homeCancelConfirmMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.homeStopSession),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      widget.verificationService.cancelActiveSession();
+      _showMessage(strings.homeCancellationRequested);
     }
   }
 
@@ -777,35 +820,78 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           ),
           const SizedBox(height: 12),
           _HomePanel(
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  color: colors.primary,
+                  size: 19,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    strings.homeTestEngineNotice,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          height: 1.5,
+                          color: colors.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_runtime.active) ...[
+            _HomeSessionProgressPanel(
+              runtime: _runtime,
+              strings: strings,
+            ),
+            const SizedBox(height: 12),
+          ],
+          _HomePanel(
+            title: strings.homeVerificationControls,
+            icon: Icons.track_changes_rounded,
+            child: Column(
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      color: colors.primary,
-                      size: 19,
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        strings.homeTestEngineNotice,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              height: 1.5,
-                              color: colors.onSurfaceVariant,
-                            ),
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            _runtime.active ? _cancelActiveSession : null,
+                        icon: const Icon(Icons.stop_circle_outlined),
+                        label: Text(strings.homeStopSession),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.error,
+                          side: BorderSide(
+                            color: _runtime.active
+                                ? colors.error
+                                : colors.outlineVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: widget.onOpenTest,
+                        icon: const Icon(Icons.play_circle_outline_rounded),
+                        label: Text(strings.homePrepareVerification),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onOpenTest,
-                    icon: const Icon(Icons.play_circle_outline_rounded),
-                    label: Text(strings.testTab),
+                const SizedBox(height: 9),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    strings.homeStartVerificationNote,
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          height: 1.4,
+                        ),
                   ),
                 ),
               ],
@@ -833,19 +919,47 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           _HomePanel(
             title: strings.recentActivity,
             icon: Icons.terminal_rounded,
-            child: summary == null || summary.recentActivity.isEmpty
-                ? Text(
-                    strings.emptyActivity,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            child: Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(minHeight: 112),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF05080E)
+                    : AppPalette.lightSurfaceRaised,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF141A28)
+                      : AppPalette.lightBorder,
+                ),
+              ),
+              child: summary == null || summary.recentActivity.isEmpty
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.terminal_rounded,
+                          size: 28,
                           color: colors.onSurfaceVariant,
                         ),
-                  )
-                : Column(
-                    children: [
-                      for (final event in summary.recentActivity)
-                        _ActivityRow(event: event),
-                    ],
-                  ),
+                        const SizedBox(height: 7),
+                        Text(
+                          strings.emptyActivity,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        for (final event in summary.recentActivity)
+                          _ActivityRow(event: event),
+                      ],
+                    ),
+            ),
           ),
           const SizedBox(height: 10),
           Text(
@@ -855,6 +969,134 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                   height: 1.5,
                 ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeSessionProgressPanel extends StatelessWidget {
+  const _HomeSessionProgressPanel({
+    required this.runtime,
+    required this.strings,
+  });
+
+  final VerificationSessionRuntimeSnapshot runtime;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final progress = runtime.progress;
+    final requested = progress?.requestedCount ?? 0;
+    final completed = progress?.completedCount ?? 0;
+    final ratio = requested <= 0
+        ? 0.0
+        : (completed / requested).clamp(0.0, 1.0).toDouble();
+    final percent = progress == null ? '--' : '${(ratio * 100).round()}%';
+    final status = progress == null
+        ? strings.homeSessionPreparing
+        : switch (progress.state) {
+            VerificationExecutionState.running =>
+              strings.verificationStatusRunning,
+            VerificationExecutionState.paused => strings.verificationPaused,
+            VerificationExecutionState.waitingForWifi =>
+              strings.verificationWaitingForWifi,
+            VerificationExecutionState.cancelling =>
+              strings.verificationCancelling,
+            VerificationExecutionState.cancelled =>
+              strings.verificationCancelled,
+            VerificationExecutionState.completed =>
+              strings.verificationStatusCompleted,
+            VerificationExecutionState.failed =>
+              strings.verificationStatusFailed,
+          };
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppPalette.darkSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colors.primary.withAlpha(150),
+          width: 1.4,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  strings.homeSessionProgress,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                      ),
+                ),
+              ),
+              Text(
+                percent,
+                style: TextStyle(
+                  color: colors.primary,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            status,
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppPalette.darkTextSecondary,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: LinearProgressIndicator(
+              value: progress == null ? 0 : ratio,
+              minHeight: 8,
+              backgroundColor: const Color(0xFF161E2E),
+              color: colors.primary,
+            ),
+          ),
+          if (progress?.currentItemLabel != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              progress!.currentItemLabel!,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppPalette.darkTextSecondary,
+                    fontFamily: 'monospace',
+                  ),
+            ),
+          ],
+          if (progress != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              strings.verificationProgressCount(completed, requested),
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppPalette.darkTextMuted,
+                    fontFamily: 'monospace',
+                  ),
+            ),
+          ],
         ],
       ),
     );
@@ -1097,12 +1339,23 @@ class _ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final eventColor = event.action.contains('failed') ||
+            event.action.contains('error')
+        ? colors.error
+        : event.action.contains('completed') ||
+                event.action.contains('created') ||
+                event.action.contains('saved')
+            ? AppPalette.successDark
+            : colors.primary;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.circle, size: 7, color: colors.primary),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Icon(Icons.circle, size: 7, color: eventColor),
+          ),
           const SizedBox(width: 9),
           Expanded(
             child: Column(
@@ -1110,13 +1363,17 @@ class _ActivityRow extends StatelessWidget {
               children: [
                 Text(
                   event.summary,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        height: 1.35,
+                      ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   event.createdAt.toLocal().toString().split('.').first,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: colors.onSurfaceVariant,
+                        fontFamily: 'monospace',
                       ),
                 ),
               ],

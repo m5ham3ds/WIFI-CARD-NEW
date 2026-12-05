@@ -83,10 +83,33 @@ class VoucherVerificationService {
   final ForegroundSessionService _foregroundService;
 
   bool _active = false;
+  VerificationSessionControl? _activeControl;
+  VerificationSessionRuntimeSnapshot _runtimeSnapshot =
+      const VerificationSessionRuntimeSnapshot(active: false);
+  final StreamController<VerificationSessionRuntimeSnapshot> _runtimeChanges =
+      StreamController<VerificationSessionRuntimeSnapshot>.broadcast();
 
   List<RouterVoucherVerifier> get verifiers => _registry.verifiers;
   bool get hasActiveSession => _active;
   ForegroundSessionService get foregroundSessionService => _foregroundService;
+  VerificationSessionRuntimeSnapshot get runtimeSnapshot => _runtimeSnapshot;
+  Stream<VerificationSessionRuntimeSnapshot> get runtimeChanges =>
+      _runtimeChanges.stream;
+
+  void pauseActiveSession() => _activeControl?.pause();
+  void resumeActiveSession() => _activeControl?.resume();
+  void cancelActiveSession() => _activeControl?.cancel();
+
+  void _publishRuntime({
+    required bool active,
+    VerificationSessionProgress? progress,
+  }) {
+    _runtimeSnapshot = VerificationSessionRuntimeSnapshot(
+      active: active,
+      progress: progress,
+    );
+    if (!_runtimeChanges.isClosed) _runtimeChanges.add(_runtimeSnapshot);
+  }
 
   Future<void> recoverInterruptedSessions() async {
     await _sessions.recoverInterruptedSessions();
@@ -148,6 +171,8 @@ class VoucherVerificationService {
 
     _active = true;
     final sessionControl = control ?? VerificationSessionControl();
+    _activeControl = sessionControl;
+    _publishRuntime(active: true);
     String? sessionId;
     String? operationId;
     var sessionFinalized = false;
@@ -162,23 +187,23 @@ class VoucherVerificationService {
       VerificationExecutionState state, {
       String? currentItemLabel,
     }) {
+      final progress = VerificationSessionProgress(
+        sessionId: sessionId ?? '',
+        requestedCount: voucherIds.length,
+        completedCount: processed,
+        validCount: valid,
+        invalidCount: invalid,
+        suspendedCount: suspended,
+        unknownCount: unknown,
+        state: state,
+        currentItemLabel: currentItemLabel,
+      );
       try {
-        onProgress?.call(
-          VerificationSessionProgress(
-            sessionId: sessionId ?? '',
-            requestedCount: voucherIds.length,
-            completedCount: processed,
-            validCount: valid,
-            invalidCount: invalid,
-            suspendedCount: suspended,
-            unknownCount: unknown,
-            state: state,
-            currentItemLabel: currentItemLabel,
-          ),
-        );
+        onProgress?.call(progress);
       } catch (_) {
         // A detached UI listener must never interrupt a verification session.
       }
+      _publishRuntime(active: _active, progress: progress);
 
       if (foregroundStarted) {
         final nativeState = switch (state) {
@@ -532,6 +557,11 @@ class VoucherVerificationService {
         await _foregroundService.stop();
       }
       _active = false;
+      _activeControl = null;
+      _publishRuntime(
+        active: false,
+        progress: _runtimeSnapshot.progress,
+      );
     }
   }
 }
