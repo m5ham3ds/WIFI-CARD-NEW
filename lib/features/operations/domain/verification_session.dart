@@ -58,3 +58,37 @@ class VerificationSession {
     );
   }
 }
+
+
+/// Display-safe history item; full encrypted voucher data is never queried.
+class VerificationSessionItem {
+  const VerificationSessionItem({
+    required this.id,
+    required this.voucherId,
+    required this.maskedCode,
+    required this.status,
+    required this.safeMessage,
+    required this.verifiedAt,
+    this.providerReference,
+  });
+
+  final String id;
+  final String voucherId;
+  final String maskedCode;
+  final String status;
+  final String safeMessage;
+  final DateTime verifiedAt;
+  final String? providerReference;
+
+  factory VerificationSessionItem.fromDatabaseMap(Map<String, Object?> row) {
+    return VerificationSessionItem(
+      id: row['id']! as String,
+      voucherId: row['voucher_id']! as String,
+      maskedCode: row['masked_code'] as String? ?? '••••',
+      status: row['result_status']! as String,
+      safeMessage: row['safe_message'] as String? ?? '',
+      verifiedAt: DateTime.fromMillisecondsSinceEpoch(row['verified_at']! as int),
+      providerReference: row['provider_reference'] as String?,
+    );
+  }
+}

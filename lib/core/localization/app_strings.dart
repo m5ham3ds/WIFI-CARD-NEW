@@ -356,6 +356,25 @@ class AppStrings {
   String get appLockDisabled => _value('PIN lock disabled', 'قفل PIN غير مفعّل');
   String get appLockSaved => _value('PIN saved.', 'تم حفظ رمز PIN.');
   String get appLockRemoved => _value('PIN lock disabled.', 'تم تعطيل قفل PIN.');
+
+  String get historySessions => _value('Test sessions', 'جلسات الفحص');
+  String get historyActivity => _value('Activity log', 'سجل النشاط');
+  String get searchHistorySessions => _value('Search sessions or routers', 'ابحث عن جلسة أو راوتر');
+  String get historyRouterFilter => _value('Router filter', 'تصفية الراوتر');
+  String get historyAllRouters => _value('All routers', 'كل الراوترات');
+  String get historyTotalSessions => _value('Sessions', 'الجلسات');
+  String get historyLastSession => _value('Last session', 'آخر جلسة');
+  String get historyNoSessions => _value('No verification sessions have been saved yet.', 'لم تُحفظ جلسات تحقق بعد.');
+  String get historySessionDetails => _value('Session details', 'تفاصيل الجلسة');
+  String get historyResultFilter => _value('Result filter', 'تصفية النتائج');
+  String get historyAllResults => _value('All results', 'كل النتائج');
+  String get historyNoSessionItems => _value('No item-level results were saved for this session.', 'لا توجد نتائج محفوظة لكل بطاقة في هذه الجلسة.');
+  String get searchHistoryResults => _value('Search masked codes or messages', 'ابحث بالرمز المقنّع أو الرسالة');
+  String historyResultCount(int visible, int total) =>
+      _value('$visible of $total results', '$visible من أصل $total نتيجة');
+  String historyUnknownCount(int count) =>
+      _value('Unknown: $count', 'غير محسوم: $count');
+
   String get historyTitle => _value('Activity history', 'سجل النشاط');
   String get historyTab => _value('History', 'السجل');
   String get searchHistory => _value('Search activity history', 'ابحث في سجل النشاط');

@@ -415,6 +415,22 @@ class VerificationSessionRepository {
     });
   }
 
+
+  Future<List<VerificationSessionItem>> getItemsForSession(String sessionId) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      'SELECT si.id AS id, si.voucher_id AS voucher_id, '
+      'v.code_hint AS masked_code, si.result_status AS result_status, '
+      'si.safe_message AS safe_message, si.provider_reference AS provider_reference, '
+      'si.verified_at AS verified_at '
+      'FROM verification_session_items si '
+      'INNER JOIN vouchers v ON v.id = si.voucher_id '
+      'WHERE si.session_id = ? ORDER BY si.verified_at ASC LIMIT 5000',
+      [sessionId],
+    );
+    return rows.map(VerificationSessionItem.fromDatabaseMap).toList(growable: false);
+  }
+
   Future<List<VerificationSession>> getRecent({int limit = 100}) async {
     final db = await _database.database;
     final rows = await db.query(

@@ -659,7 +659,11 @@ class _MainShellState extends State<MainShell> {
         onOpenTest: () => _selectTab(1),
       ),
       _buildTestPage(),
-      HistoryPage(repository: widget.historyRepository),
+      HistoryPage(
+        repository: widget.historyRepository,
+        sessionsRepository: widget.verificationSessions,
+        routerRepository: widget.routerProfileRepository,
+      ),
       _buildSettingsPage(),
     ];
 
