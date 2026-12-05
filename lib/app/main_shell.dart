@@ -131,7 +131,7 @@ class _MainShellState extends State<MainShell> {
         _ => strings.homeHeaderSubtitle,
       };
 
-  Widget _buildPageHeader(AppStrings strings) {
+  Widget _buildPageHeader(BuildContext headerContext, AppStrings strings) {
     final colors = Theme.of(context).colorScheme;
     return SizedBox(
       height: 72,
@@ -158,7 +158,7 @@ class _MainShellState extends State<MainShell> {
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints.tightFor(width: 38, height: 38),
                   icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 20),
-                  onPressed: () => Scaffold.of(context).openDrawer(),
+                  onPressed: () => Scaffold.of(headerContext).openDrawer(),
                 ),
               ),
             ),
@@ -667,7 +667,7 @@ class _MainShellState extends State<MainShell> {
       drawer: _buildDrawer(strings),
       body: Column(
         children: [
-          Builder(builder: (_) => _buildPageHeader(strings)),
+          Builder(builder: (headerContext) => _buildPageHeader(headerContext, strings)),
           Expanded(
             child: SafeArea(
               top: false,
