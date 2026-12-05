@@ -50,3 +50,8 @@
 - Job `Build modern APK`: success. كل الخطوات، بما فيها `Build release APK` و`Upload APK artifact`، نجحت.
 - Artifact: `wifi-card-modern-api26-plus`, ID `15886426744`, الحجم `24,963,009` بايت، تاريخ الانتهاء `2027-01-03T20:36:20Z`.
 - هذا يثبت نجاح بناء Android الحديث لهذه الدفعة فقط؛ لم يُنفذ بعد workflow `android_7` ولا اختبار تثبيت فعلي على جهاز Android 7.
+
+
+## تحديث لاحق — نتيجة المرحلة 27
+
+تم بناء ملف API 24 لاحقاً بنجاح في Android CI #23. هذا يغلق شرط قابلية التجميع بحد Android 7 فقط؛ لا يغلق التثبيت اليدوي على جهاز فعلي. تفاصيل التشغيل وArtifact موثقة في `phases/27_ANDROID_7_API24_COMPATIBILITY.md`.

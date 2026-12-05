@@ -1,5 +1,5 @@
 name: Android APK
-run-name: Android APK (${{ inputs.android_compatibility || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android-7]') && 'android_7' || 'modern') }})
+run-name: Android APK (${{ inputs.build_profile || 'arm64' }})
 
 on:
   push:
@@ -8,25 +8,26 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      android_compatibility:
-        description: Android compatibility profile
+      build_profile:
+        description: APK architecture and Android compatibility profile
         required: true
-        default: modern
+        default: arm64
         type: choice
         options:
-          - modern
-          - android_7
+          - arm64
+          - arm64_legacy
+          - armv7_legacy
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: android-apk-${{ github.ref }}-${{ inputs.build_profile || 'arm64' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build ${{ inputs.android_compatibility || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android-7]') && 'android_7' || 'modern') }} APK
+    name: Build ${{ inputs.build_profile || 'arm64' }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -45,22 +46,37 @@ jobs:
           channel: stable
           flutter-version: '3.50.1'
 
-      - name: Resolve compatibility profile
+      - name: Resolve build profile
         id: profile
         shell: bash
         env:
-          ANDROID_BUILD_PROFILE_MARKER: ${{ github.event.head_commit.message }}
+          BUILD_PROFILE_INPUT: ${{ inputs.build_profile || 'arm64' }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${{ inputs.android_compatibility }}" == "android_7" ]]; then
-            echo "min_sdk=24" >> "$GITHUB_OUTPUT"
-            echo "slug=android-7-api24-plus" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$ANDROID_BUILD_PROFILE_MARKER" == *"[android-7]"* ]]; then
-            echo "min_sdk=24" >> "$GITHUB_OUTPUT"
-            echo "slug=android-7-api24-plus" >> "$GITHUB_OUTPUT"
-          else
-            echo "min_sdk=26" >> "$GITHUB_OUTPUT"
-            echo "slug=modern-api26-plus" >> "$GITHUB_OUTPUT"
-          fi
+          case "$BUILD_PROFILE_INPUT" in
+            arm64)
+              echo "min_sdk=26" >> "$GITHUB_OUTPUT"
+              echo "target_platform=android-arm64" >> "$GITHUB_OUTPUT"
+              echo "abi=arm64-v8a" >> "$GITHUB_OUTPUT"
+              echo "slug=arm64-api26-plus" >> "$GITHUB_OUTPUT"
+              ;;
+            arm64_legacy)
+              echo "min_sdk=24" >> "$GITHUB_OUTPUT"
+              echo "target_platform=android-arm64" >> "$GITHUB_OUTPUT"
+              echo "abi=arm64-v8a" >> "$GITHUB_OUTPUT"
+              echo "slug=arm64-api24-plus" >> "$GITHUB_OUTPUT"
+              ;;
+            armv7_legacy)
+              echo "min_sdk=24" >> "$GITHUB_OUTPUT"
+              echo "target_platform=android-arm" >> "$GITHUB_OUTPUT"
+              echo "abi=armeabi-v7a" >> "$GITHUB_OUTPUT"
+              echo "slug=armv7-api24-plus" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unsupported build profile: $BUILD_PROFILE_INPUT" >&2
+              exit 1
+              ;;
+          esac
+          echo "Selected profile: $BUILD_PROFILE_INPUT"
 
       - name: Resolve Flutter dependencies
         run: flutter pub get
@@ -68,7 +84,21 @@ jobs:
       - name: Build release APK
         env:
           ORG_GRADLE_PROJECT_wifiCardMinSdk: ${{ steps.profile.outputs.min_sdk }}
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform "${{ steps.profile.outputs.target_platform }}"
+
+      - name: Verify APK architecture
+        shell: bash
+        env:
+          EXPECTED_ABI: ${{ steps.profile.outputs.abi }}
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          mapfile -t APK_ABIS < <(unzip -Z1 "$APK" | awk -F/ '$1 == "lib" && NF >= 3 { print $2 }' | sort -u)
+          printf 'Expected ABI: %s\n' "$EXPECTED_ABI"
+          printf 'Embedded ABIs: %s\n' "${APK_ABIS[*]:-none}"
+          if [[ "${#APK_ABIS[@]}" -ne 1 || "${APK_ABIS[0]}" != "$EXPECTED_ABI" ]]; then
+            echo "APK ABI verification failed: expected exactly $EXPECTED_ABI." >&2
+            exit 1
+          fi
 
       - name: Prepare named APK
         run: |
