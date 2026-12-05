@@ -22,6 +22,18 @@ class AppStrings {
 
   String get appName => _value('WiFi Card', 'واي فاي كارد');
   String get tagline => _value('Router & voucher management', 'إدارة ملفات الراوتر والبطاقات');
+  String get drawerBadge => 'HOTSPOT TOOLS';
+  String get homeHeaderSubtitle => _value('Main application dashboard', 'الصفحة الرئيسية للتطبيق');
+  String get testHeaderSubtitle => _value('Test hotspot cards', 'فحص بطاقات الهوت سبوت');
+  String get historyHeaderSubtitle => _value('View previous test results', 'عرض نتائج الفحص السابقة');
+  String get settingsHeaderSubtitle => _value('Customize preferences & appearance', 'تخصيص الخيارات والمظهر');
+  String get drawerHomeSubtitle => homeHeaderSubtitle;
+  String get drawerTestSubtitle => testHeaderSubtitle;
+  String get drawerHistorySubtitle => historyHeaderSubtitle;
+  String get drawerRoutersSubtitle => _value('Add and manage routers', 'إضافة وإدارة الراوترات');
+  String get drawerSettingsSubtitle => settingsHeaderSubtitle;
+  String get drawerAboutSubtitle => _value('About this application', 'معلومات حول التطبيق');
+  String get drawerExitSubtitle => _value('Close the application', 'إغلاق التطبيق');
   String get dashboard => _value('Home', 'الرئيسية');
   String get testTab => _value('Test', 'الاختبار');
   String get additionalTools => _value('Additional tools', 'أدوات إضافية');

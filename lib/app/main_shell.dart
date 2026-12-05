@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +22,7 @@ import '../features/vouchers/presentation/voucher_inventory_page.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
+import '../core/theme/app_palette.dart';
 import '../core/storage/app_settings_repository.dart';
 import '../core/storage/backup_service.dart';
 import '../core/storage/retention_service.dart';
@@ -120,6 +123,97 @@ class _MainShellState extends State<MainShell> {
         _ => strings.appName,
       };
 
+  String _subtitleFor(AppStrings strings) => switch (_selectedIndex) {
+        0 => strings.homeHeaderSubtitle,
+        1 => strings.testHeaderSubtitle,
+        2 => strings.historyHeaderSubtitle,
+        3 => strings.settingsHeaderSubtitle,
+        _ => strings.homeHeaderSubtitle,
+      };
+
+  Widget _buildPageHeader(AppStrings strings) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 72,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const CustomPaint(painter: _LegacyHeaderBackdropPainter()),
+          Positioned(
+            left: 12,
+            top: 17,
+            child: Material(
+              color: Colors.black.withAlpha(105),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: Colors.white.withAlpha(56)),
+              ),
+              child: SizedBox(
+                width: 38,
+                height: 38,
+                child: IconButton(
+                  tooltip: strings.additionalTools,
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                  icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 20),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 60,
+            right: 16,
+            top: 0,
+            bottom: 0,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  _titleFor(strings),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        shadows: const [
+                          Shadow(color: Color(0x99FF1E27), blurRadius: 10),
+                        ],
+                      ),
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  constraints: const BoxConstraints(maxWidth: 250),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xD9140306),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: colors.primary.withAlpha(155)),
+                  ),
+                  child: Text(
+                    _subtitleFor(strings),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: Color(0xF2FFFFFF),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSettingsPage() => SettingsPage(
         controller: widget.controller,
         appLockService: widget.appLockService,
@@ -144,53 +238,94 @@ class _MainShellState extends State<MainShell> {
       );
 
   Widget _buildDrawer(AppStrings strings) {
+    final colors = Theme.of(context).colorScheme;
     return Drawer(
+      width: 320,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: SafeArea(
         child: Column(
           children: [
-            Container(
+            SizedBox(
+              height: 175,
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                border: Border(
-                  bottom: BorderSide(
-                    color: Theme.of(context).dividerColor,
-                  ),
-                ),
-              ),
-              child: Row(
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primary,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.wifi_tethering_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  const CustomPaint(painter: _LegacyHeaderBackdropPainter()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
                       children: [
-                        Text(
-                          strings.appName,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w900,
-                              ),
+                        Container(
+                          width: 58,
+                          height: 58,
+                          decoration: BoxDecoration(
+                            color: const Color(0x33FF1E27),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: colors.primary.withAlpha(145),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.wifi_tethering_rounded,
+                            color: Colors.white,
+                            size: 34,
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          strings.tagline,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                strings.appName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                    ),
                               ),
+                              const SizedBox(height: 4),
+                              Text(
+                                strings.tagline,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  color: Color(0xFFBCC8DC),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0x3314B8A6),
+                                  borderRadius: BorderRadius.circular(30),
+                                  border: Border.all(
+                                    color: const Color(0x6653E3D1),
+                                  ),
+                                ),
+                                child: Text(
+                                  strings.drawerBadge,
+                                  style: const TextStyle(
+                                    color: Color(0xFFC2FFF5),
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -200,11 +335,12 @@ class _MainShellState extends State<MainShell> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 children: [
                   _drawerItem(
                     strings.dashboard,
-                    Icons.home_outlined,
+                    strings.drawerHomeSubtitle,
+                    Icons.home_rounded,
                     selected: _selectedIndex == 0,
                     onTap: () {
                       Navigator.of(context).pop();
@@ -213,7 +349,8 @@ class _MainShellState extends State<MainShell> {
                   ),
                   _drawerItem(
                     strings.testTab,
-                    Icons.play_circle_outline_rounded,
+                    strings.drawerTestSubtitle,
+                    Icons.play_circle_fill_rounded,
                     selected: _selectedIndex == 1,
                     onTap: () {
                       Navigator.of(context).pop();
@@ -222,6 +359,7 @@ class _MainShellState extends State<MainShell> {
                   ),
                   _drawerItem(
                     strings.historyTab,
+                    strings.drawerHistorySubtitle,
                     Icons.history_rounded,
                     selected: _selectedIndex == 2,
                     onTap: () {
@@ -231,7 +369,8 @@ class _MainShellState extends State<MainShell> {
                   ),
                   _drawerItem(
                     strings.routerProfilesTitle,
-                    Icons.router_outlined,
+                    strings.drawerRoutersSubtitle,
+                    Icons.router_rounded,
                     onTap: () {
                       Navigator.of(context).pop();
                       _openStandalonePage(
@@ -244,27 +383,30 @@ class _MainShellState extends State<MainShell> {
                   ),
                   _drawerItem(
                     strings.settings,
-                    Icons.settings_outlined,
+                    strings.drawerSettingsSubtitle,
+                    Icons.settings_rounded,
                     selected: _selectedIndex == 3,
                     onTap: () {
                       Navigator.of(context).pop();
                       _selectTab(3);
                     },
                   ),
-                  const Divider(height: 20),
+                  const SizedBox(height: 8),
                   Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(18, 4, 18, 8),
+                    padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
                     child: Text(
                       strings.additionalTools,
+                      textAlign: TextAlign.end,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: AppPalette.darkTextMuted,
                             fontWeight: FontWeight.w800,
                           ),
                     ),
                   ),
                   _drawerItem(
                     strings.voucherInventoryTitle,
-                    Icons.confirmation_number_outlined,
+                    strings.manageVouchersSubtitle,
+                    Icons.confirmation_number_rounded,
                     onTap: () {
                       Navigator.of(context).pop();
                       _openStandalonePage(
@@ -279,7 +421,8 @@ class _MainShellState extends State<MainShell> {
                   ),
                   _drawerItem(
                     strings.operations,
-                    Icons.track_changes_outlined,
+                    strings.operationsDescription,
+                    Icons.track_changes_rounded,
                     onTap: () {
                       Navigator.of(context).pop();
                       _openStandalonePage(
@@ -290,9 +433,10 @@ class _MainShellState extends State<MainShell> {
                       );
                     },
                   ),
-                  const Divider(height: 20),
+                  const SizedBox(height: 8),
                   _drawerItem(
                     strings.aboutApp,
+                    strings.drawerAboutSubtitle,
                     Icons.info_outline_rounded,
                     onTap: () {
                       Navigator.of(context).pop();
@@ -305,7 +449,9 @@ class _MainShellState extends State<MainShell> {
                   ),
                   _drawerItem(
                     strings.exitApp,
+                    strings.drawerExitSubtitle,
                     Icons.logout_rounded,
+                    isExit: true,
                     onTap: () {
                       Navigator.of(context).pop();
                       _confirmExit(strings);
@@ -314,13 +460,52 @@ class _MainShellState extends State<MainShell> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                strings.versionLabel,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+            SizedBox(
+              height: 80,
+              width: double.infinity,
+              child: Stack(
+                children: [
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0xFF140205)],
+                      ),
                     ),
+                    child: SizedBox.expand(),
+                  ),
+                  Center(
+                    child: Icon(
+                      Icons.settings_input_antenna_rounded,
+                      size: 54,
+                      color: colors.primary.withAlpha(60),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    start: 16,
+                    bottom: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F1522),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(color: const Color(0xFF1E283C)),
+                      ),
+                      child: Text(
+                        strings.versionLabel,
+                        style: const TextStyle(
+                          color: Color(0xFF94A3B8),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -331,17 +516,111 @@ class _MainShellState extends State<MainShell> {
 
   Widget _drawerItem(
     String title,
+    String subtitle,
     IconData icon, {
     bool selected = false,
+    bool isExit = false,
     required VoidCallback onTap,
   }) {
-    return ListTile(
-      selected: selected,
-      selectedColor: Theme.of(context).colorScheme.primary,
-      leading: Icon(icon),
-      title: Text(title),
-      onTap: onTap,
-      dense: true,
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = colors.primary;
+    final borderColor = selected
+        ? accent
+        : isExit
+            ? AppPalette.failure.withAlpha(100)
+            : (isDark ? const Color(0xFF182030) : AppPalette.lightBorder);
+    final backgroundColor = selected
+        ? accent.withAlpha(isDark ? 28 : 18)
+        : isExit
+            ? (isDark ? const Color(0xFF220307) : AppPalette.failure.withAlpha(10))
+            : (isDark ? const Color(0xFF0E131E) : AppPalette.lightSurface);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: borderColor,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? accent
+                        : isExit
+                            ? AppPalette.failure.withAlpha(24)
+                            : (isDark
+                                ? const Color(0xFF182032)
+                                : AppPalette.lightSurfaceRaised),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: selected
+                        ? Colors.white
+                        : isExit
+                            ? AppPalette.failure
+                            : colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Directionality.of(context) == TextDirection.rtl
+                      ? Icons.chevron_left_rounded
+                      : Icons.chevron_right_rounded,
+                  size: 16,
+                  color: selected ? Colors.white : AppPalette.darkTextMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -385,23 +664,20 @@ class _MainShellState extends State<MainShell> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_titleFor(strings)),
-        leading: Builder(
-          builder: (drawerContext) => IconButton(
-            tooltip: strings.additionalTools,
-            icon: const Icon(Icons.menu_rounded),
-            onPressed: () => Scaffold.of(drawerContext).openDrawer(),
-          ),
-        ),
-      ),
       drawer: _buildDrawer(strings),
-      body: SafeArea(
-        top: false,
-        child: IndexedStack(
-          index: _selectedIndex,
-          children: pages,
-        ),
+      body: Column(
+        children: [
+          Builder(builder: (_) => _buildPageHeader(strings)),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: IndexedStack(
+                index: _selectedIndex,
+                children: pages,
+              ),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -432,3 +708,96 @@ class _MainShellState extends State<MainShell> {
     );
   }
 }
+
+class _LegacyHeaderBackdropPainter extends CustomPainter {
+  const _LegacyHeaderBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final bounds = Offset.zero & size;
+
+    final base = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFF070A12),
+          Color(0xFF111A2B),
+          Color(0xFF090B13),
+        ],
+      ).createShader(bounds);
+    canvas.drawRect(bounds, base);
+
+    final glowRadius = (size.width * 0.72 > size.height * 1.15)
+        ? size.width * 0.72
+        : size.height * 1.15;
+    final glowBounds = Rect.fromCircle(
+      center: Offset(size.width * 0.91, size.height * 0.18),
+      radius: glowRadius,
+    );
+    final glow = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0x3AFF1E27), Color(0x00FF1E27)],
+      ).createShader(glowBounds);
+    canvas.drawRect(bounds, glow);
+
+    final gridPaint = Paint()
+      ..color = const Color(0x12DDE6FF)
+      ..strokeWidth = 0.7;
+    for (var i = 0; i <= 8; i++) {
+      final x = size.width * 0.32 + i * size.height * 0.31;
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x - size.height * 0.68, size.height),
+        gridPaint,
+      );
+    }
+
+    final ringPaint = Paint()
+      ..color = const Color(0x28FF3440)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+    for (var ring = 0; ring <= 4; ring++) {
+      final radius = size.height * (0.27 + ring * 0.22);
+      canvas.drawArc(
+        Rect.fromCircle(
+          center: Offset(size.width * 0.94, size.height * 0.48),
+          radius: radius,
+        ),
+        202 * math.pi / 180,
+        132 * math.pi / 180,
+        false,
+        ringPaint,
+      );
+    }
+
+    final nodePaint = Paint()..color = const Color(0x40FF3440);
+    for (var node = 0; node <= 5; node++) {
+      canvas.drawCircle(
+        Offset(size.width * 0.62 + node * 14, 10),
+        node == 2 ? 1.7 : 1,
+        nodePaint,
+      );
+    }
+
+    final baseline = Paint()
+      ..shader = const LinearGradient(
+        colors: [
+          Colors.transparent,
+          Color(0xBBFF1E27),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromLTWH(0, size.height - 1, size.width, 1));
+    canvas.drawLine(
+      Offset(0, size.height - 1),
+      Offset(size.width, size.height - 1),
+      baseline..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _LegacyHeaderBackdropPainter oldDelegate) =>
+      false;
+}
+

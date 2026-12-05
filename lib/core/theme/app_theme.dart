@@ -50,10 +50,21 @@ abstract final class AppTheme {
           borderSide: BorderSide(color: accent.color, width: 1.5),
         ),
       ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: AppPalette.lightBackground,
+        width: 320,
+        elevation: 14,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 68,
         backgroundColor: AppPalette.lightSurface,
         indicatorColor: accent.color.withAlpha(30),
-        elevation: 0,
+        elevation: 8,
+        labelTextStyle: const WidgetStatePropertyAll(
+          TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        ),
+        iconTheme: const WidgetStatePropertyAll(IconThemeData(size: 21)),
       ),
     );
   }
@@ -105,10 +116,21 @@ abstract final class AppTheme {
           borderSide: BorderSide(color: accent.color, width: 1.5),
         ),
       ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: AppPalette.darkBackground,
+        width: 320,
+        elevation: 14,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 68,
         backgroundColor: AppPalette.darkSurface,
         indicatorColor: accent.color.withAlpha(42),
-        elevation: 0,
+        elevation: 8,
+        labelTextStyle: const WidgetStatePropertyAll(
+          TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        ),
+        iconTheme: const WidgetStatePropertyAll(IconThemeData(size: 21)),
       ),
     );
   }
