@@ -33,17 +33,17 @@ class VerificationForegroundService : Service() {
         private const val KEY_STATUS = "status"
         private const val KEY_COMPLETED = "completed"
         private const val KEY_TOTAL = "total"
-        private const val KEY_INTERRUPTED_BODY = "interrupted_body"
-        private const val KEY_PAUSED_TEXT = "paused_text"
-        private const val KEY_WAITING_TEXT = "waiting_text"
-        private const val KEY_RUNNING_TEXT = "running_text"
-        private const val KEY_CANCELLING_TEXT = "cancelling_text"
-        private const val KEY_COMPLETED_TEXT = "completed_text"
-        private const val KEY_INTERRUPTED_TEXT = "interrupted_text"
-        private const val KEY_PAUSE_ACTION = "pause_action"
-        private const val KEY_RESUME_ACTION = "resume_action"
-        private const val KEY_CANCEL_ACTION = "cancel_action"
-        private const val KEY_DISMISS_ACTION = "dismiss_action"
+        private const val KEY_INTERRUPTED_BODY = "interruptedBody"
+        private const val KEY_PAUSED_TEXT = "pausedText"
+        private const val KEY_WAITING_TEXT = "waitingText"
+        private const val KEY_RUNNING_TEXT = "runningText"
+        private const val KEY_CANCELLING_TEXT = "cancellingText"
+        private const val KEY_COMPLETED_TEXT = "completedText"
+        private const val KEY_INTERRUPTED_TEXT = "interruptedText"
+        private const val KEY_PAUSE_ACTION = "pauseAction"
+        private const val KEY_RESUME_ACTION = "resumeAction"
+        private const val KEY_CANCEL_ACTION = "cancelAction"
+        private const val KEY_DISMISS_ACTION = "dismissAction"
 
         @Volatile
         private var runningInstance: VerificationForegroundService? = null
@@ -332,6 +332,11 @@ class VerificationForegroundService : Service() {
 
     override fun onDestroy() {
         if (runningInstance === this) runningInstance = null
+        clearSession()
+        if (isForeground) {
+            stopForeground(true)
+            isForeground = false
+        }
         super.onDestroy()
     }
 

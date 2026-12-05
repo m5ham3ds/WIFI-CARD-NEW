@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -25,18 +26,38 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var configuredChannelsEngine: FlutterEngine? = null
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val cache = FlutterEngineCache.getInstance()
-        return cache.get(ENGINE_ID) ?: FlutterEngine(context).also {
-            cache.put(ENGINE_ID, it)
+        cache.get(ENGINE_ID)?.let { cached ->
+            configureAppChannels(cached)
+            return cached
         }
+
+        val engine = FlutterEngine(context)
+        // A host-provided/cached engine is not started automatically by
+        // FlutterActivity. Register our native channels first, then launch
+        // Dart exactly once before placing the engine in the cache.
+        configureAppChannels(engine)
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint.createDefault()
+        )
+        cache.put(ENGINE_ID, engine)
+        return engine
     }
 
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        configureAppChannels(flutterEngine)
+    }
+
+    private fun configureAppChannels(flutterEngine: FlutterEngine) {
+        if (configuredChannelsEngine === flutterEngine) return
+        configuredChannelsEngine = flutterEngine
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             NETWORK_CHANNEL
