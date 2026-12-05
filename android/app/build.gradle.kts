@@ -4,6 +4,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val configuredAbi = providers.gradleProperty("wifiCardAbi")
+    .orNull
+    ?.trim()
+    ?: "arm64-v8a"
+val supportedAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+require(configuredAbi in supportedAbis) {
+    "Unsupported wifiCardAbi '$configuredAbi'. Expected one of: ${supportedAbis.joinToString()}."
+}
+
 android {
     namespace = "com.m5ham3d.wificard"
     compileSdk = flutter.compileSdkVersion
@@ -15,6 +24,12 @@ android {
     }
 
     defaultConfig {
+        // Override Flutter's default multi-ABI filters with the one ABI chosen by the build profile.
+        ndk {
+            abiFilters.clear()
+            abiFilters.add(configuredAbi)
+        }
+
         // A workflow input may override this value for a compatibility-specific APK.
         val configuredMinSdk = providers.gradleProperty("wifiCardMinSdk")
             .orNull

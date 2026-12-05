@@ -84,6 +84,7 @@ jobs:
       - name: Build release APK
         env:
           ORG_GRADLE_PROJECT_wifiCardMinSdk: ${{ steps.profile.outputs.min_sdk }}
+          ORG_GRADLE_PROJECT_wifiCardAbi: ${{ steps.profile.outputs.abi }}
         run: flutter build apk --release --target-platform "${{ steps.profile.outputs.target_platform }}"
 
       - name: Verify APK architecture
