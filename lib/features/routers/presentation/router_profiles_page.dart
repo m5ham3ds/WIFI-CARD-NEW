@@ -521,7 +521,7 @@ class _RouterProfileCard extends StatelessWidget {
             children: [
               if (profile.isDefault)
                 const _StatusChip(
-                  label: 'DEFAULT',
+                  label: strings.defaultLabel,
                   color: AppPalette.successDark,
                 ),
               _StatusChip(
@@ -582,11 +582,7 @@ class _RouterProfileCard extends StatelessWidget {
                   icon: const Icon(Icons.star_border_rounded, size: 17),
                   label: Text(strings.setAsDefault),
                 )
-              else
-                const _StatusChip(
-                  label: 'PRIMARY',
-                  color: AppPalette.brandSignalRed,
-                ),
+
             ],
           ),
           const SizedBox(height: 8),

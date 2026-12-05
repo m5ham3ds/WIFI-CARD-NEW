@@ -230,6 +230,8 @@ class SettingsPage extends StatelessWidget {
                   }).toList(),
                 ),
               ),
+              _LegacySettingsNotice(text: strings.settingsLegacyOptionsNotice),
+              const SizedBox(height: 14),
               if (controller.settingsSaveFailed) ...[
                 const SizedBox(height: 14),
                 Text(
@@ -295,30 +297,98 @@ class _SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final strings = AppStrings.of(context);
+    final icon = title == strings.managementTools
+        ? Icons.hub_outlined
+        : title == strings.appearance
+            ? Icons.palette_outlined
+            : title == strings.language
+                ? Icons.translate_rounded
+                : Icons.color_lens_outlined;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colors.surface,
+        color: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? AppPalette.darkBorder
-              : AppPalette.lightBorder,
+          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
         ),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: Colors.black.withAlpha(7),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
+                ),
+              ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+          Row(
+            children: [
+              Icon(icon, color: colors.primary, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w900,
+                      ),
                 ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          Divider(
+            height: 1,
+            color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+          ),
+          const SizedBox(height: 10),
           child,
         ],
       ),
     );
   }
 }
+
+class _LegacySettingsNotice extends StatelessWidget {
+  const _LegacySettingsNotice({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: AppPalette.warning.withAlpha(10),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: AppPalette.warning.withAlpha(70)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, color: AppPalette.warningDark, size: 19),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

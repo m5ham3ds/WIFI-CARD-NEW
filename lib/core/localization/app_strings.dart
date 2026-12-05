@@ -57,6 +57,12 @@ class AppStrings {
         'The change is active for this session but could not be saved locally.',
         'تم تطبيق التغيير لهذه الجلسة، لكن تعذر حفظه محلياً.',
       );
+
+  String get settingsLegacyOptionsNotice => _value(
+        'Legacy sound/vibration, WebView delay, page preload and worker-count options are not connected to the current authorized API session engine. They are not shown as active controls.',
+        'خيارات الصوت والاهتزاز وتأخير WebView والتحميل المسبق وعدد العمال القديمة غير مرتبطة بمحرك جلسات API المصرح الحالي؛ لذلك لا نعرضها كإعدادات فعالة.',
+      );
+
   String get settingsNote => _value(
         'Language, appearance and accent preferences are saved in the local database.',
         'تُحفظ تفضيلات اللغة والمظهر واللون في قاعدة البيانات المحلية.',
@@ -470,6 +476,7 @@ class AppStrings {
 
   String get verificationStandby => _value('STANDBY', 'في وضع الاستعداد');
   String get verificationProgressLabel => _value('Progress', 'التقدم');
+  String get testPreviewStandby => _value('STANDBY', 'في وضع الاستعداد');
   String get testPreviewTitle => _value('Live WebView preview', 'بث الشاشة المباشر');
   String get testPreviewUnavailable => _value('Preview unavailable in this build', 'المعاينة غير متاحة في هذا الإصدار');
   String get testPreviewUnavailableDescription => _value(
