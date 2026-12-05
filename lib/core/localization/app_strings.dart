@@ -516,6 +516,10 @@ class AppStrings {
   String get homeWifiConnected => _value('Connected to Wi-Fi', 'متصل بشبكة Wi-Fi');
   String get homeWifiDisconnected => _value('Wi-Fi is disconnected', 'اتصال Wi-Fi غير متاح');
   String get homeWifiUnknown => _value('Connection status unavailable', 'تعذر قراءة حالة الاتصال');
+
+  String get homeCopyRouterAddress => _value('Copy router address', 'نسخ عنوان الراوتر');
+  String get homeRouterAddressCopied => _value('Router address copied.', 'تم نسخ عنوان الراوتر.');
+
   String get homeActiveRouter => _value('Active router profile', 'ملف الراوتر النشط');
   String get homeSelectRouter => _value('Select target router', 'اختر الراوتر المستهدف');
   String get homeGenerationSettings => _value('Voucher generation settings', 'إعدادات إنشاء البطاقات');

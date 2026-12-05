@@ -156,6 +156,103 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     _charset.text = settings.charset;
   }
 
+  Future<void> _openRouterPicker() async {
+    if (_busy) return;
+    final available = _routers.where((router) => router.isActive).toList();
+    if (available.isEmpty) return;
+
+    final strings = AppStrings.of(context);
+    final selectedId = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.homeSelectRouter),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: available.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final item = available[index];
+              final selected = item.id == _routerId;
+              return Material(
+                color: selected
+                    ? Theme.of(context).colorScheme.primary.withAlpha(24)
+                    : AppPalette.darkSurfaceRaised,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.of(dialogContext).pop(item.id),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: selected
+                            ? Theme.of(context).colorScheme.primary
+                            : AppPalette.darkBorder,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                item.name,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${item.protocol.name.toUpperCase()}://${item.host}:${item.port}',
+                                textAlign: TextAlign.end,
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                      fontFamily: 'monospace',
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Icon(
+                          Icons.router_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(strings.cancel),
+          ),
+        ],
+      ),
+    );
+    if (selectedId != null) await _changeRouter(selectedId);
+  }
+
   Future<void> _changeRouter(String? id) async {
     if (id == null || id == _routerId || _busy) return;
     RouterProfile? selected;
@@ -421,54 +518,96 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _routerId,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: strings.homeSelectRouter,
-                    prefixIcon: const Icon(Icons.router_outlined),
-                  ),
-                  items: _routers
-                      .where((item) => item.isActive)
-                      .map(
-                        (item) => DropdownMenuItem<String>(
-                          value: item.id,
-                          child: Text(item.name, overflow: TextOverflow.ellipsis),
+                InkWell(
+                  onTap: _busy ? null : _openRouterPicker,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppPalette.darkSurfaceRaised,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppPalette.darkBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.expand_more_rounded,
+                          color: colors.onSurfaceVariant,
                         ),
-                      )
-                      .toList(growable: false),
-                  onChanged: _busy ? null : _changeRouter,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            router?.name ?? strings.generationNoRouters,
+                            textAlign: TextAlign.end,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Icon(
+                          Icons.router_rounded,
+                          color: colors.primary,
+                          size: 21,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 if (router != null) ...[
                   const SizedBox(height: 10),
                   Container(
-                    padding: const EdgeInsets.all(11),
+                    padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 12, 5),
                     decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest.withAlpha(90),
+                      color: AppPalette.darkSurfaceRaised,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppPalette.darkBorder),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.language_rounded, size: 18),
-                        const SizedBox(width: 9),
+                        IconButton(
+                          tooltip: strings.homeCopyRouterAddress,
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.copy_rounded, size: 17),
+                          onPressed: () async {
+                            final endpoint = '${router.protocol.name.toUpperCase()}://${router.host}:${router.port}';
+                            await Clipboard.setData(ClipboardData(text: endpoint));
+                            if (mounted) {
+                              _showMessage(strings.homeRouterAddressCopied);
+                            }
+                          },
+                        ),
                         Expanded(
                           child: SelectableText(
-                            router.protocol.name.toUpperCase() +
-                                '://' + router.host + ':' + router.port.toString(),
+                            '${router.protocol.name.toUpperCase()}://${router.host}:${router.port}',
+                            textAlign: TextAlign.end,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                   fontFamily: 'monospace',
+                                  color: const Color(0xFFCBD5E1),
                                 ),
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.language_rounded,
+                          color: colors.primary,
+                          size: 18,
                         ),
                       ],
                     ),
                   ),
                 ] else
-                  Text(
-                    strings.generationNoRouters,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      strings.generationNoRouters,
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                    ),
                   ),
               ],
             ),
@@ -478,71 +617,54 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
             title: strings.homeGenerationSettings,
             icon: Icons.tune_rounded,
             child: router == null
-                ? Text(strings.generationNoRouters)
+                ? Text(
+                    strings.generationNoRouters,
+                    textAlign: TextAlign.end,
+                  )
                 : Form(
                     key: _formKey,
                     child: Column(
                       children: [
-                        TextFormField(
+                        _LegacyGenerationField(
                           controller: _prefix,
+                          label: strings.generationPrefix,
+                          icon: Icons.sell_outlined,
                           enabled: !_busy,
-                          decoration: InputDecoration(
-                            labelText: strings.generationPrefix,
-                            prefixIcon: const Icon(Icons.short_text_rounded),
-                          ),
                           validator: _prefixValidator,
                         ),
                         const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _length,
-                                enabled: !_busy,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: strings.generationLength,
-                                  prefixIcon: const Icon(Icons.numbers_rounded),
-                                ),
-                                validator: (value) =>
-                                    _integerValidator(value, 1, 32),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _count,
-                                enabled: !_busy,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: strings.generationCount,
-                                  prefixIcon: const Icon(
-                                    Icons.confirmation_number_outlined,
-                                  ),
-                                ),
-                                validator: (value) =>
-                                    _integerValidator(value, 1, 5000),
-                              ),
-                            ),
-                          ],
+                        _LegacyGenerationField(
+                          controller: _length,
+                          label: strings.generationLength,
+                          icon: Icons.tag_rounded,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          validator: (value) => _integerValidator(value, 1, 32),
                         ),
                         const SizedBox(height: 10),
-                        TextFormField(
+                        _LegacyGenerationField(
                           controller: _charset,
+                          label: strings.generationCharset,
+                          icon: Icons.abc_rounded,
                           enabled: !_busy,
-                          decoration: InputDecoration(
-                            labelText: strings.generationCharset,
-                            prefixIcon: const Icon(Icons.abc_rounded),
-                          ),
                           validator: _charsetValidator,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
+                        _LegacyGenerationField(
+                          controller: _count,
+                          label: strings.generationCount,
+                          icon: Icons.confirmation_number_outlined,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          validator: (value) => _integerValidator(value, 1, 5000),
+                        ),
+                        const SizedBox(height: 14),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: _busy ? null : _saveSettings,
-                                icon: const Icon(Icons.save_outlined),
+                                icon: const Icon(Icons.save_outlined, size: 18),
                                 label: Text(strings.generationSaveSettings),
                               ),
                             ),
@@ -558,7 +680,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                                           strokeWidth: 2,
                                         ),
                                       )
-                                    : const Icon(Icons.auto_awesome_rounded),
+                                    : const Icon(Icons.auto_awesome_rounded, size: 18),
                                 label: Text(strings.homeGenerateDrafts),
                               ),
                             ),
@@ -568,6 +690,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                     ),
                   ),
           ),
+          const SizedBox(height: 12),
           if (router != null && _batches.isNotEmpty) ...[
             const SizedBox(height: 10),
             _HomePanel(
@@ -598,58 +721,58 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           _HomePanel(
             title: strings.homeVerificationStatistics,
             icon: Icons.query_stats_rounded,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = (constraints.maxWidth - 16) / 3;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    SizedBox(
-                      width: width,
-                      child: _HomeMetric(
-                        label: strings.homeTotalResults,
-                        value: (summary?.totalVerificationCount ?? 0).toString(),
-                        color: colors.primary,
-                      ),
-                    ),
-                    SizedBox(
-                      width: width,
-                      child: _HomeMetric(
-                        label: strings.verificationValid,
-                        value: (summary?.validVerificationCount ?? 0).toString(),
-                        color: AppPalette.successDark,
-                      ),
-                    ),
-                    SizedBox(
-                      width: width,
+                    Expanded(
                       child: _HomeMetric(
                         label: strings.homeRejectedResults,
                         value: ((summary?.invalidVerificationCount ?? 0) +
                                 (summary?.suspendedVerificationCount ?? 0))
                             .toString(),
                         color: colors.error,
+                        icon: Icons.close_rounded,
                       ),
                     ),
-                    SizedBox(
-                      width: width,
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: _HomeMetric(
-                        label: strings.homeUnknownResults,
-                        value: (summary?.unknownVerificationCount ?? 0).toString(),
-                        color: colors.onSurfaceVariant,
+                        label: strings.verificationValid,
+                        value: (summary?.validVerificationCount ?? 0).toString(),
+                        color: AppPalette.successDark,
+                        icon: Icons.check_rounded,
                       ),
                     ),
-                    SizedBox(
-                      width: width,
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: _HomeMetric(
-                        label: strings.homeSavedDrafts,
-                        value: (summary?.draftCodeCount ?? 0).toString(),
-                        color: colors.tertiary,
+                        label: strings.homeTotalResults,
+                        value: (summary?.totalVerificationCount ?? 0).toString(),
+                        color: colors.primary,
+                        icon: Icons.analytics_outlined,
                       ),
                     ),
                   ],
-                );
-              },
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _HomeStatusChip(
+                      icon: Icons.help_outline_rounded,
+                      label: strings.homeUnknownResults,
+                      value: (summary?.unknownVerificationCount ?? 0).toString(),
+                    ),
+                    _HomeStatusChip(
+                      icon: Icons.inventory_2_outlined,
+                      label: strings.homeSavedDrafts,
+                      value: (summary?.draftCodeCount ?? 0).toString(),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -708,7 +831,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           ],
           const SizedBox(height: 12),
           _HomePanel(
-            title: strings.homeLiveActivity,
+            title: strings.recentActivity,
             icon: Icons.terminal_rounded,
             child: summary == null || summary.recentActivity.isEmpty
                 ? Text(
@@ -750,11 +873,11 @@ class _HomePanel extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: colors.outlineVariant.withAlpha(170)),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.outlineVariant.withAlpha(190)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -790,41 +913,178 @@ class _HomeMetric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    required this.icon,
   });
 
   final String label;
   final String value;
   final Color color;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withAlpha(100),
-        borderRadius: BorderRadius.circular(13),
+        color: color.withAlpha(15),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withAlpha(110), width: 1.2),
       ),
       child: Column(
         children: [
+          Icon(icon, color: color, size: 17),
+          const SizedBox(height: 5),
           Text(
             value,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: color,
                   fontWeight: FontWeight.w900,
+                  fontFamily: 'monospace',
                 ),
           ),
           const SizedBox(height: 4),
           Text(
             label,
+            maxLines: 2,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: colors.onSurfaceVariant,
-                  height: 1.3,
+                  height: 1.25,
                 ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HomeStatusChip extends StatelessWidget {
+  const _HomeStatusChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppPalette.darkSurfaceRaised,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: AppPalette.darkBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: colors.primary),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: 'monospace',
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegacyGenerationField extends StatelessWidget {
+  const _LegacyGenerationField({
+    required this.controller,
+    required this.label,
+    required this.icon,
+    required this.enabled,
+    this.keyboardType,
+    this.validator,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final IconData icon;
+  final bool enabled;
+  final TextInputType? keyboardType;
+  final String? Function(String?)? validator;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        SizedBox(
+          width: 128,
+          child: TextFormField(
+            controller: controller,
+            enabled: enabled,
+            keyboardType: keyboardType,
+            validator: validator,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w700,
+                ),
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppPalette.darkSurfaceRaised,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppPalette.darkBorder),
+                ),
+                child: Icon(icon, color: colors.primary, size: 15),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
