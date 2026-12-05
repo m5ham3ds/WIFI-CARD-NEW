@@ -142,6 +142,16 @@ class AppStrings {
       );
   String get routerNameRequired => _value('Enter a profile name.', 'أدخل اسم الملف.');
   String get routerHostRequired => _value('Enter a host or IP address.', 'أدخل اسم المضيف أو عنوان IP.');
+
+  String get routerConnectionSection => _value('Connection profile', 'إعدادات الاتصال');
+  String get routerManagementSection => _value('Management connection', 'طريقة الإدارة');
+  String get routerCredentialsSection => _value('Administrative credentials', 'بيانات الاعتماد الإدارية');
+  String get routerProfileStateSection => _value('Profile status', 'حالة الملف');
+  String get routerLegacyPortalFieldsNote => _value(
+        'Legacy WebView login paths, CSS selectors and captive-portal strategies are not part of this secure profile model. They are not saved or executed here. Network actions require a separately installed connector for a documented official administrative API.',
+        'مسارات دخول WebView القديمة ومحددات CSS واستراتيجيات Captive Portal ليست ضمن نموذج الملف الآمن الحالي؛ لن تُحفظ أو تُنفذ هنا. تتطلب العمليات الشبكية موصلاً مستقلاً لواجهة API إدارية موثقة.',
+      );
+
   String get routerHostInvalid => _value('Enter a host only, without protocol, path or port.', 'أدخل اسم المضيف فقط دون البروتوكول أو المسار أو المنفذ.');
   String get routerPortInvalid => _value('Enter a port from 1 to 65535.', 'أدخل منفذاً بين 1 و65535.');
   String get usernamePasswordPairRequired => _value('Enter both username and password, or leave both blank.', 'أدخل اسم المستخدم وكلمة المرور معاً أو اتركهما فارغين.');

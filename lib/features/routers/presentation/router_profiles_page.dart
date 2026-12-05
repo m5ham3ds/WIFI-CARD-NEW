@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/app_strings.dart';
@@ -58,9 +59,11 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
 
     final result = await showDialog<_RouterEditorResult>(
       context: context,
-      builder: (_) => _RouterProfileEditorDialog(
-        profile: profile,
-        isFirstProfile: _profiles.isEmpty,
+      builder: (_) => Dialog.fullscreen(
+        child: _RouterProfileEditorDialog(
+          profile: profile,
+          isFirstProfile: _profiles.isEmpty,
+        ),
       ),
     );
     if (result == null || !mounted) return;
@@ -188,35 +191,91 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: Row(
+        Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 126),
+          padding: const EdgeInsetsDirectional.fromSTEB(18, 15, 18, 15),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [
+                Color(0xFF080B13),
+                Color(0xFF151B2A),
+                Color(0xFF1A0509),
+              ],
+            ),
+            border: Border(
+              bottom: BorderSide(color: Color(0x99FF1E27), width: 1),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.routerProfilesTitle,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w900,
-                          ),
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: const Color(0x33FF1E27),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0x99FF1E27)),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.routersDescription,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                    child: const Icon(
+                      Icons.router_rounded,
+                      color: Colors.white,
+                      size: 27,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strings.routerProfilesTitle,
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          strings.routersDescription,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFBCC8DC),
+                            fontSize: 10,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              FilledButton.icon(
-                onPressed: _working ? null : () => _openEditor(),
-                icon: const Icon(Icons.add_rounded),
-                label: Text(strings.addRouter),
+              const SizedBox(height: 10),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.icon(
+                  onPressed: _working ? null : () => _openEditor(),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppPalette.brandSignalRed,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: Text(strings.addRouter),
+                ),
               ),
             ],
           ),
@@ -328,78 +387,142 @@ class _RouterProfileCard extends StatelessWidget {
     final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final endpoint =
+        '${profile.protocol.databaseValue.toUpperCase()}://${profile.host}:${profile.port}';
 
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
+        color: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+          color: profile.isDefault
+              ? AppPalette.brandSignalRed
+              : (isDark ? AppPalette.darkBorder : AppPalette.lightBorder),
+          width: profile.isDefault ? 1.5 : 1,
         ),
+        boxShadow: profile.isDefault
+            ? [
+                BoxShadow(
+                  color: AppPalette.brandSignalRed.withAlpha(18),
+                  blurRadius: 14,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: colors.primary.withAlpha(24),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(Icons.router_rounded, color: colors.primary),
-              ),
-              const SizedBox(width: 12),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
                       profile.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w900,
                           ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
-                      '${profile.protocol.databaseValue.toUpperCase()} • ${profile.host}:${profile.port}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      profile.createdAt.toLocal().toString().split(' ').first,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             color: colors.onSurfaceVariant,
+                            fontFamily: 'monospace',
                           ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: strings.editRouter,
-                onPressed: busy ? null : onEdit,
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: strings.delete,
-                onPressed: busy ? null : onDelete,
-                color: colors.error,
-                icon: const Icon(Icons.delete_outline_rounded),
+              const SizedBox(width: 11),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: const Color(0x1FFF1E27),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: AppPalette.brandSignalRed.withAlpha(95),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.router_rounded,
+                  color: AppPalette.brandSignalRed,
+                  size: 24,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 8, 5),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF070A10)
+                  : AppPalette.lightSurfaceRaised,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: isDark ? const Color(0xFF161E2E) : AppPalette.lightBorder,
+              ),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: strings.homeCopyRouterAddress,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.copy_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: endpoint));
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(content: Text(strings.homeRouterAddressCopied)),
+                      );
+                  },
+                ),
+                Expanded(
+                  child: SelectableText(
+                    endpoint,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurface,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                const Icon(
+                  Icons.language_rounded,
+                  color: AppPalette.brandSignalRed,
+                  size: 18,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 11),
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 7,
+            runSpacing: 7,
+            alignment: WrapAlignment.end,
             children: [
               if (profile.isDefault)
-                _StatusChip(
-                  label: strings.defaultLabel,
-                  color: AppPalette.brandSignalRed,
+                const _StatusChip(
+                  label: 'DEFAULT',
+                  color: AppPalette.successDark,
                 ),
               _StatusChip(
                 label: profile.isActive ? strings.active : strings.inactive,
@@ -419,49 +542,86 @@ class _RouterProfileCard extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               profile.description,
+              textAlign: TextAlign.end,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                     height: 1.4,
                   ),
             ),
           ],
-          const Divider(height: 22),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: InkWell(
-                  onTap: busy || profile.isDefault ? null : onMakeDefault,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          profile.isDefault
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          color: profile.isDefault
-                              ? AppPalette.brandSignalRed
-                              : colors.onSurfaceVariant,
-                          size: 19,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            strings.setAsDefault,
-                            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                child: Text(
+                  strings.active,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
               ),
               Switch(
                 value: profile.isActive,
                 onChanged: busy ? null : onActiveChanged,
+              ),
+              const SizedBox(width: 8),
+              if (!profile.isDefault)
+                TextButton.icon(
+                  onPressed: busy ? null : onMakeDefault,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppPalette.brandSignalRed,
+                    textStyle: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  icon: const Icon(Icons.star_border_rounded, size: 17),
+                  label: Text(strings.setAsDefault),
+                )
+              else
+                const _StatusChip(
+                  label: 'PRIMARY',
+                  color: AppPalette.brandSignalRed,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : onEdit,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF2979FF),
+                    side: const BorderSide(color: Color(0x662979FF)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  icon: const Icon(Icons.edit_rounded, size: 16),
+                  label: Text(strings.editRouter),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : onDelete,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppPalette.failure,
+                    side: BorderSide(color: AppPalette.failure.withAlpha(130)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                  label: Text(strings.delete),
+                ),
               ),
             ],
           ),
@@ -492,6 +652,102 @@ class _StatusChip extends StatelessWidget {
           fontSize: 10,
           fontWeight: FontWeight.w800,
         ),
+      ),
+    );
+  }
+}
+
+
+class _RouterFormSection extends StatelessWidget {
+  const _RouterFormSection({
+    required this.title,
+    required this.icon,
+    required this.child,
+  });
+
+  final String title;
+  final IconData icon;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: colors.primary, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w900,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _RouterFormInfo extends StatelessWidget {
+  const _RouterFormInfo({
+    required this.icon,
+    required this.text,
+    this.warning = false,
+  });
+
+  final IconData icon;
+  final String text;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final color = warning ? colors.error : colors.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withAlpha(12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withAlpha(65)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              text,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: color,
+                    height: 1.5,
+                  ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -657,191 +913,292 @@ class _RouterProfileEditorDialogState
     final strings = AppStrings.of(context);
     final isEditing = widget.profile != null;
 
-    return AlertDialog(
-      title: Text(isEditing ? strings.editRouter : strings.addRouter),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: strings.routerName,
-                    prefixIcon: const Icon(Icons.label_outline_rounded),
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        toolbarHeight: 74,
+        backgroundColor: AppPalette.darkSurface,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: strings.cancel,
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isEditing ? strings.editRouter : strings.addRouter,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              strings.routerProfilesTitle,
+              style: const TextStyle(
+                color: Color(0xFF94A3B8),
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          children: [
+            _RouterFormSection(
+              title: strings.routerConnectionSection,
+              icon: Icons.router_rounded,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      labelText: strings.routerName,
+                      prefixIcon: const Icon(Icons.label_outline_rounded),
+                    ),
+                    textInputAction: TextInputAction.next,
+                    validator: _validateName,
                   ),
-                  textInputAction: TextInputAction.next,
-                  validator: _validateName,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _hostController,
-                  decoration: InputDecoration(
-                    labelText: strings.routerHost,
-                    prefixIcon: const Icon(Icons.language_rounded),
-                    hintText: '192.168.1.1',
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _hostController,
+                    decoration: InputDecoration(
+                      labelText: strings.routerHost,
+                      prefixIcon: const Icon(Icons.language_rounded),
+                      hintText: '192.168.1.1',
+                    ),
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.next,
+                    validator: _validateHost,
                   ),
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.next,
-                  validator: _validateHost,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: DropdownButtonFormField<RouterProtocol>(
-                        initialValue: _protocol,
-                        decoration: InputDecoration(labelText: strings.routerProtocol),
-                        items: [
-                          DropdownMenuItem(
-                            value: RouterProtocol.https,
-                            child: Text(strings.httpsProtocol),
+                  const SizedBox(height: 13),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      strings.routerProtocol,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
                           ),
-                          DropdownMenuItem(
-                            value: RouterProtocol.http,
-                            child: Text(strings.httpProtocol),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value == null) return;
-                          final previousDefault =
-                              _protocol == RouterProtocol.https ? 443 : 80;
-                          final nextDefault =
-                              value == RouterProtocol.https ? 443 : 80;
-                          setState(() {
-                            _protocol = value;
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('HTTPS')),
+                          selected: _protocol == RouterProtocol.https,
+                          onSelected: (_) => setState(() {
+                            final previousDefault =
+                                _protocol == RouterProtocol.https ? 443 : 80;
+                            _protocol = RouterProtocol.https;
                             if (_portController.text.trim().isEmpty ||
                                 _portController.text.trim() == previousDefault.toString()) {
-                              _portController.text = nextDefault.toString();
+                              _portController.text = '443';
                             }
-                          });
-                        },
+                          }),
+                          selectedColor: AppPalette.brandSignalRed.withAlpha(28),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        controller: _portController,
-                        decoration: InputDecoration(labelText: strings.port),
-                        keyboardType: TextInputType.number,
-                        validator: _validatePort,
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('HTTP')),
+                          selected: _protocol == RouterProtocol.http,
+                          onSelected: (_) => setState(() {
+                            final previousDefault =
+                                _protocol == RouterProtocol.https ? 443 : 80;
+                            _protocol = RouterProtocol.http;
+                            if (_portController.text.trim().isEmpty ||
+                                _portController.text.trim() == previousDefault.toString()) {
+                              _portController.text = '80';
+                            }
+                          }),
+                          selectedColor: AppPalette.brandSignalRed.withAlpha(28),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _portController,
+                    decoration: InputDecoration(
+                      labelText: strings.port,
+                      prefixIcon: const Icon(Icons.numbers_rounded),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<RouterIntegrationKind>(
-                  initialValue: _integrationKind,
-                  decoration: InputDecoration(labelText: strings.integrationKind),
-                  items: [
-                    DropdownMenuItem(
-                      value: RouterIntegrationKind.manual,
-                      child: Text(strings.manualProfile),
+                    keyboardType: TextInputType.number,
+                    validator: _validatePort,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _descriptionController,
+                    decoration: InputDecoration(
+                      labelText: strings.description,
+                      prefixIcon: const Icon(Icons.notes_rounded),
                     ),
-                    DropdownMenuItem(
-                      value: RouterIntegrationKind.officialAdminApi,
-                      child: Text(strings.officialAdminApi),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _integrationKind = value);
-                  },
-                ),
-                if (_integrationKind == RouterIntegrationKind.officialAdminApi) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      strings.officialAdminApiNote,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                    ),
+                    maxLines: 2,
+                    textCapitalization: TextCapitalization.sentences,
                   ),
                 ],
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _descriptionController,
-                  decoration: InputDecoration(
-                    labelText: strings.description,
-                    prefixIcon: const Icon(Icons.notes_rounded),
-                  ),
-                  maxLines: 2,
-                  textCapitalization: TextCapitalization.sentences,
-                ),
-                const SizedBox(height: 16),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    strings.credentialsOptionalNote,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          height: 1.45,
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _usernameController,
-                  decoration: InputDecoration(
-                    labelText: strings.username,
-                    prefixIcon: const Icon(Icons.person_outline_rounded),
-                  ),
-                  validator: _validateCredentialPair,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _passwordController,
-                  decoration: InputDecoration(
-                    labelText: strings.password,
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  ),
-                  obscureText: true,
-                  validator: _validateCredentialPair,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _tokenController,
-                  decoration: InputDecoration(
-                    labelText: strings.apiToken,
-                    prefixIcon: const Icon(Icons.key_rounded),
-                  ),
-                  obscureText: true,
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(strings.active),
-                  value: _isActive,
-                  onChanged: (value) => setState(() => _isActive = value),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(strings.setAsDefault),
-                  value: _isDefault,
-                  onChanged: (value) => setState(() => _isDefault = value ?? false),
-                ),
-              ],
+              ),
             ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
+              title: strings.routerManagementSection,
+              icon: Icons.admin_panel_settings_outlined,
+              child: Column(
+                children: [
+                  DropdownButtonFormField<RouterIntegrationKind>(
+                    initialValue: _integrationKind,
+                    decoration: InputDecoration(
+                      labelText: strings.integrationKind,
+                      prefixIcon: const Icon(Icons.hub_outlined),
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: RouterIntegrationKind.manual,
+                        child: Text(strings.manualProfile),
+                      ),
+                      DropdownMenuItem(
+                        value: RouterIntegrationKind.officialAdminApi,
+                        child: Text(strings.officialAdminApi),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _integrationKind = value);
+                    },
+                  ),
+                  if (_integrationKind == RouterIntegrationKind.officialAdminApi) ...[
+                    const SizedBox(height: 10),
+                    _RouterFormInfo(
+                      icon: Icons.verified_user_outlined,
+                      text: strings.officialAdminApiNote,
+                    ),
+                  ],
+                  const SizedBox(height: 11),
+                  _RouterFormInfo(
+                    icon: Icons.info_outline_rounded,
+                    text: strings.routerLegacyPortalFieldsNote,
+                    warning: true,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
+              title: strings.routerCredentialsSection,
+              icon: Icons.lock_outline_rounded,
+              child: Column(
+                children: [
+                  _RouterFormInfo(
+                    icon: Icons.shield_outlined,
+                    text: strings.credentialsOptionalNote,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _usernameController,
+                    decoration: InputDecoration(
+                      labelText: strings.username,
+                      prefixIcon: const Icon(Icons.person_outline_rounded),
+                    ),
+                    validator: _validateCredentialPair,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _passwordController,
+                    decoration: InputDecoration(
+                      labelText: strings.password,
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    ),
+                    obscureText: true,
+                    validator: _validateCredentialPair,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _tokenController,
+                    decoration: InputDecoration(
+                      labelText: strings.apiToken,
+                      prefixIcon: const Icon(Icons.key_rounded),
+                    ),
+                    obscureText: true,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
+              title: strings.routerProfileStateSection,
+              icon: Icons.tune_rounded,
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.active),
+                    value: _isActive,
+                    onChanged: (value) => setState(() => _isActive = value),
+                  ),
+                  const Divider(height: 1),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.setAsDefault),
+                    value: _isDefault,
+                    onChanged: (value) => setState(() => _isDefault = value ?? false),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: BoxDecoration(
+            color: AppPalette.darkSurface,
+            border: const Border(
+              top: BorderSide(color: AppPalette.darkBorder),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppPalette.brandSignalRed,
+                    side: BorderSide(
+                      color: AppPalette.brandSignalRed.withAlpha(150),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  child: Text(strings.cancel),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppPalette.brandSignalRed,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  icon: const Icon(Icons.save_rounded, size: 17),
+                  label: Text(strings.save),
+                ),
+              ),
+            ],
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(strings.cancel),
-        ),
-        FilledButton.icon(
-          onPressed: _submit,
-          icon: const Icon(Icons.save_rounded),
-          label: Text(strings.save),
-        ),
-      ],
     );
   }
 }
