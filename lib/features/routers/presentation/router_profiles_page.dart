@@ -520,7 +520,7 @@ class _RouterProfileCard extends StatelessWidget {
             alignment: WrapAlignment.end,
             children: [
               if (profile.isDefault)
-                const _StatusChip(
+                _StatusChip(
                   label: strings.routerDefaultBadge,
                   color: AppPalette.successDark,
                 ),
