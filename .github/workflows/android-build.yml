@@ -1,5 +1,5 @@
 name: Android APK
-run-name: Android APK (${{ inputs.android_compatibility || 'modern' }})
+run-name: Android APK (${{ inputs.android_compatibility || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android-7]') && 'android_7' || 'modern') }})
 
 on:
   push:
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build ${{ inputs.android_compatibility || 'modern' }} APK
+    name: Build ${{ inputs.android_compatibility || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android-7]') && 'android_7' || 'modern') }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -48,8 +48,13 @@ jobs:
       - name: Resolve compatibility profile
         id: profile
         shell: bash
+        env:
+          ANDROID_BUILD_PROFILE_MARKER: ${{ github.event.head_commit.message }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.android_compatibility }}" == "android_7" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "${{ inputs.android_compatibility }}" == "android_7" ]]; then
+            echo "min_sdk=24" >> "$GITHUB_OUTPUT"
+            echo "slug=android-7-api24-plus" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$ANDROID_BUILD_PROFILE_MARKER" == *"[android-7]"* ]]; then
             echo "min_sdk=24" >> "$GITHUB_OUTPUT"
             echo "slug=android-7-api24-plus" >> "$GITHUB_OUTPUT"
           else
