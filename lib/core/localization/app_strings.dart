@@ -438,6 +438,16 @@ class AppStrings {
   String get retentionFailed => _value('Could not save the retention policy.', 'تعذر حفظ سياسة الاحتفاظ.');
 
 
+
+  String get verificationStandby => _value('STANDBY', 'في وضع الاستعداد');
+  String get verificationProgressLabel => _value('Progress', 'التقدم');
+  String get testPreviewTitle => _value('Live WebView preview', 'بث الشاشة المباشر');
+  String get testPreviewUnavailable => _value('Preview unavailable in this build', 'المعاينة غير متاحة في هذا الإصدار');
+  String get testPreviewUnavailableDescription => _value(
+        'The legacy WebView capture engine has not been restored yet. This panel is intentionally idle; it does not display a simulated router page.',
+        'لم تتم استعادة محرك التقاط WebView القديم بعد. تبقى هذه المساحة في وضع الاستعداد ولا تعرض صفحة راوتر وهمية.',
+      );
+
   String get verificationTitle => _value('Authorized verification', 'التحقق المصرح');
   String get verificationNotificationTitle =>
       _value('Wi-Fi Card verification', 'التحقق من بطاقات Wi-Fi');
