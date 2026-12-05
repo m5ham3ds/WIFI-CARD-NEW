@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/app_strings.dart';
+import '../../../core/platform/foreground_session_service.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../integrations/application/voucher_verification_service.dart';
 import '../../operations/data/verification_session_repository.dart';
@@ -42,6 +45,7 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
   bool _failed = false;
   VerificationSessionControl? _activeControl;
   VerificationSessionProgress? _progress;
+  late final StreamSubscription<String> _foregroundCommandSubscription;
 
   List<RouterProfile> get _eligibleRouters => _routers
       .where((router) =>
@@ -55,7 +59,31 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
   @override
   void initState() {
     super.initState();
+    _foregroundCommandSubscription =
+        widget.verificationService.foregroundSessionService.commands.listen(
+      (command) {
+        final control = _activeControl;
+        if (control == null) return;
+        switch (command) {
+          case 'pause':
+            control.pause();
+            break;
+          case 'resume':
+            control.resume();
+            break;
+          case 'cancel':
+            control.cancel();
+            break;
+        }
+      },
+    );
     _load();
+  }
+
+  @override
+  void dispose() {
+    _foregroundCommandSubscription.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -164,6 +192,20 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
       final result = await widget.verificationService.verifyIssuedVouchers(
         routerProfileId: routerId,
         voucherIds: selectedIds,
+        notificationLabels: ForegroundSessionLabels(
+          title: strings.verificationNotificationTitle,
+          running: strings.verificationNotificationRunning,
+          paused: strings.verificationNotificationPaused,
+          waitingForWifi: strings.verificationNotificationWaitingWifi,
+          cancelling: strings.verificationNotificationCancelling,
+          completed: strings.verificationNotificationCompleted,
+          interrupted: strings.verificationNotificationInterrupted,
+          interruptedBody: strings.verificationNotificationInterruptedBody,
+          pauseAction: strings.verificationNotificationPause,
+          resumeAction: strings.verificationNotificationResume,
+          cancelAction: strings.verificationNotificationCancel,
+          dismissAction: strings.verificationNotificationDismiss,
+        ),
         control: control,
         onProgress: (progress) {
           if (!mounted) return;
@@ -182,6 +224,14 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
         VoucherVerificationStartStatus.cancelled => strings.verificationCancelled,
         VoucherVerificationStartStatus.wifiUnavailable => strings.verificationWifiRequired,
         VoucherVerificationStartStatus.alreadyRunning => strings.verificationAlreadyRunning,
+        VoucherVerificationStartStatus.notificationsPermissionDenied =>
+          strings.verificationNotificationPermissionDenied,
+        VoucherVerificationStartStatus.foregroundServiceUnavailable =>
+          strings.verificationForegroundUnavailable,
+        VoucherVerificationStartStatus.notificationsPermissionDenied =>
+          strings.verificationNotificationPermissionDenied,
+        VoucherVerificationStartStatus.foregroundServiceUnavailable =>
+          strings.verificationForegroundUnavailable,
         VoucherVerificationStartStatus.failed ||
         VoucherVerificationStartStatus.profileMissing ||
         VoucherVerificationStartStatus.profileInactive ||

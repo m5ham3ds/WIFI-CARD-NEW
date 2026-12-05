@@ -427,6 +427,30 @@ class AppStrings {
 
 
   String get verificationTitle => _value('Authorized verification', 'التحقق المصرح');
+  String get verificationNotificationTitle =>
+      _value('Wi-Fi Card verification', 'التحقق من بطاقات Wi-Fi');
+  String get verificationNotificationRunning =>
+      _value('Verification session is running', 'جلسة التحقق قيد التشغيل');
+  String get verificationNotificationPaused =>
+      _value('Paused at a safe checkpoint', 'متوقفة مؤقتاً عند نقطة آمنة');
+  String get verificationNotificationWaitingWifi =>
+      _value('Waiting for Wi-Fi', 'بانتظار اتصال Wi-Fi');
+  String get verificationNotificationCancelling =>
+      _value('Cancellation requested', 'تم طلب إلغاء الجلسة');
+  String get verificationNotificationCompleted =>
+      _value('Verification completed', 'اكتمل التحقق');
+  String get verificationNotificationInterrupted =>
+      _value('Session interrupted', 'انقطعت الجلسة');
+  String get verificationNotificationInterruptedBody =>
+      _value('Open the app to review saved results. No network request will be replayed automatically.', 'افتح التطبيق لمراجعة النتائج المحفوظة. لن يُعاد إرسال أي طلب شبكة تلقائياً.');
+  String get verificationNotificationPause => _value('Pause', 'إيقاف مؤقت');
+  String get verificationNotificationResume => _value('Resume', 'استئناف');
+  String get verificationNotificationCancel => _value('Cancel', 'إلغاء');
+  String get verificationNotificationDismiss => _value('Dismiss', 'إخفاء');
+  String get verificationNotificationPermissionDenied =>
+      _value('Allow notifications to run a session with persistent controls.', 'اسمح بالإشعارات لتشغيل الجلسة مع أدوات التحكم الدائمة.');
+  String get verificationForegroundUnavailable =>
+      _value('Android could not start the foreground session service.', 'تعذر على Android بدء خدمة الجلسة الأمامية.');
   String get verificationLiveProgress => _value('Live session progress', 'تقدم الجلسة المباشر');
   String verificationProgressCount(int completed, int requested) =>
       _value('$completed of $requested completed', 'اكتمل $completed من $requested');

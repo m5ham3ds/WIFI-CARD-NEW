@@ -1,3 +1,4 @@
+import '../core/platform/foreground_session_service.dart';
 import '../core/platform/wifi_connectivity.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
@@ -109,6 +110,7 @@ class AppServices {
       auditRepository: audit,
     );
     final voucherVerifiers = VoucherVerifierRegistry();
+    final foregroundSessionService = ForegroundSessionService();
     final voucherIssuance = VoucherIssuanceService(
       routerProfiles: routerProfiles,
       credentialStore: secureCredentials,
@@ -125,6 +127,7 @@ class AppServices {
       operations: operationRepository,
       auditRepository: audit,
       isWifiConnected: WifiConnectivity().isConnected,
+      foregroundService: foregroundSessionService,
     );
     await voucherVerification.recoverInterruptedSessions();
     final backup = BackupService(

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../../../core/platform/foreground_session_service.dart';
 import '../../../core/platform/wifi_connectivity.dart';
 import '../../../core/security/secure_credential_store.dart';
 import '../../history/data/audit_repository.dart';
@@ -30,6 +33,8 @@ enum VoucherVerificationStartStatus {
   vouchersNotConfirmed,
   wifiUnavailable,
   alreadyRunning,
+  notificationsPermissionDenied,
+  foregroundServiceUnavailable,
 }
 
 class VoucherVerificationStartResult {
@@ -56,6 +61,7 @@ class VoucherVerificationService {
     required OperationRepository operations,
     required AuditRepository auditRepository,
     required Future<bool> Function() isWifiConnected,
+    required ForegroundSessionService foregroundService,
   })  : _routerProfiles = routerProfiles,
         _credentialStore = credentialStore,
         _vouchers = vouchers,
@@ -63,7 +69,8 @@ class VoucherVerificationService {
         _sessions = sessions,
         _operations = operations,
         _auditRepository = auditRepository,
-        _isWifiConnected = isWifiConnected;
+        _isWifiConnected = isWifiConnected,
+        _foregroundService = foregroundService;
 
   final RouterProfileRepository _routerProfiles;
   final SecureCredentialStore _credentialStore;
@@ -73,14 +80,22 @@ class VoucherVerificationService {
   final OperationRepository _operations;
   final AuditRepository _auditRepository;
   final Future<bool> Function() _isWifiConnected;
+  final ForegroundSessionService _foregroundService;
 
   bool _active = false;
 
   List<RouterVoucherVerifier> get verifiers => _registry.verifiers;
   bool get hasActiveSession => _active;
+  ForegroundSessionService get foregroundSessionService => _foregroundService;
 
   Future<void> recoverInterruptedSessions() async {
     await _sessions.recoverInterruptedSessions();
+
+    // A cold app start means the prior Dart coordinator no longer exists.
+    // Stop any sticky notification service after the repository has marked
+    // unfinished sessions indeterminate; never resume a remote request.
+    await _foregroundService.stop();
+
     final running = await _operations.getAll(
       status: AdminOperationStatus.running,
       limit: 1000,
@@ -114,6 +129,7 @@ class VoucherVerificationService {
   Future<VoucherVerificationStartResult> verifyIssuedVouchers({
     required String routerProfileId,
     required List<String> voucherIds,
+    required ForegroundSessionLabels notificationLabels,
     VerificationSessionControl? control,
     void Function(VerificationSessionProgress progress)? onProgress,
   }) async {
@@ -135,6 +151,7 @@ class VoucherVerificationService {
     String? sessionId;
     String? operationId;
     var sessionFinalized = false;
+    var foregroundStarted = false;
     var processed = 0;
     var valid = 0;
     var invalid = 0;
@@ -161,6 +178,26 @@ class VoucherVerificationService {
         );
       } catch (_) {
         // A detached UI listener must never interrupt a verification session.
+      }
+
+      if (foregroundStarted) {
+        final nativeState = switch (state) {
+          VerificationExecutionState.paused => 'paused',
+          VerificationExecutionState.waitingForWifi => 'waitingForWifi',
+          VerificationExecutionState.cancelling => 'cancelling',
+          VerificationExecutionState.cancelled => 'cancelled',
+          VerificationExecutionState.completed => 'completed',
+          VerificationExecutionState.failed => 'failed',
+          VerificationExecutionState.running => 'running',
+        };
+        unawaited(
+          _foregroundService.update(
+            state: nativeState,
+            completedItems: processed,
+            totalItems: voucherIds.length,
+            labels: notificationLabels,
+          ).catchError((_) {}),
+        );
       }
     }
 
@@ -225,6 +262,12 @@ class VoucherVerificationService {
         );
       }
 
+      if (!await _foregroundService.ensureNotificationPermission()) {
+        return const VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.notificationsPermissionDenied,
+        );
+      }
+
       final secrets = await _vouchers.getVoucherCodesForVerification(
         routerProfileId: profile.id,
         voucherIds: voucherIds,
@@ -259,6 +302,31 @@ class VoucherVerificationService {
         message: 'Verification started for provider-confirmed vouchers',
         safeMetadata: {'session_id': session.id, 'count': secrets.length},
       );
+
+      foregroundStarted = await _foregroundService.start(
+        sessionId: session.id,
+        totalItems: secrets.length,
+        labels: notificationLabels,
+      );
+      if (!foregroundStarted) {
+        await _sessions.markUncertain(
+          sessionId: session.id,
+          status: VerificationSessionStatus.indeterminate,
+        );
+        sessionFinalized = true;
+        await _operations.updateProgress(
+          operationId: operation.id,
+          status: AdminOperationStatus.failed,
+          completedItems: 0,
+          totalItems: secrets.length,
+          resultSummary: 'Android foreground notification service could not be started. No voucher request was sent.',
+        );
+        return VoucherVerificationStartResult(
+          status: VoucherVerificationStartStatus.foregroundServiceUnavailable,
+          sessionId: session.id,
+          operationId: operation.id,
+        );
+      }
 
       for (var itemIndex = 0; itemIndex < secrets.length; itemIndex++) {
         final canContinue = await sessionControl.waitUntilRunnable(
@@ -460,6 +528,9 @@ class VoucherVerificationService {
         operationId: operationId,
       );
     } finally {
+      if (foregroundStarted) {
+        await _foregroundService.stop();
+      }
       _active = false;
     }
   }
