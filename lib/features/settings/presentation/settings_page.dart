@@ -102,9 +102,6 @@ class SettingsPage extends StatelessWidget {
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => VerificationSessionsPage(
-                            routerRepository: routerRepository,
-                            voucherRepository: voucherRepository,
-                            sessionRepository: verificationSessions,
                             verificationService: verificationService,
                           ),
                         ),
