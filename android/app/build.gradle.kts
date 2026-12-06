@@ -15,6 +15,7 @@ require(configuredAbi in supportedAbis) {
 
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("androidx.biometric:biometric:1.1.0")
 }
 
 android {
