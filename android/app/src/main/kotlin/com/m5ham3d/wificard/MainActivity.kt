@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -20,6 +23,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val ENGINE_ID = "wifi_card_main_engine"
         private const val NETWORK_CHANNEL = "wifi_card/network"
+        private const val NETWORK_EVENTS = "wifi_card/network_events"
         private const val FOREGROUND_CHANNEL = "wifi_card/foreground"
         private const val FOREGROUND_EVENTS = "wifi_card/foreground_events"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
@@ -27,6 +31,8 @@ class MainActivity : FlutterActivity() {
 
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var configuredChannelsEngine: FlutterEngine? = null
+    private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wifiEventSink: EventChannel.EventSink? = null
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val cache = FlutterEngineCache.getInstance()
@@ -67,6 +73,19 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NETWORK_EVENTS
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                startWifiMonitoring(events)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                stopWifiMonitoring()
+            }
+        })
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -190,12 +209,90 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    @Suppress("DEPRECATION")
+    /**
+     * Wi-Fi transport is separate from Internet validation: captive portals
+     * can be reached before Android marks the network as Internet-validated.
+     */
     private fun isWifiConnected(): Boolean {
-        val manager =
-            getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val wifi = manager.getNetworkInfo(ConnectivityManager.TYPE_WIFI)
-        return wifi?.isConnected == true
+        return try {
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE)
+                as? ConnectivityManager ?: return false
+            val active = manager.activeNetwork
+            if (active != null &&
+                manager.getNetworkCapabilities(active)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            ) return true
+
+            manager.allNetworks.any { network ->
+                manager.getNetworkCapabilities(network)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        } catch (_: SecurityException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    private fun startWifiMonitoring(events: EventChannel.EventSink?) {
+        stopWifiMonitoring()
+        wifiEventSink = events
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager
+        if (manager == null) {
+            publishWifiStatus()
+            return
+        }
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = publishWifiStatus()
+            override fun onLost(network: Network) = publishWifiStatus()
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) = publishWifiStatus()
+            override fun onUnavailable() = publishWifiStatus()
+        }
+
+        try {
+            val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            manager.registerNetworkCallback(request, callback)
+            wifiNetworkCallback = callback
+        } catch (_: SecurityException) {
+            wifiNetworkCallback = null
+        } catch (_: RuntimeException) {
+            wifiNetworkCallback = null
+        }
+        publishWifiStatus()
+    }
+
+    private fun publishWifiStatus() {
+        val connected = isWifiConnected()
+        runOnUiThread { wifiEventSink?.success(connected) }
+    }
+
+    private fun stopWifiMonitoring() {
+        val callback = wifiNetworkCallback
+        wifiNetworkCallback = null
+        if (callback != null) {
+            try {
+                val manager = getSystemService(Context.CONNECTIVITY_SERVICE)
+                    as? ConnectivityManager
+                manager?.unregisterNetworkCallback(callback)
+            } catch (_: IllegalArgumentException) {
+                // Android may already have removed this callback.
+            } catch (_: SecurityException) {
+                // Further status updates are unavailable without permission.
+            }
+        }
+        wifiEventSink = null
+    }
+
+    override fun onDestroy() {
+        stopWifiMonitoring()
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

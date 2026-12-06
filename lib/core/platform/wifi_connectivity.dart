@@ -1,10 +1,16 @@
 import 'package:flutter/services.dart';
 
-/// Reads the active Android Wi-Fi transport through the app's narrow platform
-/// channel. An unavailable channel is treated as disconnected, never as
-/// permission to start a network session.
+/// Reads Android's Wi-Fi transport and streams connection changes.
+/// Missing platform support is always treated as disconnected.
 class WifiConnectivity {
   static const MethodChannel _channel = MethodChannel('wifi_card/network');
+  static const EventChannel _events =
+      EventChannel('wifi_card/network_events');
+
+  Stream<bool> get statusChanges => _events
+      .receiveBroadcastStream()
+      .map((value) => value == true)
+      .distinct();
 
   Future<bool> isConnected() async {
     try {

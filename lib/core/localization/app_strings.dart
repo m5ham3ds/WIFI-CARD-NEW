@@ -583,6 +583,12 @@ class AppStrings {
       _value('Verification controls', 'أدوات التحكم في التحقق');
   String get homePrepareVerification =>
       _value('Open verification setup', 'فتح إعدادات التحقق');
+  String get homeStartTest =>
+      _value('Start testing process', 'بدء عملية الاختبار');
+  String get homeSelectIssuedVouchers =>
+      _value('Select issued vouchers', 'اختر البطاقات الصادرة');
+  String get testStartFromHome =>
+      _value('Start testing', 'بدء الاختبار');
   String get homeStopSession => _value('Stop session', 'إيقاف الجلسة');
   String get homeStartVerificationNote => _value(
         'Choose provider-confirmed issued vouchers on the Test screen. A session starts only after you select them and press Verify selected vouchers.',

@@ -230,9 +230,6 @@ class _MainShellState extends State<MainShell> {
       );
 
   Widget _buildTestPage() => VerificationSessionsPage(
-        routerRepository: widget.routerProfileRepository,
-        voucherRepository: widget.voucherRepository,
-        sessionRepository: widget.verificationSessions,
         verificationService: widget.verificationService,
         onNavigateHome: () => _selectTab(0),
         showAppBar: false,

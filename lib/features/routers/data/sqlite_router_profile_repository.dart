@@ -21,11 +21,108 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
   @override
   Future<List<RouterProfile>> getAll() async {
     final db = await _database.database;
+    await _ensureLegacyRouterProfiles(db);
     final rows = await db.query(
       'router_profiles',
       orderBy: 'is_default DESC, name COLLATE NOCASE ASC',
     );
     return rows.map(RouterProfile.fromDatabaseMap).toList(growable: false);
+  }
+
+  Future<void> _ensureLegacyRouterProfiles(Database db) async {
+    final now = DateTime.now();
+    final seeds = <RouterProfile>[
+      RouterProfile(
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'شبكة معتصم نت',
+        host: 'wifi.sd.net',
+        protocol: RouterProtocol.http,
+        port: 80,
+        description: '',
+        integrationKind: RouterIntegrationKind.manual,
+        credentialRef: null,
+        isActive: true,
+        isDefault: false,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      RouterProfile(
+        id: '00000000-0000-4000-8000-000000000002',
+        name: 'بيلو',
+        host: 'www.bello.com',
+        protocol: RouterProtocol.http,
+        port: 80,
+        description: '',
+        integrationKind: RouterIntegrationKind.manual,
+        credentialRef: null,
+        isActive: true,
+        isDefault: false,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      RouterProfile(
+        id: '00000000-0000-4000-8000-000000000003',
+        name: 'شبكة الباشا',
+        host: 'wifi.sd.net',
+        protocol: RouterProtocol.http,
+        port: 80,
+        description: '',
+        integrationKind: RouterIntegrationKind.manual,
+        credentialRef: null,
+        isActive: true,
+        isDefault: false,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ];
+
+    await db.transaction((txn) async {
+      for (final profile in seeds) {
+        final existing = await txn.query(
+          'router_profiles',
+          columns: ['id'],
+          where: 'id = ? OR name = ?',
+          whereArgs: [profile.id, profile.name],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await txn.insert('router_profiles', profile.toDatabaseMap());
+        }
+      }
+
+      final defaults = await txn.query(
+        'router_profiles',
+        columns: ['id'],
+        where: 'is_default = 1',
+        limit: 1,
+      );
+      if (defaults.isNotEmpty) return;
+
+      var candidates = await txn.query(
+        'router_profiles',
+        columns: ['id'],
+        where: '(id = ? OR name = ?) AND is_active = 1',
+        whereArgs: [seeds.first.id, seeds.first.name],
+        limit: 1,
+      );
+      if (candidates.isEmpty) {
+        candidates = await txn.query(
+          'router_profiles',
+          columns: ['id'],
+          where: 'is_active = 1',
+          orderBy: 'name COLLATE NOCASE ASC',
+          limit: 1,
+        );
+      }
+      if (candidates.isNotEmpty) {
+        await txn.update(
+          'router_profiles',
+          {'is_default': 1},
+          where: 'id = ?',
+          whereArgs: [candidates.single['id']],
+        );
+      }
+    });
   }
 
   @override
