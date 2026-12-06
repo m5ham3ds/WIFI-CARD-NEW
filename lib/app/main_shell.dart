@@ -1,27 +1,23 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/app_strings.dart';
+import '../core/widgets/app_page_header.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/dashboard/presentation/home_dashboard_page.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/history/presentation/history_page.dart';
 import '../features/integrations/application/integration_service.dart';
 import '../features/integrations/application/voucher_verification_service.dart';
-import '../features/operations/data/operation_repository.dart';
 import '../features/operations/data/verification_session_repository.dart';
 import '../features/operations/data/legacy_test_repository.dart';
 import '../features/operations/application/legacy_voucher_test_engine.dart';
-import '../features/operations/presentation/operations_page.dart';
 import '../features/operations/presentation/verification_sessions_page.dart';
 import '../features/operations/presentation/legacy_test_page.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
 import '../features/vouchers/data/voucher_generation_settings_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
-import '../features/vouchers/presentation/voucher_inventory_page.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
@@ -43,7 +39,6 @@ class MainShell extends StatefulWidget {
     required this.routerProfileRepository,
     required this.voucherRepository,
     required this.voucherGenerationSettingsRepository,
-    required this.operationRepository,
     required this.secureCredentialStore,
     required this.settingsRepository,
     required this.dataManagementService,
@@ -62,7 +57,6 @@ class MainShell extends StatefulWidget {
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
-  final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
   final AppSettingsRepository settingsRepository;
   final DataManagementService dataManagementService;
@@ -85,35 +79,12 @@ class _MainShellState extends State<MainShell> {
     setState(() => _selectedIndex = index);
   }
 
-  void _openDashboardSection(int section) {
-    // Keep the dashboard's existing quick actions functional while moving
-    // router management out of the primary bottom-navigation destinations.
-    if (section == 1) {
-      _openStandalonePage(
-        RouterProfilesPage(
-          repository: widget.routerProfileRepository,
-          credentialStore: widget.secureCredentialStore,
-        ),
-      );
-    } else if (section == 2) {
-      _openStandalonePage(
-        VoucherInventoryPage(
-          repository: widget.voucherRepository,
-          routerRepository: widget.routerProfileRepository,
-          generationSettingsRepository: widget.voucherGenerationSettingsRepository,
-        ),
-      );
-    }
-  }
-
-  void _openStandalonePage(Widget page) {
+  void _openRoutersPage() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          // Feature pages render their own in-page heading. This toolbar
-          // supplies only the expected back affordance.
-          appBar: AppBar(title: const SizedBox.shrink()),
-          body: SafeArea(child: page),
+        builder: (_) => RouterProfilesPage(
+          repository: widget.routerProfileRepository,
+          credentialStore: widget.secureCredentialStore,
         ),
       ),
     );
@@ -136,85 +107,12 @@ class _MainShellState extends State<MainShell> {
       };
 
   Widget _buildPageHeader(BuildContext headerContext, AppStrings strings) {
-    final colors = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 72,
-      width: double.infinity,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const CustomPaint(painter: _LegacyHeaderBackdropPainter()),
-          PositionedDirectional(
-            start: 12,
-            top: 17,
-            child: Material(
-              color: Colors.black.withAlpha(105),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: Colors.white.withAlpha(56)),
-              ),
-              child: SizedBox(
-                width: 38,
-                height: 38,
-                child: IconButton(
-                  tooltip: strings.additionalTools,
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-                  icon: const Icon(Icons.menu_rounded, color: Colors.white, size: 20),
-                  onPressed: () => Scaffold.of(headerContext).openDrawer(),
-                ),
-              ),
-            ),
-          ),
-          PositionedDirectional(
-            start: 60,
-            end: 16,
-            top: 0,
-            bottom: 0,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  _titleFor(strings),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        shadows: const [
-                          Shadow(color: Color(0x99FF1E27), blurRadius: 10),
-                        ],
-                      ),
-                ),
-                const SizedBox(height: 3),
-                Container(
-                  constraints: const BoxConstraints(maxWidth: 250),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xD9140306),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: colors.primary.withAlpha(155)),
-                  ),
-                  child: Text(
-                    _subtitleFor(strings),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: const TextStyle(
-                      color: Color(0xF2FFFFFF),
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return AppPageHeader(
+      title: _titleFor(strings),
+      subtitle: _subtitleFor(strings),
+      actionIcon: Icons.menu_rounded,
+      actionTooltip: strings.additionalTools,
+      onAction: () => Scaffold.of(headerContext).openEndDrawer(),
     );
   }
 
@@ -244,90 +142,91 @@ class _MainShellState extends State<MainShell> {
     final colors = Theme.of(context).colorScheme;
     return Drawer(
       width: 320,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: SafeArea(
         child: Column(
           children: [
-            SizedBox(
-              height: 175,
+            Container(
+              height: 160,
               width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: [
+                    Color.lerp(colors.surface, colors.primary, 0.10)!,
+                    colors.surface,
+                  ],
+                ),
+                border: Border(
+                  bottom: BorderSide(color: colors.primary.withAlpha(82)),
+                ),
+              ),
+              child: Row(
                 children: [
-                  const CustomPaint(painter: _LegacyHeaderBackdropPainter()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Row(
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withAlpha(30),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: colors.primary.withAlpha(120)),
+                    ),
+                    child: Icon(
+                      Icons.wifi_tethering_rounded,
+                      color: colors.primary,
+                      size: 34,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 58,
-                          height: 58,
-                          decoration: BoxDecoration(
-                            color: const Color(0x33FF1E27),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: colors.primary.withAlpha(145),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.wifi_tethering_rounded,
-                            color: Colors.white,
-                            size: 34,
+                        Text(
+                          strings.appName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.start,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: colors.onSurface,
+                                fontWeight: FontWeight.w900,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          strings.tagline,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.start,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                strings.appName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.end,
-                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                strings.tagline,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.end,
-                                style: const TextStyle(
-                                  color: Color(0xFFBCC8DC),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0x3314B8A6),
-                                  borderRadius: BorderRadius.circular(30),
-                                  border: Border.all(
-                                    color: const Color(0x6653E3D1),
-                                  ),
-                                ),
-                                child: Text(
-                                  strings.drawerBadge,
-                                  style: const TextStyle(
-                                    color: Color(0xFFC2FFF5),
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primary.withAlpha(22),
+                            borderRadius: BorderRadius.circular(30),
+                            border: Border.all(color: colors.primary.withAlpha(90)),
+                          ),
+                          child: Text(
+                            strings.drawerBadge,
+                            style: TextStyle(
+                              color: colors.primary,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1,
+                            ),
                           ),
                         ),
                       ],
@@ -376,12 +275,7 @@ class _MainShellState extends State<MainShell> {
                     Icons.router_rounded,
                     onTap: () {
                       Navigator.of(context).pop();
-                      _openStandalonePage(
-                        RouterProfilesPage(
-                          repository: widget.routerProfileRepository,
-                          credentialStore: widget.secureCredentialStore,
-                        ),
-                      );
+                      _openRoutersPage();
                     },
                   ),
                   _drawerItem(
@@ -392,48 +286,6 @@ class _MainShellState extends State<MainShell> {
                     onTap: () {
                       Navigator.of(context).pop();
                       _selectTab(3);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
-                    child: Text(
-                      strings.additionalTools,
-                      textAlign: TextAlign.end,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: AppPalette.darkTextMuted,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                  ),
-                  _drawerItem(
-                    strings.voucherInventoryTitle,
-                    strings.manageVouchersSubtitle,
-                    Icons.confirmation_number_rounded,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      _openStandalonePage(
-                        VoucherInventoryPage(
-                          repository: widget.voucherRepository,
-                          routerRepository: widget.routerProfileRepository,
-                          generationSettingsRepository:
-                              widget.voucherGenerationSettingsRepository,
-                        ),
-                      );
-                    },
-                  ),
-                  _drawerItem(
-                    strings.operations,
-                    strings.operationsDescription,
-                    Icons.track_changes_rounded,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      _openStandalonePage(
-                        OperationsPage(
-                          repository: widget.operationRepository,
-                          routerRepository: widget.routerProfileRepository,
-                        ),
-                      );
                     },
                   ),
                   const SizedBox(height: 8),
@@ -463,52 +315,23 @@ class _MainShellState extends State<MainShell> {
                 ],
               ),
             ),
-            SizedBox(
-              height: 80,
+            Container(
+              height: 64,
               width: double.infinity,
-              child: Stack(
-                children: [
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Color(0xFF140205)],
-                      ),
+              alignment: AlignmentDirectional.centerStart,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                border: Border(
+                  top: BorderSide(color: colors.outlineVariant.withAlpha(100)),
+                ),
+              ),
+              child: Text(
+                strings.versionLabel,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
-                    child: SizedBox.expand(),
-                  ),
-                  Center(
-                    child: Icon(
-                      Icons.settings_input_antenna_rounded,
-                      size: 54,
-                      color: colors.primary.withAlpha(60),
-                    ),
-                  ),
-                  PositionedDirectional(
-                    start: 16,
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F1522),
-                        borderRadius: BorderRadius.circular(30),
-                        border: Border.all(color: const Color(0xFF1E283C)),
-                      ),
-                      child: Text(
-                        strings.versionLabel,
-                        style: const TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ],
@@ -675,7 +498,8 @@ class _MainShellState extends State<MainShell> {
     ];
 
     return Scaffold(
-      drawer: _buildDrawer(strings),
+      endDrawer: _buildDrawer(strings),
+      endDrawerEnableOpenDragGesture: true,
       body: SafeArea(
         top: true,
         bottom: false,
@@ -724,7 +548,7 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class _LegacyHeaderBackdropPainter extends CustomPainter {
+old painter
   const _LegacyHeaderBackdropPainter();
 
   @override
