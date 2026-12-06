@@ -832,8 +832,8 @@ class _RouterProfileEditorDialogState
     super.initState();
     final profile = widget.profile;
     _nameController = TextEditingController(text: profile?.name ?? '');
-    _hostController = TextEditingController(text: profile?.host ?? '');
-    _portController = TextEditingController(text: (profile?.port ?? 443).toString());
+    _hostController = TextEditingController(text: profile?.host ?? '192.168.1.1');
+    _portController = TextEditingController(text: (profile?.port ?? 80).toString());
     _descriptionController = TextEditingController(text: profile?.description ?? '');
     _loginPathController = TextEditingController(text: profile?.loginPath ?? '/login');
     _usernameSelectorController = TextEditingController(
@@ -843,24 +843,24 @@ class _RouterProfileEditorDialogState
       text: profile?.passwordSelector ?? 'input[name=password]',
     );
     _submitSelectorController = TextEditingController(
-      text: profile?.submitSelector ?? 'button[type=submit]',
+      text: profile?.submitSelector ?? 'input[type=submit]',
     );
     _logoutSelectorController = TextEditingController(
-      text: profile?.logoutSelector ?? '',
+      text: profile?.logoutSelector ?? 'a[href*=logout]',
     );
     _successIndicatorController = TextEditingController(
-      text: profile?.successIndicator ?? '',
+      text: profile?.successIndicator ?? 'logout',
     );
     _failureIndicatorController = TextEditingController(
-      text: profile?.failureIndicator ?? '',
+      text: profile?.failureIndicator ?? 'error',
     );
     _md5SaltController = TextEditingController(text: profile?.md5Salt ?? '');
     _usernameController = TextEditingController(
-      text: widget.initialCredentials?.username ?? (profile == null ? 'admin' : ''),
+      text: widget.initialCredentials?.username ?? '',
     );
     _passwordController = TextEditingController();
     _tokenController = TextEditingController();
-    _protocol = profile?.protocol ?? RouterProtocol.https;
+    _protocol = profile?.protocol ?? RouterProtocol.http;
     _integrationKind =
         profile?.integrationKind ?? RouterIntegrationKind.manual;
     _authType = profile?.authType ?? RouterAuthType.form;
