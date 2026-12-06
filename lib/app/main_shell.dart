@@ -27,8 +27,6 @@ import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../core/theme/app_palette.dart';
 import '../core/storage/app_settings_repository.dart';
-import '../core/storage/backup_service.dart';
-import '../core/storage/retention_service.dart';
 import '../features/settings/presentation/settings_page.dart';
 import 'app_controller.dart';
 
@@ -46,9 +44,7 @@ class MainShell extends StatefulWidget {
     required this.voucherGenerationSettingsRepository,
     required this.operationRepository,
     required this.secureCredentialStore,
-    required this.backupService,
     required this.settingsRepository,
-    required this.retentionService,
     required this.verificationSessions,
     required this.verificationService,
     required this.legacyTestRepository,
@@ -66,9 +62,7 @@ class MainShell extends StatefulWidget {
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
-  final BackupService backupService;
   final AppSettingsRepository settingsRepository;
-  final RetentionService retentionService;
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
   final LegacyTestRepository legacyTestRepository;
@@ -227,9 +221,7 @@ class _MainShellState extends State<MainShell> {
         routerRepository: widget.routerProfileRepository,
         integrationService: widget.integrationService,
         diagnosticsService: widget.diagnosticsService,
-        backupService: widget.backupService,
         settingsRepository: widget.settingsRepository,
-        retentionService: widget.retentionService,
         verificationSessions: widget.verificationSessions,
         verificationService: widget.verificationService,
         voucherRepository: widget.voucherRepository,

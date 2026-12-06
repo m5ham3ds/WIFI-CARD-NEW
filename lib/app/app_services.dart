@@ -5,8 +5,6 @@ import '../core/security/secure_credential_store.dart';
 import '../core/security/voucher_code_protector.dart';
 import '../core/storage/app_database.dart';
 import '../core/storage/app_settings_repository.dart';
-import '../core/storage/backup_service.dart';
-import '../core/storage/retention_service.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/history/data/audit_repository.dart';
 import '../features/history/data/history_repository.dart';
@@ -35,8 +33,6 @@ class AppServices {
     required this.database,
     required this.appLock,
     required this.settings,
-    required this.backup,
-    required this.retention,
     required this.secureCredentials,
     required this.routerProfiles,
     required this.vouchers,
@@ -60,8 +56,6 @@ class AppServices {
   final AppDatabase database;
   final AppLockService appLock;
   final AppSettingsRepository settings;
-  final BackupService backup;
-  final RetentionService retention;
   final SecureCredentialStore secureCredentials;
   final RouterProfileRepository routerProfiles;
   final VoucherRepository vouchers;
@@ -140,15 +134,6 @@ class AppServices {
     await legacyTestRepository.recoverInterruptedSessions();
     final legacyTestEngine = LegacyVoucherTestEngine(legacyTestRepository);
     await legacyTestEngine.initialize();
-    final backup = BackupService(
-      database: database,
-      vouchers: voucherRepository,
-    );
-    final retention = RetentionService(
-      database: database,
-      settings: settings,
-    );
-    await retention.applyConfiguredRetention();
 
     final diagnostics = DiagnosticsService(
       database: database,
@@ -161,8 +146,6 @@ class AppServices {
       database: database,
       appLock: appLock,
       settings: settings,
-      backup: backup,
-      retention: retention,
       secureCredentials: secureCredentials,
       routerProfiles: routerProfiles,
       voucherGenerationSettings:
