@@ -411,21 +411,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     _generationSaveTimer = Timer(const Duration(milliseconds: 450), () async {
       if (!mounted || _busy || _routerId != settings.routerProfileId) return;
       try {
-        final engineSettings = await widget.settingsRepository.loadAll();
-      int engineInt(String key, int fallback) =>
-          int.tryParse(engineSettings[key] ?? '') ?? fallback;
-      bool engineBool(String key, bool fallback) =>
-          engineSettings[key] == null ? fallback : engineSettings[key] == 'true';
-      final preloadEnabled = engineBool('legacy_preload_enabled', true);
-      final workerCount = engineInt('legacy_worker_count', 1).clamp(1, 3).toInt();
-      final pageLoadDelayMs = engineInt('legacy_page_load_delay_ms', 2000).clamp(1000, 10000).toInt();
-      final cardTestDelayMs = engineInt('legacy_card_test_delay_ms', 3000).clamp(2000, 15000).toInt();
-      final screenshotDelayMs = engineInt('legacy_screenshot_delay_ms', 2000).clamp(1000, 5000).toInt();
-      final interCardDelayMs = engineInt('legacy_inter_card_delay_ms', 500).clamp(0, 60000).toInt();
-      final vibrateOnSuccess = engineBool('legacy_vibrate_on_success', true);
-      final soundOnSuccess = engineBool('legacy_sound_on_success', false);
-
-      await widget.generationSettingsRepository.save(settings);
+        await widget.generationSettingsRepository.save(settings);
       } catch (_) {
         if (mounted) {
           _showMessage(AppStrings.of(context).genericSaveError, error: true);
@@ -462,6 +448,37 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     });
     String? sessionId;
     try {
+      final engineSettings = await widget.settingsRepository.loadAll();
+      int engineInt(String key, int fallback) =>
+          int.tryParse(engineSettings[key] ?? '') ?? fallback;
+      bool engineBool(String key, bool fallback) =>
+          engineSettings[key] == null
+              ? fallback
+              : engineSettings[key] == 'true';
+      final preloadEnabled = engineBool('legacy_preload_enabled', true);
+      final workerCount =
+          engineInt('legacy_worker_count', 1).clamp(1, 3).toInt();
+      final pageLoadDelayMs =
+          engineInt('legacy_page_load_delay_ms', 2000)
+              .clamp(1000, 10000)
+              .toInt();
+      final cardTestDelayMs =
+          engineInt('legacy_card_test_delay_ms', 3000)
+              .clamp(2000, 15000)
+              .toInt();
+      final screenshotDelayMs =
+          engineInt('legacy_screenshot_delay_ms', 2000)
+              .clamp(1000, 5000)
+              .toInt();
+      final interCardDelayMs =
+          engineInt('legacy_inter_card_delay_ms', 500)
+              .clamp(0, 60000)
+              .toInt();
+      final vibrateOnSuccess =
+          engineBool('legacy_vibrate_on_success', true);
+      final soundOnSuccess =
+          engineBool('legacy_sound_on_success', false);
+
       await widget.generationSettingsRepository.save(settings);
       // Preserve the original sequence: generate a fresh list from Home
       // settings, then pass that exact list to the selected router engine.

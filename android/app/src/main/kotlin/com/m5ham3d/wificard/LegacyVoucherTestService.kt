@@ -38,6 +38,7 @@ import io.flutter.plugin.common.MethodChannel
 import com.m5ham3d.wificard.engine.CardLifecycleState
 import com.m5ham3d.wificard.engine.CardTestOutcome
 import com.m5ham3d.wificard.engine.LegacyRouterProfile
+import com.m5ham3d.wificard.engine.LegacyRouterHostPolicy
 import com.m5ham3d.wificard.engine.MotasemTestStrategy
 import com.m5ham3d.wificard.engine.PreflightSessionState
 import com.m5ham3d.wificard.engine.RouterStrategyFactory
