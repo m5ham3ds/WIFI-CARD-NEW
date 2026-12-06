@@ -57,11 +57,24 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
   Future<void> _openEditor({RouterProfile? profile}) async {
     if (_working) return;
 
+    RouterCredentials? initialCredentials;
+    if (profile != null) {
+      try {
+        initialCredentials = await widget.credentialStore.readRouterCredentials(
+          profile.credentialRef ?? profile.id,
+        );
+      } catch (_) {
+        // The profile can still be edited when secure storage is unavailable.
+      }
+    }
+    if (!mounted) return;
+
     final result = await showDialog<_RouterEditorResult>(
       context: context,
       builder: (_) => Dialog.fullscreen(
         child: _RouterProfileEditorDialog(
           profile: profile,
+          initialCredentials: initialCredentials,
           isFirstProfile: _profiles.isEmpty,
         ),
       ),
@@ -774,10 +787,12 @@ class _RouterEditorResult {
 class _RouterProfileEditorDialog extends StatefulWidget {
   const _RouterProfileEditorDialog({
     required this.profile,
+    required this.initialCredentials,
     required this.isFirstProfile,
   });
 
   final RouterProfile? profile;
+  final RouterCredentials? initialCredentials;
   final bool isFirstProfile;
 
   @override
@@ -792,12 +807,23 @@ class _RouterProfileEditorDialogState
   late final TextEditingController _hostController;
   late final TextEditingController _portController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _loginPathController;
+  late final TextEditingController _usernameSelectorController;
+  late final TextEditingController _passwordSelectorController;
+  late final TextEditingController _submitSelectorController;
+  late final TextEditingController _logoutSelectorController;
+  late final TextEditingController _successIndicatorController;
+  late final TextEditingController _failureIndicatorController;
+  late final TextEditingController _md5SaltController;
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   late final TextEditingController _tokenController;
 
   late RouterProtocol _protocol;
   late RouterIntegrationKind _integrationKind;
+  late RouterAuthType _authType;
+  late String _strategyId;
+  late bool _passwordEnabled;
   late bool _isActive;
   late bool _isDefault;
 
@@ -809,12 +835,37 @@ class _RouterProfileEditorDialogState
     _hostController = TextEditingController(text: profile?.host ?? '');
     _portController = TextEditingController(text: (profile?.port ?? 443).toString());
     _descriptionController = TextEditingController(text: profile?.description ?? '');
-    _usernameController = TextEditingController();
+    _loginPathController = TextEditingController(text: profile?.loginPath ?? '/login');
+    _usernameSelectorController = TextEditingController(
+      text: profile?.usernameSelector ?? 'input[name=username]',
+    );
+    _passwordSelectorController = TextEditingController(
+      text: profile?.passwordSelector ?? 'input[name=password]',
+    );
+    _submitSelectorController = TextEditingController(
+      text: profile?.submitSelector ?? 'button[type=submit]',
+    );
+    _logoutSelectorController = TextEditingController(
+      text: profile?.logoutSelector ?? '',
+    );
+    _successIndicatorController = TextEditingController(
+      text: profile?.successIndicator ?? '',
+    );
+    _failureIndicatorController = TextEditingController(
+      text: profile?.failureIndicator ?? '',
+    );
+    _md5SaltController = TextEditingController(text: profile?.md5Salt ?? '');
+    _usernameController = TextEditingController(
+      text: widget.initialCredentials?.username ?? (profile == null ? 'admin' : ''),
+    );
     _passwordController = TextEditingController();
     _tokenController = TextEditingController();
     _protocol = profile?.protocol ?? RouterProtocol.https;
     _integrationKind =
         profile?.integrationKind ?? RouterIntegrationKind.manual;
+    _authType = profile?.authType ?? RouterAuthType.form;
+    _strategyId = profile?.strategyId ?? 'generic';
+    _passwordEnabled = profile?.passwordEnabled ?? false;
     _isActive = profile?.isActive ?? true;
     _isDefault = profile?.isDefault ?? widget.isFirstProfile;
   }
@@ -825,6 +876,14 @@ class _RouterProfileEditorDialogState
     _hostController.dispose();
     _portController.dispose();
     _descriptionController.dispose();
+    _loginPathController.dispose();
+    _usernameSelectorController.dispose();
+    _passwordSelectorController.dispose();
+    _submitSelectorController.dispose();
+    _logoutSelectorController.dispose();
+    _successIndicatorController.dispose();
+    _failureIndicatorController.dispose();
+    _md5SaltController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _tokenController.dispose();
@@ -864,13 +923,6 @@ class _RouterProfileEditorDialogState
     return null;
   }
 
-  String? _validateCredentialPair(String? _) {
-    final username = _usernameController.text.trim();
-    final password = _passwordController.text;
-
-    if (username.isEmpty == password.isEmpty) return null;
-    return AppStrings.of(context).usernamePasswordPairRequired;
-  }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
@@ -885,6 +937,17 @@ class _RouterProfileEditorDialogState
             integrationKind: _integrationKind,
             isActive: _isActive,
             isDefault: _isDefault,
+            strategyId: _strategyId,
+            loginPath: _loginPathController.text,
+            usernameSelector: _usernameSelectorController.text,
+            passwordSelector: _passwordSelectorController.text,
+            submitSelector: _submitSelectorController.text,
+            logoutSelector: _logoutSelectorController.text,
+            successIndicator: _successIndicatorController.text,
+            failureIndicator: _failureIndicatorController.text,
+            authType: _authType,
+            passwordEnabled: _passwordEnabled,
+            md5Salt: _md5SaltController.text,
           )
         : widget.profile!.copyWith(
             name: _nameController.text.trim(),
@@ -895,11 +958,26 @@ class _RouterProfileEditorDialogState
             integrationKind: _integrationKind,
             isActive: _isActive,
             isDefault: _isDefault,
+            strategyId: _strategyId,
+            loginPath: _loginPathController.text,
+            usernameSelector: _usernameSelectorController.text,
+            passwordSelector: _passwordSelectorController.text,
+            submitSelector: _submitSelectorController.text,
+            logoutSelector: _logoutSelectorController.text,
+            successIndicator: _successIndicatorController.text,
+            failureIndicator: _failureIndicatorController.text,
+            authType: _authType,
+            passwordEnabled: _passwordEnabled,
+            md5Salt: _md5SaltController.text,
           );
 
     final username = _usernameController.text.trim();
-    final password = _passwordController.text;
-    final apiToken = _tokenController.text.trim();
+    final password = _passwordController.text.isNotEmpty
+        ? _passwordController.text
+        : (widget.initialCredentials?.password ?? '');
+    final apiToken = _tokenController.text.isNotEmpty
+        ? _tokenController.text.trim()
+        : (widget.initialCredentials?.apiToken ?? '');
     final hasCredentials =
         username.isNotEmpty || password.isNotEmpty || apiToken.isNotEmpty;
 
@@ -1057,6 +1135,32 @@ class _RouterProfileEditorDialogState
                     maxLines: 2,
                     textCapitalization: TextCapitalization.sentences,
                   ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _loginPathController,
+                    decoration: InputDecoration(
+                      labelText: strings.routerLoginPath,
+                      prefixIcon: const Icon(Icons.route_outlined),
+                    ),
+                    keyboardType: TextInputType.url,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _strategyId,
+                    decoration: InputDecoration(
+                      labelText: strings.routerStrategy,
+                      prefixIcon: const Icon(Icons.account_tree_outlined),
+                    ),
+                    items: [
+                      DropdownMenuItem(value: 'generic', child: Text('Generic')),
+                      DropdownMenuItem(value: 'motasem', child: Text('Motasem')),
+                      DropdownMenuItem(value: 'bello', child: Text('Bello')),
+                      DropdownMenuItem(value: 'abasha', child: Text('Al Basha')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _strategyId = value);
+                    },
+                  ),
                 ],
               ),
             ),
@@ -1104,6 +1208,57 @@ class _RouterProfileEditorDialogState
             ),
             const SizedBox(height: 13),
             _RouterFormSection(
+              title: strings.routerPortalFieldsSection,
+              icon: Icons.code_rounded,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _usernameSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerUsernameSelector),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _passwordSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerPasswordSelector),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _submitSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerSubmitSelector),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _logoutSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerLogoutSelector),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
+              title: strings.routerStatusIndicatorsSection,
+              icon: Icons.rule_folder_outlined,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _successIndicatorController,
+                    decoration: InputDecoration(labelText: strings.routerSuccessIndicator),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _failureIndicatorController,
+                    decoration: InputDecoration(labelText: strings.routerFailureIndicator),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _md5SaltController,
+                    decoration: InputDecoration(labelText: strings.routerMd5Salt),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
               title: strings.routerCredentialsSection,
               icon: Icons.lock_outline_rounded,
               child: Column(
@@ -1113,13 +1268,43 @@ class _RouterProfileEditorDialogState
                     text: strings.credentialsOptionalNote,
                   ),
                   const SizedBox(height: 12),
+                  DropdownButtonFormField<RouterAuthType>(
+                    initialValue: _authType,
+                    decoration: InputDecoration(
+                      labelText: strings.routerAuthType,
+                      prefixIcon: const Icon(Icons.security_rounded),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: RouterAuthType.form,
+                        child: Text('FORM'),
+                      ),
+                      DropdownMenuItem(
+                        value: RouterAuthType.basic,
+                        child: Text('BASIC'),
+                      ),
+                      DropdownMenuItem(
+                        value: RouterAuthType.mikrotikApi,
+                        child: Text('MIKROTIK_API'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _authType = value);
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.routerPasswordEnabled),
+                    value: _passwordEnabled,
+                    onChanged: (value) => setState(() => _passwordEnabled = value),
+                  ),
+                  const SizedBox(height: 8),
                   TextFormField(
                     controller: _usernameController,
                     decoration: InputDecoration(
                       labelText: strings.username,
                       prefixIcon: const Icon(Icons.person_outline_rounded),
                     ),
-                    validator: _validateCredentialPair,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(

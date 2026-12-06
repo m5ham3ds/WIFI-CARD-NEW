@@ -10,6 +10,24 @@ enum RouterProtocol {
       value == 'http' ? RouterProtocol.http : RouterProtocol.https;
 }
 
+enum RouterAuthType {
+  form,
+  basic,
+  mikrotikApi;
+
+  String get databaseValue => switch (this) {
+        RouterAuthType.form => 'FORM',
+        RouterAuthType.basic => 'BASIC',
+        RouterAuthType.mikrotikApi => 'MIKROTIK_API',
+      };
+
+  static RouterAuthType fromDatabase(String value) => switch (value.toUpperCase()) {
+        'BASIC' => RouterAuthType.basic,
+        'MIKROTIK_API' => RouterAuthType.mikrotikApi,
+        _ => RouterAuthType.form,
+      };
+}
+
 enum RouterIntegrationKind {
   manual,
   officialAdminApi;
@@ -27,6 +45,9 @@ enum RouterIntegrationKind {
 
 /// Non-secret router configuration. Usernames, passwords and API tokens are
 /// stored by SecureCredentialStore and referenced only by [credentialRef].
+///
+/// Legacy portal fields are retained for data parity only. The current
+/// verification service does not execute WebView selectors or custom scripts.
 class RouterProfile {
   const RouterProfile({
     required this.id,
@@ -41,6 +62,18 @@ class RouterProfile {
     required this.isDefault,
     required this.createdAt,
     required this.updatedAt,
+    this.strategyId = 'generic',
+    this.loginPath = '/login',
+    this.usernameSelector = 'input[name=username]',
+    this.passwordSelector = 'input[name=password]',
+    this.submitSelector = 'button[type=submit]',
+    this.logoutSelector = '',
+    this.successIndicator = '',
+    this.failureIndicator = '',
+    this.authType = RouterAuthType.form,
+    this.passwordEnabled = false,
+    this.md5Salt = '',
+    this.customJs,
   });
 
   final String id;
@@ -56,6 +89,20 @@ class RouterProfile {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  // Legacy RouterProfile fields from WIFI-CARD-TEST.
+  final String strategyId;
+  final String loginPath;
+  final String usernameSelector;
+  final String passwordSelector;
+  final String submitSelector;
+  final String logoutSelector;
+  final String successIndicator;
+  final String failureIndicator;
+  final RouterAuthType authType;
+  final bool passwordEnabled;
+  final String md5Salt;
+  final String? customJs;
+
   factory RouterProfile.create({
     required String name,
     required String host,
@@ -65,6 +112,18 @@ class RouterProfile {
     RouterIntegrationKind integrationKind = RouterIntegrationKind.manual,
     bool isActive = true,
     bool isDefault = false,
+    String strategyId = 'generic',
+    String loginPath = '/login',
+    String usernameSelector = 'input[name=username]',
+    String passwordSelector = 'input[name=password]',
+    String submitSelector = 'button[type=submit]',
+    String logoutSelector = '',
+    String successIndicator = '',
+    String failureIndicator = '',
+    RouterAuthType authType = RouterAuthType.form,
+    bool passwordEnabled = false,
+    String md5Salt = '',
+    String? customJs,
   }) {
     final now = DateTime.now();
     final id = const Uuid().v4();
@@ -81,6 +140,18 @@ class RouterProfile {
       isDefault: isDefault,
       createdAt: now,
       updatedAt: now,
+      strategyId: strategyId.trim(),
+      loginPath: loginPath.trim(),
+      usernameSelector: usernameSelector.trim(),
+      passwordSelector: passwordSelector.trim(),
+      submitSelector: submitSelector.trim(),
+      logoutSelector: logoutSelector.trim(),
+      successIndicator: successIndicator,
+      failureIndicator: failureIndicator,
+      authType: authType,
+      passwordEnabled: passwordEnabled,
+      md5Salt: md5Salt,
+      customJs: customJs,
     );
   }
 
@@ -94,6 +165,18 @@ class RouterProfile {
     bool? isActive,
     bool? isDefault,
     DateTime? updatedAt,
+    String? strategyId,
+    String? loginPath,
+    String? usernameSelector,
+    String? passwordSelector,
+    String? submitSelector,
+    String? logoutSelector,
+    String? successIndicator,
+    String? failureIndicator,
+    RouterAuthType? authType,
+    bool? passwordEnabled,
+    String? md5Salt,
+    String? customJs,
   }) {
     return RouterProfile(
       id: id,
@@ -108,6 +191,18 @@ class RouterProfile {
       isDefault: isDefault ?? this.isDefault,
       createdAt: createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
+      strategyId: strategyId ?? this.strategyId,
+      loginPath: loginPath ?? this.loginPath,
+      usernameSelector: usernameSelector ?? this.usernameSelector,
+      passwordSelector: passwordSelector ?? this.passwordSelector,
+      submitSelector: submitSelector ?? this.submitSelector,
+      logoutSelector: logoutSelector ?? this.logoutSelector,
+      successIndicator: successIndicator ?? this.successIndicator,
+      failureIndicator: failureIndicator ?? this.failureIndicator,
+      authType: authType ?? this.authType,
+      passwordEnabled: passwordEnabled ?? this.passwordEnabled,
+      md5Salt: md5Salt ?? this.md5Salt,
+      customJs: customJs ?? this.customJs,
     );
   }
 
@@ -124,6 +219,18 @@ class RouterProfile {
         'is_default': isDefault ? 1 : 0,
         'created_at': createdAt.millisecondsSinceEpoch,
         'updated_at': updatedAt.millisecondsSinceEpoch,
+        'strategy_id': strategyId,
+        'login_path': loginPath,
+        'username_selector': usernameSelector,
+        'password_selector': passwordSelector,
+        'submit_selector': submitSelector,
+        'logout_selector': logoutSelector,
+        'success_indicator': successIndicator,
+        'failure_indicator': failureIndicator,
+        'auth_type': authType.databaseValue,
+        'password_enabled': passwordEnabled ? 1 : 0,
+        'md5_salt': md5Salt,
+        'custom_js': customJs,
       };
 
   factory RouterProfile.fromDatabaseMap(Map<String, Object?> row) {
@@ -142,6 +249,23 @@ class RouterProfile {
       isDefault: row['is_default'] == 1,
       createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at']! as int),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(row['updated_at']! as int),
+      strategyId: (row['strategy_id'] as String?) ?? 'generic',
+      loginPath: (row['login_path'] as String?) ?? '/login',
+      usernameSelector:
+          (row['username_selector'] as String?) ?? 'input[name=username]',
+      passwordSelector:
+          (row['password_selector'] as String?) ?? 'input[name=password]',
+      submitSelector:
+          (row['submit_selector'] as String?) ?? 'button[type=submit]',
+      logoutSelector: (row['logout_selector'] as String?) ?? '',
+      successIndicator: (row['success_indicator'] as String?) ?? '',
+      failureIndicator: (row['failure_indicator'] as String?) ?? '',
+      authType: RouterAuthType.fromDatabase(
+        (row['auth_type'] as String?) ?? 'FORM',
+      ),
+      passwordEnabled: row['password_enabled'] == 1,
+      md5Salt: (row['md5_salt'] as String?) ?? '',
+      customJs: row['custom_js'] as String?,
     );
   }
 }

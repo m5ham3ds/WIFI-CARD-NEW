@@ -40,11 +40,22 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         port: 80,
         description: '',
         integrationKind: RouterIntegrationKind.manual,
-        credentialRef: null,
+        credentialRef: '00000000-0000-4000-8000-000000000001',
         isActive: true,
         isDefault: false,
         createdAt: now,
         updatedAt: now,
+        strategyId: 'motasem',
+        loginPath: '/login',
+        usernameSelector: '#username, input[name=username]',
+        passwordSelector: 'input[name=password]',
+        submitSelector: 'button[type=submit], .submit button',
+        logoutSelector: 'form[action*="logout"], form[name=logout]',
+        successIndicator: 'تفاصيل الأستخدام',
+        failureIndicator: 'خطأ',
+        authType: RouterAuthType.form,
+        passwordEnabled: false,
+        md5Salt: '',
       ),
       RouterProfile(
         id: '00000000-0000-4000-8000-000000000002',
@@ -54,11 +65,22 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         port: 80,
         description: '',
         integrationKind: RouterIntegrationKind.manual,
-        credentialRef: null,
+        credentialRef: '00000000-0000-4000-8000-000000000002',
         isActive: true,
         isDefault: false,
         createdAt: now,
         updatedAt: now,
+        strategyId: 'bello',
+        loginPath: '/login',
+        usernameSelector: '#uname, input[name=username]',
+        passwordSelector: 'input[name=password]',
+        submitSelector: '.submit button, button[type=submit]',
+        logoutSelector: 'form[action*="logout"], form[name=logout]',
+        successIndicator: 'id="card"',
+        failureIndicator: 'خطأ',
+        authType: RouterAuthType.form,
+        passwordEnabled: false,
+        md5Salt: '',
       ),
       RouterProfile(
         id: '00000000-0000-4000-8000-000000000003',
@@ -68,11 +90,22 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         port: 80,
         description: '',
         integrationKind: RouterIntegrationKind.manual,
-        credentialRef: null,
+        credentialRef: '00000000-0000-4000-8000-000000000003',
         isActive: true,
         isDefault: false,
         createdAt: now,
         updatedAt: now,
+        strategyId: 'abasha',
+        loginPath: '/login',
+        usernameSelector: 'input[name=username]',
+        passwordSelector: 'input[name=password]',
+        submitSelector: 'input[type=submit], .button-submit',
+        logoutSelector: 'form[id=mForm]',
+        successIndicator: 'MikroTicket Status',
+        failureIndicator: 'خطأ',
+        authType: RouterAuthType.form,
+        passwordEnabled: false,
+        md5Salt: '',
       ),
     ];
 
@@ -84,64 +117,170 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         whereArgs: ['legacy_router_profiles_seeded'],
         limit: 1,
       );
-      if (seedMarker.isNotEmpty) return;
 
-      for (final profile in seeds) {
-        final existing = await txn.query(
-          'router_profiles',
-          columns: ['id'],
-          where: 'id = ? OR name = ?',
-          whereArgs: [profile.id, profile.name],
-          limit: 1,
-        );
-        if (existing.isEmpty) {
-          await txn.insert('router_profiles', profile.toDatabaseMap());
+      if (seedMarker.isEmpty) {
+        for (final profile in seeds) {
+          final existing = await txn.query(
+            'router_profiles',
+            columns: ['id'],
+            where: 'id = ? OR name = ?',
+            whereArgs: [profile.id, profile.name],
+            limit: 1,
+          );
+          if (existing.isEmpty) {
+            await txn.insert(
+              'router_profiles',
+              profile.toDatabaseMap(),
+            );
+          }
         }
-      }
 
-      final defaults = await txn.query(
-        'router_profiles',
-        columns: ['id'],
-        where: 'is_default = 1',
-        limit: 1,
-      );
-      if (defaults.isNotEmpty) return;
-
-      var candidates = await txn.query(
-        'router_profiles',
-        columns: ['id'],
-        where: '(id = ? OR name = ?) AND is_active = 1',
-        whereArgs: [seeds.first.id, seeds.first.name],
-        limit: 1,
-      );
-      if (candidates.isEmpty) {
-        candidates = await txn.query(
+        final defaults = await txn.query(
           'router_profiles',
           columns: ['id'],
-          where: 'is_active = 1',
-          orderBy: 'name COLLATE NOCASE ASC',
+          where: 'is_default = 1',
           limit: 1,
         );
-      }
-      if (candidates.isNotEmpty) {
-        await txn.update(
-          'router_profiles',
-          {'is_default': 1},
-          where: 'id = ?',
-          whereArgs: [candidates.single['id']],
+        if (defaults.isEmpty) {
+          var candidates = await txn.query(
+            'router_profiles',
+            columns: ['id'],
+            where: '(id = ? OR name = ?) AND is_active = 1',
+            whereArgs: [seeds.first.id, seeds.first.name],
+            limit: 1,
+          );
+          if (candidates.isEmpty) {
+            candidates = await txn.query(
+              'router_profiles',
+              columns: ['id'],
+              where: 'is_active = 1',
+              orderBy: 'name COLLATE NOCASE ASC',
+              limit: 1,
+            );
+          }
+          if (candidates.isNotEmpty) {
+            await txn.update(
+              'router_profiles',
+              {'is_default': 1},
+              where: 'id = ?',
+              whereArgs: [candidates.single['id']],
+            );
+          }
+        }
+
+        // Always write the marker, including when a default profile already
+        // existed. This prevents deleted seed profiles from being recreated
+        // on a later read.
+        await txn.insert(
+          'app_settings',
+          {
+            'setting_key': 'legacy_router_profiles_seeded',
+            'setting_value': '1',
+            'updated_at': now.millisecondsSinceEpoch,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
 
-      await txn.insert(
+      // Backfill the complete legacy profile metadata exactly once. This
+      // upgrades the three basic profiles created by the earlier Flutter
+      // port without rewriting user profiles or subsequent edits.
+      final metadataMarker = await txn.query(
         'app_settings',
-        {
-          'setting_key': 'legacy_router_profiles_seeded',
-          'setting_value': '1',
-          'updated_at': now.millisecondsSinceEpoch,
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: ['legacy_router_profiles_metadata_v1'],
+        limit: 1,
       );
+      if (metadataMarker.isEmpty) {
+        for (final seed in seeds) {
+          final existing = await txn.query(
+            'router_profiles',
+            columns: [
+              'id',
+              'credential_ref',
+              'is_active',
+              'is_default',
+              'created_at',
+            ],
+            where: 'id = ? OR name = ?',
+            whereArgs: [seed.id, seed.name],
+            limit: 1,
+          );
+          if (existing.isEmpty) continue;
+
+          final row = existing.single;
+          final existingId = row['id']! as String;
+          final values = seed.toDatabaseMap()
+            ..['id'] = existingId
+            ..['credential_ref'] =
+                (row['credential_ref'] as String?)?.trim().isNotEmpty == true
+                    ? row['credential_ref']
+                    : existingId
+            ..['is_active'] = row['is_active']
+            ..['is_default'] = row['is_default']
+            ..['created_at'] = row['created_at']
+            ..['updated_at'] = now.millisecondsSinceEpoch;
+          await txn.update(
+            'router_profiles',
+            values,
+            where: 'id = ?',
+            whereArgs: [existingId],
+          );
+        }
+
+        await txn.insert(
+          'app_settings',
+          {
+            'setting_key': 'legacy_router_profiles_metadata_v1',
+            'setting_value': '1',
+            'updated_at': now.millisecondsSinceEpoch,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
     });
+
+    // Old profiles used "admin" as the initial username and no fixed
+    // password. Keep credentials in Android secure storage, never in SQLite.
+    for (final seed in seeds) {
+      try {
+        final rows = await db.query(
+          'router_profiles',
+          columns: ['id', 'credential_ref'],
+          where: 'id = ? OR name = ?',
+          whereArgs: [seed.id, seed.name],
+          limit: 1,
+        );
+        if (rows.isEmpty) continue;
+        final row = rows.single;
+        final id = row['id']! as String;
+        final credentialRef =
+            ((row['credential_ref'] as String?)?.trim().isNotEmpty ?? false)
+                ? row['credential_ref']! as String
+                : id;
+        final saved = await _credentialStore.readRouterCredentials(
+          credentialRef,
+        );
+        if (saved == null) {
+          await _credentialStore.saveRouterCredentials(
+            credentialRef,
+            const RouterCredentials(username: 'admin', password: ''),
+          );
+        }
+        if ((row['credential_ref'] as String?) != credentialRef) {
+          await db.update(
+            'router_profiles',
+            {'credential_ref': credentialRef},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+      } catch (_) {
+        // A secure-storage failure must not make router profiles disappear.
+        // The editor still displays the documented legacy username default.
+      }
+    }
   }
 
   @override

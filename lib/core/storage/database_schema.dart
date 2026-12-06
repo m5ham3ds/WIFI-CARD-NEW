@@ -302,4 +302,43 @@ abstract final class DatabaseSchema {
       );
     }
   }
+
+  static Future<void> createV4(DatabaseExecutor db) async {
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN strategy_id TEXT NOT NULL DEFAULT 'generic'",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN login_path TEXT NOT NULL DEFAULT '/login'",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN username_selector TEXT NOT NULL DEFAULT 'input[name=username]'",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN password_selector TEXT NOT NULL DEFAULT 'input[name=password]'",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN submit_selector TEXT NOT NULL DEFAULT 'button[type=submit]'",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN logout_selector TEXT NOT NULL DEFAULT ''",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN success_indicator TEXT NOT NULL DEFAULT ''",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN failure_indicator TEXT NOT NULL DEFAULT ''",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN auth_type TEXT NOT NULL DEFAULT 'FORM'",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN password_enabled INTEGER NOT NULL DEFAULT 0 CHECK (password_enabled IN (0, 1))",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN md5_salt TEXT NOT NULL DEFAULT ''",
+    );
+    await db.execute(
+      "ALTER TABLE router_profiles ADD COLUMN custom_js TEXT",
+    );
+  }
 }

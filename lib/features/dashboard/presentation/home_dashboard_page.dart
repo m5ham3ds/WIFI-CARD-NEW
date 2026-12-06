@@ -406,98 +406,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     });
   }
 
-  VoucherGenerationSettings? _readSettings() {
-    if (_selectedRouter == null ||
-        _formKey.currentState?.validate() != true) {
-      return null;
-    }
-    final settings = VoucherGenerationSettings(
-      routerProfileId: _routerId!,
-      prefix: _prefix.text,
-      codeLength: int.parse(_length.text),
-      count: int.parse(_count.text),
-      charset: _charset.text,
-      updatedAt: DateTime.now(),
-    );
-    try {
-      settings.validate();
-      return settings;
-    } on FormatException {
-      _showMessage(
-        AppStrings.of(context).generationInvalidSettings,
-        error: true,
-      );
-      return null;
-    }
-  }
-
-  Future<void> _saveSettings() async {
-    if (_busy) return;
-    _generationSaveTimer?.cancel();
-    final settings = _readSettings();
-    if (settings == null) return;
-
-    setState(() => _busy = true);
-    try {
-      await widget.generationSettingsRepository.save(settings);
-      if (!mounted) return;
-      _showMessage(AppStrings.of(context).generationSaved);
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage(AppStrings.of(context).genericSaveError, error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _generateDrafts() async {
-    if (_busy) return;
-    _generationSaveTimer?.cancel();
-    final settings = _readSettings();
-    final router = _selectedRouter;
-    if (settings == null || router == null) return;
-
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
-    try {
-      await widget.generationSettingsRepository.save(settings);
-      final batch = await widget.voucherRepository.createDraftBatch(
-        routerProfileId: router.id,
-        routerName: router.name,
-        settings: settings,
-      );
-      final batches = await widget.voucherRepository.getDraftBatches(
-        routerProfileId: router.id,
-        limit: 50,
-      );
-      final summary = await widget.summaryRepository.load();
-      if (!mounted) return;
-      setState(() {
-        _batches = batches;
-        _summary = summary;
-        _message = AppStrings.of(context).generationCompleted +
-            ' (' + batch.requestedCount.toString() + ')';
-        _messageIsError = false;
-      });
-    } on FormatException {
-      if (!mounted) return;
-      _showMessage(
-        AppStrings.of(context).generationInvalidSettings,
-        error: true,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage(
-        AppStrings.of(context).generationFailed,
-        error: true,
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _startVerificationFromHome() async {
     if (_runtime.active || _busy) return;
     final strings = AppStrings.of(context);
@@ -964,34 +872,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                           keyboardType: TextInputType.number,
                           validator: (value) => _integerValidator(value, 1, 5000),
                           onChanged: _scheduleGenerationSettingsSave,
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _busy ? null : _saveSettings,
-                                icon: const Icon(Icons.save_outlined, size: 18),
-                                label: Text(strings.generationSaveSettings),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _busy ? null : _generateDrafts,
-                                icon: _busy
-                                    ? const SizedBox(
-                                        width: 17,
-                                        height: 17,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.auto_awesome_rounded, size: 18),
-                                label: Text(strings.homeGenerateDrafts),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),

@@ -155,9 +155,22 @@ class AppStrings {
   String get routerCredentialsSection => _value('Administrative credentials', 'بيانات الاعتماد الإدارية');
   String get routerProfileStateSection => _value('Profile status', 'حالة الملف');
   String get routerLegacyPortalFieldsNote => _value(
-        'Legacy WebView login paths, CSS selectors and captive-portal strategies are not part of this secure profile model. They are not saved or executed here. Network actions require a separately installed connector for a documented official administrative API.',
-        'مسارات دخول WebView القديمة ومحددات CSS واستراتيجيات Captive Portal ليست ضمن نموذج الملف الآمن الحالي؛ لن تُحفظ أو تُنفذ هنا. تتطلب العمليات الشبكية موصلاً مستقلاً لواجهة API إدارية موثقة.',
+        'Legacy login paths, CSS selectors, strategy IDs and status indicators are now retained in the router profile for compatibility. They are stored as configuration only; this build does not execute the legacy WebView engine or custom scripts. Network verification still requires a documented HTTPS administrative API verifier.',
+        'أصبحت مسارات الدخول ومحددات CSS ومعرّفات الاستراتيجيات ومؤشرات الحالة القديمة محفوظة ضمن ملف الراوتر للتوافق. تُحفظ كإعدادات فقط؛ هذا الإصدار لا يشغّل محرك WebView القديم أو السكربتات المخصصة. يظل التحقق الشبكي بحاجة إلى موصل موثق لواجهة API إدارية عبر HTTPS.',
       );
+  String get routerLoginPath => _value('Login path', 'مسار تسجيل الدخول');
+  String get routerStrategy => _value('Portal strategy', 'استراتيجية البوابة');
+  String get routerPortalFieldsSection => _value('Portal form selectors', 'محددات نموذج البوابة');
+  String get routerStatusIndicatorsSection => _value('Portal status indicators', 'مؤشرات حالة البوابة');
+  String get routerUsernameSelector => _value('Username selector', 'محدد اسم المستخدم');
+  String get routerPasswordSelector => _value('Password selector', 'محدد كلمة المرور');
+  String get routerSubmitSelector => _value('Submit selector', 'محدد زر الإرسال');
+  String get routerLogoutSelector => _value('Logout selector', 'محدد تسجيل الخروج');
+  String get routerSuccessIndicator => _value('Success indicator', 'مؤشر النجاح');
+  String get routerFailureIndicator => _value('Failure indicator', 'مؤشر الفشل');
+  String get routerAuthType => _value('Authentication type', 'نوع المصادقة');
+  String get routerPasswordEnabled => _value('Submit a password', 'إرسال كلمة مرور');
+  String get routerMd5Salt => _value('Legacy MD5 salt', 'ملح MD5 القديم');
 
   String get routerHostInvalid => _value('Enter a host only, without protocol, path or port.', 'أدخل اسم المضيف فقط دون البروتوكول أو المسار أو المنفذ.');
   String get routerPortInvalid => _value('Enter a port from 1 to 65535.', 'أدخل منفذاً بين 1 و65535.');
@@ -537,7 +550,10 @@ class AppStrings {
   String get verificationChooseRouter => _value('Choose router', 'اختر الراوتر');
   String get verificationNoRouters => _value('No active official-API router profiles are available.', 'لا توجد ملفات راوتر نشطة ومعدة لاستخدام API رسمي.');
   String get verificationNoVouchers => _value('No provider-confirmed vouchers exist for this router.', 'لا توجد بطاقات مؤكدة الإصدار لهذا الراوتر.');
-  String get verificationNoVerifier => _value('No compatible verification adapter is installed. Network verification is unavailable.', 'لا يوجد موصل تحقق متوافق مثبت. التحقق الشبكي غير متاح.');
+  String get verificationNoVerifier => _value(
+        'The legacy WebView testing engine has not been ported. This screen requires a compatible documented HTTPS administrative-API verifier, and none is registered.',
+        'محرك الاختبار القديم المعتمد على WebView لم يُنقل إلى النسخة الجديدة بعد. هذه الشاشة تتطلب موصل تحقق متوافقاً لواجهة API إدارية موثقة عبر HTTPS، ولا يوجد موصل مسجل حالياً.',
+      );
   String get verificationStart => _value('Verify selected vouchers', 'التحقق من البطاقات المحددة');
   String get verificationSelectFirst => _value('Select at least one issued voucher.', 'حدد بطاقة صادرة واحدة على الأقل.');
   String get verificationMaxSelection => _value('Select no more than 500 vouchers per session.', 'لا تحدد أكثر من 500 بطاقة في الجلسة الواحدة.');
