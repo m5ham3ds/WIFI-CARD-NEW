@@ -470,8 +470,11 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           engineInt('legacy_screenshot_delay_ms', 2000)
               .clamp(1000, 5000)
               .toInt();
+      // The legacy Home flow passes 1200ms only as a sentinel; the old
+      // HomeViewModel converts it to zero. Preserve explicit saved values, but
+      // do not introduce a new delay for users who never configured one.
       final interCardDelayMs =
-          engineInt('legacy_inter_card_delay_ms', 500)
+          engineInt('legacy_inter_card_delay_ms', 0)
               .clamp(0, 60000)
               .toInt();
       final vibrateOnSuccess =

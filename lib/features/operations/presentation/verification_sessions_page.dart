@@ -285,7 +285,7 @@ class _LegacyTestStatusPanel extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress == null ? 0 : ratio,
                     minHeight: 6,
-                    backgroundColor: const Theme.of(context).colorScheme.surfaceContainerHighest,
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     color: statusColor,
                   ),
                 ),
@@ -418,7 +418,7 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
             Expanded(
               child: Container(
                 width: double.infinity,
-                color: const Theme.of(context).colorScheme.surfaceContainerLowest,
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
                 padding: const EdgeInsets.all(22),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -427,7 +427,7 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
                       width: 68,
                       height: 68,
                       decoration: BoxDecoration(
-                        color: const Theme.of(context).colorScheme.surfaceContainerLow,
+                        color: Theme.of(context).colorScheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                       ),

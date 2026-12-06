@@ -16,6 +16,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.http.SslError
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -155,7 +156,11 @@ class LegacyVoucherTestService : Service() {
     private var screenshotJob: Job? = null
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val operationLockGuard = Any()
+    @Volatile private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile private var operationWifiLock: WifiManager.WifiLock? = null
+    @Volatile private var operationWifiLowLatencyLock: WifiManager.WifiLock? = null
+    private var operationLocksActive = false
     private var config: SessionConfig? = null
     private var callbackChannel: MethodChannel? = null
     private var currentLabel: String? = null
@@ -167,7 +172,6 @@ class LegacyVoucherTestService : Service() {
         super.onCreate()
         ensureNotificationChannel()
         registerWifiMonitor()
-        acquireCpuLock()
         val engine = FlutterEngineCache.getInstance().get(ENGINE_ID)
         if (engine != null) {
             callbackChannel = MethodChannel(
@@ -256,6 +260,7 @@ class LegacyVoucherTestService : Service() {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
+                acquireOperationLocks()
                 publish("running")
                 runJob = serviceScope.launch {
                     runSession(parsed)
@@ -444,7 +449,7 @@ class LegacyVoucherTestService : Service() {
                 updateNotification(label)
                 notifyDartState(finalStatus, errorMessage)
                 releaseWebViews()
-                releaseCpuLock()
+                releaseOperationLocks()
                 delay(900L)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -467,7 +472,7 @@ class LegacyVoucherTestService : Service() {
             lifecycleState = CardLifecycleState.NAVIGATING
 
             val readinessGeneration = wifiLossGeneration.get()
-            val pageReady = ensureFreshLoginPage(webView, session.router, strategy)
+            val pageReady = ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)
             if (!pageReady) {
                 if (wifiLossGeneration.get() != readinessGeneration || !isWifiConnected()) {
                     publish("waiting_wifi", "انقطع Wi-Fi أثناء تجهيز صفحة الدخول؛ ستبقى البطاقة الحالية لإعادة المحاولة.")
@@ -536,7 +541,7 @@ class LegacyVoucherTestService : Service() {
                 successBarrierGeneration.get() != successGenerationAtStart
             if (successWasCommittedDuringAttempt && !outcome.isSuccess) {
                 if (!awaitBarrierRelease()) return
-                if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                if (!ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)) {
                     abortSession("تعذر استعادة صفحة الدخول بعد مقاطعة البطاقة بسبب نجاح عامل آخر.")
                     return
                 }
@@ -566,7 +571,7 @@ class LegacyVoucherTestService : Service() {
                         successReason = "RECONCILED_ACTIVE_SESSION_AFTER_WIFI_RECOVERY"
                     )
                 } else {
-                    if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                    if (!ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)) {
                         abortSession("تعذر استعادة صفحة الدخول بعد فحص حالة الراوتر عند عودة Wi-Fi.")
                         return
                     }
@@ -590,7 +595,7 @@ class LegacyVoucherTestService : Service() {
                 if (ownsSuccessBarrier) successBarrierGeneration.incrementAndGet()
                 if (!ownsSuccessBarrier) {
                     if (!awaitBarrierRelease()) return
-                    if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                    if (!ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)) {
                         abortSession("تعذر استعادة صفحة الدخول بعد مقاطعة البطاقة بواسطة نجاح عامل آخر.")
                         return
                     }
@@ -606,7 +611,7 @@ class LegacyVoucherTestService : Service() {
                 outcome.message.contains("مقاطعة بنجاح")
             ) {
                 if (!awaitBarrierRelease()) return
-                if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                if (!ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)) {
                     abortSession("تعذر استعادة صفحة الدخول بعد مقاطعة البطاقة بسبب نجاح بطاقة أخرى.")
                     return
                 }
@@ -658,7 +663,7 @@ class LegacyVoucherTestService : Service() {
             }
 
             lifecycleState = CardLifecycleState.RESETTING
-            if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+            if (!ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)) {
                 aborted.set(true)
                 lastMessage = "تعذر تأكيد صفحة دخول جديدة بعد البطاقة؛ لم يتم تشغيل البطاقة التالية."
                 publish("failed", lastMessage)
@@ -1134,16 +1139,28 @@ class LegacyVoucherTestService : Service() {
         val manager = connectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                wifiLossGeneration.incrementAndGet()
-                publish("waiting_wifi", "انقطع اتصال Wi-Fi؛ لن تُسجل نتيجة سلبية مؤقتة.")
+                val wifiAvailable = isWifiConnected()
+                if (!wifiAvailable) {
+                    wifiLossGeneration.incrementAndGet()
+                }
+                syncOperationWifiLock(wifiAvailable)
+                publish(
+                    if (wifiAvailable) "running" else "waiting_wifi",
+                    if (wifiAvailable) null else "انقطع اتصال Wi-Fi؛ لن تُسجل نتيجة سلبية مؤقتة."
+                )
             }
             override fun onAvailable(network: Network) {
-                publish(if (paused.get()) "paused" else "running")
+                syncOperationWifiLock(isWifiConnected())
+                publish(if (isWifiConnected() && !paused.get()) "running" else if (paused.get()) "paused" else "waiting_wifi")
             }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                    publish(if (paused.get()) "paused" else "running")
-                }
+                val wifiAvailable = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    isWifiConnected()
+                syncOperationWifiLock(wifiAvailable)
+                publish(
+                    if (paused.get()) "paused" else if (wifiAvailable) "running" else "waiting_wifi",
+                    if (wifiAvailable) null else "انقطع اتصال Wi-Fi؛ لن تُسجل نتيجة سلبية مؤقتة."
+                )
             }
         }
         networkCallback = callback
@@ -1155,25 +1172,110 @@ class LegacyVoucherTestService : Service() {
         }
     }
 
-    private fun acquireCpuLock() {
-        try {
-            val manager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, packageName + ":LegacyVoucherTest")
-                .apply {
-                    setReferenceCounted(false)
-                    acquire()
+    /**
+     * Mirrors the original foreground-test resource policy: keep the CPU awake
+     * and maintain Wi-Fi radio performance only while a Wi-Fi route is present.
+     */
+    private fun acquireOperationLocks() {
+        synchronized(operationLockGuard) {
+            operationLocksActive = true
+            try {
+                val manager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (wakeLock?.isHeld != true && manager != null) {
+                    wakeLock = manager.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK,
+                        "$packageName:LegacyVoucherTestCpu"
+                    ).apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
                 }
-        } catch (error: Exception) {
-            LegacyLog.w("CPU wake lock unavailable; session continues without it.")
+            } catch (error: Exception) {
+                LegacyLog.w("CPU wake lock unavailable; session continues without it.")
+            }
+        }
+        syncOperationWifiLock(isWifiConnected())
+    }
+
+    private fun syncOperationWifiLock(wifiConnected: Boolean) {
+        synchronized(operationLockGuard) {
+            if (!operationLocksActive) return
+            if (!wifiConnected) {
+                try {
+                    operationWifiLowLatencyLock?.let { if (it.isHeld) it.release() }
+                } catch (error: Exception) {
+                    LegacyLog.w("Could not release low-latency Wi-Fi lock after route loss.")
+                } finally {
+                    operationWifiLowLatencyLock = null
+                }
+                try {
+                    operationWifiLock?.let { if (it.isHeld) it.release() }
+                } catch (error: Exception) {
+                    LegacyLog.w("Could not release high-performance Wi-Fi lock after route loss.")
+                } finally {
+                    operationWifiLock = null
+                }
+                return
+            }
+
+            val manager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                ?: return
+            if (operationWifiLock?.isHeld != true) {
+                try {
+                    @Suppress("DEPRECATION")
+                    operationWifiLock = manager.createWifiLock(
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                        "$packageName:LegacyVoucherTestWifiHighPerf"
+                    ).apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+                } catch (error: Exception) {
+                    LegacyLog.w("High-performance Wi-Fi lock unavailable; continuing with Android defaults.")
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                operationWifiLowLatencyLock?.isHeld != true
+            ) {
+                try {
+                    operationWifiLowLatencyLock = manager.createWifiLock(
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
+                        "$packageName:LegacyVoucherTestWifiLowLatency"
+                    ).apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+                } catch (error: Exception) {
+                    LegacyLog.w("Low-latency Wi-Fi lock unavailable; continuing with Android defaults.")
+                }
+            }
         }
     }
 
-    private fun releaseCpuLock() {
-        try {
-            wakeLock?.let { if (it.isHeld) it.release() }
-        } catch (_: Exception) {
-        } finally {
-            wakeLock = null
+    private fun releaseOperationLocks() {
+        synchronized(operationLockGuard) {
+            operationLocksActive = false
+            try {
+                operationWifiLowLatencyLock?.let { if (it.isHeld) it.release() }
+            } catch (error: Exception) {
+                LegacyLog.w("Could not release low-latency Wi-Fi lock.")
+            } finally {
+                operationWifiLowLatencyLock = null
+            }
+            try {
+                operationWifiLock?.let { if (it.isHeld) it.release() }
+            } catch (error: Exception) {
+                LegacyLog.w("Could not release high-performance Wi-Fi lock.")
+            } finally {
+                operationWifiLock = null
+            }
+            try {
+                wakeLock?.let { if (it.isHeld) it.release() }
+            } catch (error: Exception) {
+                LegacyLog.w("Could not release CPU wake lock.")
+            } finally {
+                wakeLock = null
+            }
         }
     }
 
@@ -1548,7 +1650,7 @@ class LegacyVoucherTestService : Service() {
         }
         networkCallback = null
         releaseWebViews()
-        releaseCpuLock()
+        releaseOperationLocks()
         super.onDestroy()
     }
 }

@@ -397,7 +397,7 @@ class _SessionHistoryDetailState extends State<_SessionHistoryDetail> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Text('Session #${id}', textAlign: TextAlign.end, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 5),
-                      Text(widget.routerName, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Theme.of(context).colorScheme.onSurfaceVariant)),
+                      Text(widget.routerName, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                       const SizedBox(height: 10),
                       _HistoryChip(label: _sessionStatusLabel(s, widget.session.status), color: _sessionStatusColor(context, widget.session.status)),
                       const Divider(height: 20),
@@ -466,10 +466,10 @@ class _SessionResultCard extends StatelessWidget {
           ]),
           if (item.safeMessage.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(item.safeMessage, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text(item.safeMessage, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ],
           const SizedBox(height: 6),
-          Text(_dateLabel(item.verifiedAt), textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: const Theme.of(context).colorScheme.onSurfaceVariant, fontFamily: 'monospace')),
+          Text(_dateLabel(item.verifiedAt), textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontFamily: 'monospace')),
         ])),
       ]),
     );
