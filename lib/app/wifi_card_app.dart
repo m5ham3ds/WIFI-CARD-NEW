@@ -18,6 +18,7 @@ import '../core/security/app_lock_gate.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../core/storage/app_settings_repository.dart';
+import '../core/storage/data_management_service.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
 
@@ -36,6 +37,7 @@ class WifiCardApp extends StatelessWidget {
     required this.operationRepository,
     required this.secureCredentialStore,
     required this.settingsRepository,
+    required this.dataManagementService,
     required this.verificationSessions,
     required this.verificationService,
     required this.legacyTestRepository,
@@ -54,6 +56,7 @@ class WifiCardApp extends StatelessWidget {
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
   final AppSettingsRepository settingsRepository;
+  final DataManagementService dataManagementService;
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
   final LegacyTestRepository legacyTestRepository;
@@ -91,6 +94,7 @@ class WifiCardApp extends StatelessWidget {
               operationRepository: operationRepository,
               secureCredentialStore: secureCredentialStore,
               settingsRepository: settingsRepository,
+              dataManagementService: dataManagementService,
               verificationSessions: verificationSessions,
               verificationService: verificationService,
               legacyTestRepository: legacyTestRepository,

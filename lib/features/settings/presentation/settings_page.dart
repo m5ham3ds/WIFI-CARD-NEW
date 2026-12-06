@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -8,7 +13,12 @@ import '../../../core/security/app_lock_service.dart';
 import '../../../core/security/app_lock_settings_card.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/storage/app_settings_repository.dart';
+import '../../../core/storage/app_settings_repository.dart';
+import '../../../core/storage/data_management_service.dart';
+import '../../../core/security/secure_credential_store.dart';
 import '../../routers/data/router_profile_repository.dart';
+import '../../routers/data/router_profile_repository.dart';
+import '../../routers/presentation/router_profiles_page.dart';
 import '../../integrations/application/integration_service.dart';
 import '../../integrations/presentation/integrations_page.dart';
 import '../../diagnostics/application/diagnostics_service.dart';
@@ -23,6 +33,8 @@ class SettingsPage extends StatelessWidget {
     super.key,
     required this.controller,
     required this.appLockService,
+    required this.secureCredentialStore,
+    required this.dataManagementService,
     required this.routerRepository,
     required this.integrationService,
     required this.diagnosticsService,
@@ -35,6 +47,9 @@ class SettingsPage extends StatelessWidget {
 
   final AppController controller;
   final AppLockService appLockService;
+  final AppLockService appLockService;
+  final SecureCredentialStore secureCredentialStore;
+  final DataManagementService dataManagementService;
   final RouterProfileRepository routerRepository;
   final IntegrationService integrationService;
   final DiagnosticsService diagnosticsService;
@@ -43,6 +58,118 @@ class SettingsPage extends StatelessWidget {
   final VoucherVerificationService verificationService;
   final VoucherRepository voucherRepository;
   final bool showAppBar;
+
+  Future<void> _clearHistory(BuildContext context) async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(strings.dataManagementClearHistory),
+            content: Text(strings.dataManagementConfirmClear),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                ),
+                child: Text(strings.dataManagementClearHistory),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+    try {
+      final removed = await dataManagementService.clearHistory();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            removed == 0
+                ? strings.dataManagementNothingToClear
+                : strings.dataManagementCleared(removed),
+          ),
+        ),
+      );
+    } on StateError {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.dataManagementBusy),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.dataManagementClearFailed),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _exportHistory(BuildContext context) async {
+    final strings = AppStrings.of(context);
+    try {
+      final json = await dataManagementService.exportHistoryJson();
+      final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+      final savedPath = await FilePicker.saveFile(
+        fileName: 'wifi-card-history-$timestamp.json',
+        bytes: Uint8List.fromList(utf8.encode(json)),
+        mimeType: 'application/json',
+      );
+      if (!context.mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.dataManagementExported)),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.dataManagementExportFailed),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openProjectRepository(BuildContext context) async {
+    final opened = await launchUrl(
+      Uri.parse('https://github.com/m5ham3ds/WIFI-CARD-NEW'),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).aboutGithubLaunchFailed)),
+      );
+    }
+  }
+
+  Future<void> _showAppLockOptions(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 8,
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+          ),
+          child: AppLockSettingsCard(service: appLockService),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +181,11 @@ class SettingsPage extends StatelessWidget {
 
         return Scaffold(
           appBar: showAppBar ? AppBar(title: Text(strings.settings)) : null,
+          floatingActionButton: FloatingActionButton.small(
+            tooltip: strings.appLockTitle,
+            onPressed: () => _showAppLockOptions(context),
+            child: const Icon(Icons.fingerprint_rounded),
+          ),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
@@ -217,7 +349,67 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              AppLockSettingsCard(service: appLockService),
+              _SettingsGroup(
+                title: strings.dataManagementTitle,
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.router_outlined),
+                      title: Text(strings.dataManagementRouters),
+                      subtitle: Text(strings.dataManagementRoutersDescription),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => RouterProfilesPage(
+                            repository: routerRepository,
+                            credentialStore: secureCredentialStore,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.delete_sweep_outlined, color: colors.error),
+                      title: Text(strings.dataManagementClearHistory),
+                      subtitle: Text(strings.dataManagementClearHistoryDescription),
+                      onTap: () => _clearHistory(context),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.file_download_outlined),
+                      title: Text(strings.dataManagementExportHistory),
+                      subtitle: Text(strings.dataManagementExportDescription),
+                      onTap: () => _exportHistory(context),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              _SettingsGroup(
+                title: strings.aboutApp,
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.info_outline_rounded),
+                      title: Text(strings.appName),
+                      subtitle: Text(strings.versionLabel),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.code_rounded),
+                      title: Text(strings.aboutGithub),
+                      subtitle: Text(strings.aboutGithubDescription),
+                      trailing: const Icon(Icons.open_in_new_rounded),
+                      onTap: () => _openProjectRepository(context),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
               _LegacySettingsNotice(text: strings.settingsLegacyOptionsNotice),
               const SizedBox(height: 14),
@@ -289,11 +481,15 @@ class _SettingsGroup extends StatelessWidget {
     final strings = AppStrings.of(context);
     final icon = title == strings.managementTools
         ? Icons.hub_outlined
-        : title == strings.appearance
-            ? Icons.palette_outlined
-            : title == strings.language
-                ? Icons.translate_rounded
-                : Icons.color_lens_outlined;
+        : title == strings.dataManagementTitle
+            ? Icons.storage_rounded
+            : title == strings.aboutApp
+                ? Icons.info_outline_rounded
+                : title == strings.appearance
+                    ? Icons.palette_outlined
+                    : title == strings.language
+                        ? Icons.translate_rounded
+                        : Icons.color_lens_outlined;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
@@ -356,14 +552,14 @@ class _LegacySettingsNotice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: AppPalette.warning.withAlpha(10),
+        color: colors.surface,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppPalette.warning.withAlpha(70)),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline_rounded, color: AppPalette.warningDark, size: 19),
+          Icon(Icons.settings_suggest_outlined, color: colors.primary, size: 19),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

@@ -27,6 +27,7 @@ Future<void> main() async {
         operationRepository: services.operations,
         secureCredentialStore: services.secureCredentials,
         settingsRepository: services.settings,
+        dataManagementService: services.dataManagement,
         verificationSessions: services.verificationSessions,
         verificationService: services.voucherVerification,
         legacyTestRepository: services.legacyTestRepository,

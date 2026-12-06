@@ -39,6 +39,27 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
       if (result != PinResult.success) _pin.clear();
     });
   }
+  Future<void> _unlockBiometric() async {
+    if (_busy) return;
+    setState(() { _busy = true; _message = null; });
+    final strings = AppStrings.of(context);
+    try {
+      final success = await widget.service.unlockWithBiometrics(
+        localizedReason: strings.appLockBiometricReason,
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = success ? null : strings.appLockBiometricCancelled;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = strings.appLockBiometricUnavailable;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +93,21 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     const SizedBox(height: 8),
                     Text(_message!, textAlign: TextAlign.center,
                       style: TextStyle(color: colors.error)),
+                  ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                  if (widget.service.isBiometricEnabled) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : _unlockBiometric,
+                        icon: const Icon(Icons.fingerprint_rounded),
+                        label: Text(s.appLockBiometricUnlock),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                   ],
                   const SizedBox(height: 12),
                   SizedBox(
