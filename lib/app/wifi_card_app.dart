@@ -6,7 +6,6 @@ import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/vouchers/data/voucher_repository.dart';
 import '../features/vouchers/data/voucher_generation_settings_repository.dart';
-import '../features/operations/data/operation_repository.dart';
 import '../features/operations/data/verification_session_repository.dart';
 import '../features/operations/data/legacy_test_repository.dart';
 import '../features/operations/application/legacy_voucher_test_engine.dart';
@@ -34,7 +33,6 @@ class WifiCardApp extends StatelessWidget {
     required this.routerProfileRepository,
     required this.voucherRepository,
     required this.voucherGenerationSettingsRepository,
-    required this.operationRepository,
     required this.secureCredentialStore,
     required this.settingsRepository,
     required this.dataManagementService,
@@ -53,7 +51,6 @@ class WifiCardApp extends StatelessWidget {
   final RouterProfileRepository routerProfileRepository;
   final VoucherRepository voucherRepository;
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
-  final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
   final AppSettingsRepository settingsRepository;
   final DataManagementService dataManagementService;
@@ -91,7 +88,6 @@ class WifiCardApp extends StatelessWidget {
               routerProfileRepository: routerProfileRepository,
               voucherRepository: voucherRepository,
               voucherGenerationSettingsRepository: voucherGenerationSettingsRepository,
-              operationRepository: operationRepository,
               secureCredentialStore: secureCredentialStore,
               settingsRepository: settingsRepository,
               dataManagementService: dataManagementService,
