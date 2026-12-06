@@ -161,7 +161,22 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
     if (_working) return;
     setState(() => _working = true);
     try {
-      await widget.repository.save(profile.copyWith(isActive: active));
+      await widget.repository.save(
+        profile.copyWith(
+          isActive: active,
+          isDefault: active ? profile.isDefault : false,
+        ),
+      );
+      final profiles = await widget.repository.getAll();
+      if (!profiles.any((item) => item.isDefault)) {
+        final remainingActive =
+            profiles.where((item) => item.isActive).toList(growable: false);
+        if (remainingActive.isNotEmpty) {
+          await widget.repository.save(
+            remainingActive.first.copyWith(isDefault: true),
+          );
+        }
+      }
       await _reload();
     } catch (_) {
       await _reload();

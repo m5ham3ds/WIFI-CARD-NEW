@@ -77,6 +77,15 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
     ];
 
     await db.transaction((txn) async {
+      final seedMarker = await txn.query(
+        'app_settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: ['legacy_router_profiles_seeded'],
+        limit: 1,
+      );
+      if (seedMarker.isNotEmpty) return;
+
       for (final profile in seeds) {
         final existing = await txn.query(
           'router_profiles',
@@ -122,6 +131,16 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
           whereArgs: [candidates.single['id']],
         );
       }
+
+      await txn.insert(
+        'app_settings',
+        {
+          'setting_key': 'legacy_router_profiles_seeded',
+          'setting_value': '1',
+          'updated_at': now.millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
     });
   }
 
