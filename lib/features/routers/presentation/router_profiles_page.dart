@@ -1314,7 +1314,6 @@ class _RouterProfileEditorDialogState
                       prefixIcon: const Icon(Icons.lock_outline_rounded),
                     ),
                     obscureText: true,
-                    validator: _validateCredentialPair,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
