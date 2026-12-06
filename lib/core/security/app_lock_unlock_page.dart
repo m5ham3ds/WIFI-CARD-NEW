@@ -68,6 +68,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
     final strings = AppStrings.of(context);
     final result = await widget.service.unlockWithBiometrics(
       localizedReason: strings.appLockBiometricReason,
+      fallbackLabel: strings.appLockBiometricUsePin,
     );
     if (!mounted) return;
 
