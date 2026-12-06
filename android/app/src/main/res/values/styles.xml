@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+    <style name="LaunchTheme" parent="Theme.AppCompat.DayNight">
         <item name="android:windowBackground">#06070B</item>
         <item name="android:statusBarColor">#06070B</item>
         <item name="android:navigationBarColor">#06070B</item>
     </style>
 
-    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+    <style name="NormalTheme" parent="Theme.AppCompat.DayNight">
         <item name="android:windowBackground">#06070B</item>
         <item name="android:statusBarColor">#06070B</item>
         <item name="android:navigationBarColor">#06070B</item>

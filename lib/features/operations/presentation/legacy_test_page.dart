@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,96 +137,12 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
           child: Column(
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppPalette.darkSurface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: active ? AppPalette.brandSignalRed : AppPalette.darkBorder,
-                    width: active ? 1.5 : 1,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          active ? Icons.wifi_tethering_rounded : Icons.wifi_tethering_off_rounded,
-                          color: _statusColor(context),
-                          size: 25,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _statusLabel(strings),
-                            textAlign: TextAlign.end,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                          ),
-                        ),
-                        Text(
-                          '${(ratio * 100).round()}%',
-                          style: TextStyle(
-                            color: colors.primary,
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: _progress.total == 0 ? 0 : ratio,
-                        minHeight: 8,
-                        backgroundColor: const Color(0xFF161E2E),
-                        color: colors.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    Text(
-                      strings.legacyTestCounters(
-                        _progress.completed,
-                        _progress.total,
-                        _progress.success,
-                        _progress.failure,
-                        _progress.technical,
-                      ),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppPalette.darkTextSecondary,
-                          ),
-                    ),
-                    if (_progress.currentCard.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        _progress.currentCard,
-                        textDirection: TextDirection.ltr,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: colors.primary,
-                              fontFamily: 'monospace',
-                            ),
-                      ),
-                    ],
-                    if (_progress.message.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _progress.message,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: _progress.status == 'failed'
-                                  ? colors.error
-                                  : AppPalette.darkTextSecondary,
-                            ),
-                      ),
-                    ],
-                  ],
-                ),
+              _LegacyTestStatusCard(
+                progress: _progress,
+                statusLabel: _statusLabel(strings),
+                statusColor: _statusColor(context),
+                active: active,
+                strings: strings,
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -443,4 +360,202 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
       ),
     );
   }
+}
+
+class _LegacyTestStatusCard extends StatelessWidget {
+  const _LegacyTestStatusCard({
+    required this.progress,
+    required this.statusLabel,
+    required this.statusColor,
+    required this.active,
+    required this.strings,
+  });
+
+  final LegacyTestProgress progress;
+  final String statusLabel;
+  final Color statusColor;
+  final bool active;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ratio = progress.total == 0
+        ? 0.0
+        : progress.fraction.clamp(0.0, 1.0).toDouble();
+    final current = progress.currentCard.isNotEmpty
+        ? progress.currentCard
+        : strings.legacyTestCounters(
+            progress.completed,
+            progress.total,
+            progress.success,
+            progress.failure,
+            progress.technical,
+          );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppPalette.darkSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: active ? AppPalette.brandSignalRed : AppPalette.darkBorder,
+          width: active ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: statusColor.withAlpha(22),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: statusColor.withAlpha(130)),
+                ),
+                child: Icon(
+                  active ? Icons.wifi_tethering_rounded : Icons.wifi_tethering_off_rounded,
+                  color: statusColor,
+                  size: 27,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.testStatusTitle,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: AppPalette.darkTextSecondary,
+                          ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      statusLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: statusColor,
+                            fontWeight: FontWeight.w900,
+                          ),
+                    ),
+                    if (progress.message.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        progress.message,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppPalette.darkTextSecondary,
+                              height: 1.3,
+                            ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: CustomPaint(
+                  painter: _LegacyTestProgressPainter(
+                    progress: ratio,
+                    trackColor: AppPalette.darkBorder,
+                    progressColor: colors.primary,
+                  ),
+                  child: Center(
+                    child: Text(
+                      '${(ratio * 100).round()}%',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              SizedBox(
+                width: 132,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 7,
+                    backgroundColor: const Color(0xFF161E2E),
+                    color: statusColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  current,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: progress.currentCard.isNotEmpty ? TextDirection.ltr : null,
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppPalette.darkTextSecondary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegacyTestProgressPainter extends CustomPainter {
+  const _LegacyTestProgressPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.progressColor,
+  });
+
+  final double progress;
+  final Color trackColor;
+  final Color progressColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 4.2;
+    final radius = size.shortestSide / 2 - stroke / 2;
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: radius);
+    final track = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    final value = Paint()
+      ..color = progressColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    const start = 135 * math.pi / 180;
+    const sweep = 270 * math.pi / 180;
+    canvas.drawArc(rect, start, sweep, false, track);
+    if (progress > 0) {
+      canvas.drawArc(rect, start, sweep * progress.clamp(0.0, 1.0), false, value);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LegacyTestProgressPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.progressColor != progressColor;
 }

@@ -12,6 +12,41 @@ class AppLockSettingsCard extends StatefulWidget {
 }
 
 class _AppLockSettingsCardState extends State<AppLockSettingsCard> {
+  bool _biometricAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBiometricAvailability();
+  }
+
+  Future<void> _loadBiometricAvailability() async {
+    final available = await widget.service.isBiometricAvailable();
+    if (mounted) setState(() => _biometricAvailable = available);
+  }
+
+  Future<void> _toggleBiometric(bool enabled) async {
+    if (_busy) return;
+    final strings = AppStrings.of(context);
+    setState(() => _busy = true);
+    try {
+      final success = await widget.service.setBiometricEnabled(
+        enabled,
+        localizedReason: strings.appLockBiometricReason,
+      );
+      if (!success) {
+        _show(strings.appLockBiometricCancelled, error: true);
+      } else {
+        _show(enabled ? strings.appLockBiometricEnabled : strings.appLockBiometricDisabled);
+      }
+    } on StateError {
+      _show(strings.appLockBiometricNeedsPin, error: true);
+    } catch (_) {
+      _show(strings.appLockBiometricUnavailable, error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
   bool _busy = false;
   String? _message;
   bool _error = false;
@@ -130,6 +165,24 @@ class _AppLockSettingsCardState extends State<AppLockSettingsCard> {
                   ? (widget.service.isEnabled ? s.appLockEnabled : s.appLockDisabled)
                   : s.appLockUnavailable),
               const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.appLockBiometric),
+                subtitle: Text(
+                  !widget.service.isEnabled
+                      ? s.appLockBiometricNeedsPin
+                      : _biometricAvailable
+                          ? s.appLockBiometricSubtitle
+                          : s.appLockBiometricUnavailable,
+                ),
+                value: widget.service.isBiometricEnabled,
+                onChanged: _busy || !widget.service.isAvailable ||
+                        !widget.service.isEnabled ||
+                        (!_biometricAvailable && !widget.service.isBiometricEnabled)
+                    ? null
+                    : _toggleBiometric,
+              ),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 children: [
