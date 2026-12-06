@@ -150,7 +150,7 @@ class AppStrings {
   String get routerNameRequired => _value('Enter a profile name.', 'أدخل اسم الملف.');
   String get routerHostRequired => _value('Enter a host or IP address.', 'أدخل اسم المضيف أو عنوان IP.');
 
-  String get routerConnectionSection => _value('Connection profile', 'إعدادات الاتصال');
+  String get routerConnectionSection => _value('Basic connection information', 'معلومات الاتصال الأساسية');
   String get routerManagementSection => _value('Management connection', 'طريقة الإدارة');
   String get routerCredentialsSection => _value('Administrative credentials', 'بيانات الاعتماد الإدارية');
   String get routerProfileStateSection => _value('Profile status', 'حالة الملف');
@@ -160,8 +160,20 @@ class AppStrings {
       );
   String get routerLoginPath => _value('Login path', 'مسار تسجيل الدخول');
   String get routerStrategy => _value('Portal strategy', 'استراتيجية البوابة');
-  String get routerPortalFieldsSection => _value('Portal form selectors', 'محددات نموذج البوابة');
-  String get routerStatusIndicatorsSection => _value('Portal status indicators', 'مؤشرات حالة البوابة');
+  String get routerPortalFieldsSection => _value('Login page field selectors', 'محددات حقول صفحة الدخول');
+  String get routerStatusIndicatorsSection => _value('Success and failure indicators', 'مؤشرات النجاح والفشل');
+  String get routerFixedDataSection => _value('Fixed data (optional)', 'بيانات ثابتة (اختياري)');
+  String get routerFixedDataDescription => _value(
+        'Legacy fixed values and additional profile settings. Passwords remain in Android secure storage.',
+        'البيانات الثابتة والخيارات الإضافية للملف. تبقى كلمات المرور في التخزين الآمن لنظام Android.',
+      );
+  String get routerFixedUsername => _value('Fixed username', 'اسم المستخدم الثابت');
+  String get routerSecretCredentialsSection => _value('Secret credentials', 'بيانات الاعتماد السرية');
+  String get routerCustomJs => _value('Custom JavaScript (optional)', 'JavaScript مخصص (اختياري)');
+  String get routerCustomJsNote => _value(
+        'Stored to preserve the legacy profile field. It is not executed automatically.',
+        'يُحفظ للمحافظة على حقل ملف الراوتر القديم، ولا يُنفذ تلقائياً.',
+      );
   String get routerUsernameSelector => _value('Username selector', 'محدد اسم المستخدم');
   String get routerPasswordSelector => _value('Password selector', 'محدد كلمة المرور');
   String get routerSubmitSelector => _value('Submit selector', 'محدد زر الإرسال');

@@ -815,6 +815,7 @@ class _RouterProfileEditorDialogState
   late final TextEditingController _successIndicatorController;
   late final TextEditingController _failureIndicatorController;
   late final TextEditingController _md5SaltController;
+  late final TextEditingController _customJsController;
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   late final TextEditingController _tokenController;
@@ -855,6 +856,7 @@ class _RouterProfileEditorDialogState
       text: profile?.failureIndicator ?? 'error',
     );
     _md5SaltController = TextEditingController(text: profile?.md5Salt ?? '');
+    _customJsController = TextEditingController(text: profile?.customJs ?? '');
     _usernameController = TextEditingController(
       text: widget.initialCredentials?.username ?? '',
     );
@@ -884,6 +886,7 @@ class _RouterProfileEditorDialogState
     _successIndicatorController.dispose();
     _failureIndicatorController.dispose();
     _md5SaltController.dispose();
+    _customJsController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _tokenController.dispose();
@@ -948,6 +951,7 @@ class _RouterProfileEditorDialogState
             authType: _authType,
             passwordEnabled: _passwordEnabled,
             md5Salt: _md5SaltController.text,
+            customJs: _customJsController.text,
           )
         : widget.profile!.copyWith(
             name: _nameController.text.trim(),
@@ -969,6 +973,7 @@ class _RouterProfileEditorDialogState
             authType: _authType,
             passwordEnabled: _passwordEnabled,
             md5Salt: _md5SaltController.text,
+            customJs: _customJsController.text,
           );
 
     final username = _usernameController.text.trim();
@@ -1165,11 +1170,91 @@ class _RouterProfileEditorDialogState
               ),
             ),
             const SizedBox(height: 13),
+            const SizedBox(height: 13),
             _RouterFormSection(
-              title: strings.routerManagementSection,
-              icon: Icons.admin_panel_settings_outlined,
+              title: strings.routerPortalFieldsSection,
+              icon: Icons.code_rounded,
               child: Column(
                 children: [
+                  TextFormField(
+                    controller: _usernameSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerUsernameSelector),
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _passwordSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerPasswordSelector),
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _submitSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerSubmitSelector),
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _logoutSelectorController,
+                    decoration: InputDecoration(labelText: strings.routerLogoutSelector),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
+              title: strings.routerStatusIndicatorsSection,
+              icon: Icons.rule_folder_outlined,
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _successIndicatorController,
+                    decoration: InputDecoration(labelText: strings.routerSuccessIndicator),
+                    textInputAction: TextInputAction.next,
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _failureIndicatorController,
+                    decoration: InputDecoration(labelText: strings.routerFailureIndicator),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 13),
+            _RouterFormSection(
+              title: strings.routerFixedDataSection,
+              icon: Icons.tune_rounded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RouterFormInfo(
+                    icon: Icons.info_outline_rounded,
+                    text: strings.routerFixedDataDescription,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _usernameController,
+                    decoration: InputDecoration(
+                      labelText: strings.routerFixedUsername,
+                      prefixIcon: const Icon(Icons.person_outline_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(strings.routerPasswordEnabled),
+                    value: _passwordEnabled,
+                    onChanged: (value) => setState(() => _passwordEnabled = value),
+                  ),
+                  const Divider(height: 18),
+                  Text(
+                    strings.routerManagementSection,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
                   DropdownButtonFormField<RouterIntegrationKind>(
                     initialValue: _integrationKind,
                     decoration: InputDecoration(
@@ -1197,77 +1282,15 @@ class _RouterProfileEditorDialogState
                       text: strings.officialAdminApiNote,
                     ),
                   ],
-                  const SizedBox(height: 11),
-                  _RouterFormInfo(
-                    icon: Icons.info_outline_rounded,
-                    text: strings.routerLegacyPortalFieldsNote,
-                    warning: true,
+                  const Divider(height: 18),
+                  Text(
+                    strings.routerSecretCredentialsSection,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 13),
-            _RouterFormSection(
-              title: strings.routerPortalFieldsSection,
-              icon: Icons.code_rounded,
-              child: Column(
-                children: [
-                  TextFormField(
-                    controller: _usernameSelectorController,
-                    decoration: InputDecoration(labelText: strings.routerUsernameSelector),
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _passwordSelectorController,
-                    decoration: InputDecoration(labelText: strings.routerPasswordSelector),
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _submitSelectorController,
-                    decoration: InputDecoration(labelText: strings.routerSubmitSelector),
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _logoutSelectorController,
-                    decoration: InputDecoration(labelText: strings.routerLogoutSelector),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 13),
-            _RouterFormSection(
-              title: strings.routerStatusIndicatorsSection,
-              icon: Icons.rule_folder_outlined,
-              child: Column(
-                children: [
-                  TextFormField(
-                    controller: _successIndicatorController,
-                    decoration: InputDecoration(labelText: strings.routerSuccessIndicator),
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _failureIndicatorController,
-                    decoration: InputDecoration(labelText: strings.routerFailureIndicator),
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    controller: _md5SaltController,
-                    decoration: InputDecoration(labelText: strings.routerMd5Salt),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 13),
-            _RouterFormSection(
-              title: strings.routerCredentialsSection,
-              icon: Icons.lock_outline_rounded,
-              child: Column(
-                children: [
-                  _RouterFormInfo(
-                    icon: Icons.shield_outlined,
-                    text: strings.credentialsOptionalNote,
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   DropdownButtonFormField<RouterAuthType>(
                     initialValue: _authType,
                     decoration: InputDecoration(
@@ -1275,38 +1298,15 @@ class _RouterProfileEditorDialogState
                       prefixIcon: const Icon(Icons.security_rounded),
                     ),
                     items: const [
-                      DropdownMenuItem(
-                        value: RouterAuthType.form,
-                        child: Text('FORM'),
-                      ),
-                      DropdownMenuItem(
-                        value: RouterAuthType.basic,
-                        child: Text('BASIC'),
-                      ),
-                      DropdownMenuItem(
-                        value: RouterAuthType.mikrotikApi,
-                        child: Text('MIKROTIK_API'),
-                      ),
+                      DropdownMenuItem(value: RouterAuthType.form, child: Text('FORM')),
+                      DropdownMenuItem(value: RouterAuthType.basic, child: Text('BASIC')),
+                      DropdownMenuItem(value: RouterAuthType.mikrotikApi, child: Text('MIKROTIK_API')),
                     ],
                     onChanged: (value) {
                       if (value != null) setState(() => _authType = value);
                     },
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(strings.routerPasswordEnabled),
-                    value: _passwordEnabled,
-                    onChanged: (value) => setState(() => _passwordEnabled = value),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _usernameController,
-                    decoration: InputDecoration(
-                      labelText: strings.username,
-                      prefixIcon: const Icon(Icons.person_outline_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   TextFormField(
                     controller: _passwordController,
                     decoration: InputDecoration(
@@ -1315,7 +1315,7 @@ class _RouterProfileEditorDialogState
                     ),
                     obscureText: true,
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   TextFormField(
                     controller: _tokenController,
                     decoration: InputDecoration(
@@ -1324,22 +1324,44 @@ class _RouterProfileEditorDialogState
                     ),
                     obscureText: true,
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 13),
-            _RouterFormSection(
-              title: strings.routerProfileStateSection,
-              icon: Icons.tune_rounded,
-              child: Column(
-                children: [
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _md5SaltController,
+                    decoration: InputDecoration(
+                      labelText: strings.routerMd5Salt,
+                      prefixIcon: const Icon(Icons.key_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _customJsController,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: InputDecoration(
+                      labelText: strings.routerCustomJs,
+                      alignLabelWithHint: true,
+                      prefixIcon: const Icon(Icons.javascript_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _RouterFormInfo(
+                    icon: Icons.info_outline_rounded,
+                    text: strings.routerCustomJsNote,
+                  ),
+                  const Divider(height: 18),
+                  Text(
+                    strings.routerProfileStateSection,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(strings.active),
                     value: _isActive,
                     onChanged: (value) => setState(() => _isActive = value),
                   ),
-                  const Divider(height: 1),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(strings.setAsDefault),

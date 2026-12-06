@@ -256,10 +256,10 @@ class RouterProfile {
       passwordSelector:
           (row['password_selector'] as String?) ?? 'input[name=password]',
       submitSelector:
-          (row['submit_selector'] as String?) ?? 'button[type=submit]',
-      logoutSelector: (row['logout_selector'] as String?) ?? '',
-      successIndicator: (row['success_indicator'] as String?) ?? '',
-      failureIndicator: (row['failure_indicator'] as String?) ?? '',
+          (row['submit_selector'] as String?) ?? 'input[type=submit]',
+      logoutSelector: (row['logout_selector'] as String?) ?? 'a[href*=logout]',
+      successIndicator: (row['success_indicator'] as String?) ?? 'logout',
+      failureIndicator: (row['failure_indicator'] as String?) ?? 'error',
       authType: RouterAuthType.fromDatabase(
         (row['auth_type'] as String?) ?? 'FORM',
       ),
