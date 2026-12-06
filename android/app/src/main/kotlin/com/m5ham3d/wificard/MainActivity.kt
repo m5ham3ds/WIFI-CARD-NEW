@@ -10,6 +10,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -17,10 +19,33 @@ import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val ENGINE_ID = "wifi_card_main_engine"
+        private const val LEGACY_START_ACK_TIMEOUT_MS = 12_000L
+        private val mainHandler = Handler(Looper.getMainLooper())
+        private val pendingLegacyStartResults =
+            ConcurrentHashMap<String, MethodChannel.Result>()
+        private val pendingLegacyStartTimeouts =
+            ConcurrentHashMap<String, Runnable>()
+
+        /**
+         * Complete the Flutter start call only after Android has parsed the run
+         * configuration and promoted the service to foreground mode.
+         */
+        fun completeLegacyTestStart(requestId: String?, errorMessage: String? = null) {
+            val id = requestId?.takeIf { it.isNotBlank() } ?: return
+            val pending = pendingLegacyStartResults.remove(id) ?: return
+            pendingLegacyStartTimeouts.remove(id)?.let(mainHandler::removeCallbacks)
+            if (errorMessage == null) {
+                pending.success(true)
+            } else {
+                pending.error("legacy_test_start_failed", errorMessage, null)
+            }
+        }
         private const val NETWORK_CHANNEL = "wifi_card/network"
         private const val NETWORK_EVENTS = "wifi_card/network_events"
         private const val FOREGROUND_CHANNEL = "wifi_card/foreground"
@@ -130,29 +155,41 @@ class MainActivity : FlutterActivity() {
                     if (!notificationsEnabled()) {
                         result.success(false)
                     } else {
+                        var requestId: String? = null
                         try {
                             val values = call.arguments as? Map<*, *>
                                 ?: throw IllegalArgumentException("Missing legacy session configuration.")
                             val jsonValues = values.entries.associate { it.key.toString() to it.value }
+                            val rawConfig = JSONObject(jsonValues).toString()
+                            val id = UUID.randomUUID().toString()
+                            requestId = id
+                            val timeout = Runnable {
+                                completeLegacyTestStart(
+                                    id,
+                                    "انتهت مهلة انتظار قبول خدمة اختبار WebView لإعدادات العملية."
+                                )
+                            }
+                            pendingLegacyStartResults[id] = result
+                            pendingLegacyStartTimeouts[id] = timeout
+                            mainHandler.postDelayed(timeout, LEGACY_START_ACK_TIMEOUT_MS)
+
                             val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
                                 action = LegacyVoucherTestService.ACTION_START
-                                putExtra(
-                                    LegacyVoucherTestService.EXTRA_CONFIG,
-                                    JSONObject(jsonValues).toString()
-                                )
+                                putExtra(LegacyVoucherTestService.EXTRA_CONFIG, rawConfig)
+                                putExtra(LegacyVoucherTestService.EXTRA_START_REQUEST_ID, id)
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 startForegroundService(intent)
                             } else {
                                 startService(intent)
                             }
-                            result.success(true)
                         } catch (error: Exception) {
-                            result.error(
-                                "legacy_test_start_failed",
-                                error.message ?: "Could not start the legacy WebView engine.",
-                                null
-                            )
+                            val safeMessage = "تعذر إرسال طلب تشغيل محرك WebView إلى Android."
+                            if (requestId != null) {
+                                completeLegacyTestStart(requestId, safeMessage)
+                            } else {
+                                result.error("legacy_test_start_failed", safeMessage, null)
+                            }
                         }
                     }
                 }

@@ -88,6 +88,7 @@ class LegacyVoucherTestService : Service() {
         const val ACTION_RESUME = "com.m5ham3d.wificard.LEGACY_TEST_RESUME"
         const val ACTION_CANCEL = "com.m5ham3d.wificard.LEGACY_TEST_CANCEL"
         const val EXTRA_CONFIG = "legacy_test_config"
+        const val EXTRA_START_REQUEST_ID = "legacy_test_start_request_id"
         private const val CHANNEL_ID = "wifi_card_verification"
         private const val NOTIFICATION_ID = 7358
         private const val CALLBACK_CHANNEL = "wifi_card/legacy_test_callbacks"
@@ -195,8 +196,19 @@ class LegacyVoucherTestService : Service() {
                 updateNotification("cancelling")
             }
             ACTION_START -> {
-                if (runJob?.isActive == true) return START_NOT_STICKY
+                val requestId = intent.getStringExtra(EXTRA_START_REQUEST_ID)
+                if (runJob?.isActive == true) {
+                    MainActivity.completeLegacyTestStart(
+                        requestId,
+                        "توجد عملية اختبار WebView نشطة بالفعل."
+                    )
+                    return START_NOT_STICKY
+                }
                 val raw = intent.getStringExtra(EXTRA_CONFIG) ?: run {
+                    MainActivity.completeLegacyTestStart(
+                        requestId,
+                        "وصل طلب تشغيل محرك WebView من دون إعدادات العملية."
+                    )
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -204,6 +216,10 @@ class LegacyVoucherTestService : Service() {
                     parseConfig(raw)
                 } catch (error: Exception) {
                     LegacyLog.e(error, "Invalid legacy test session configuration")
+                    MainActivity.completeLegacyTestStart(
+                        requestId,
+                        "رفض محرك WebView إعدادات الجلسة. تحقق من ملف الراوتر ودفعة البطاقات ثم أعد المحاولة."
+                    )
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -218,11 +234,22 @@ class LegacyVoucherTestService : Service() {
                 currentLabel = null
                 lastMessage = null
                 finalState = "running"
-                startForeground(NOTIFICATION_ID, buildNotification("running"))
+                try {
+                    startForeground(NOTIFICATION_ID, buildNotification("running"))
+                } catch (error: Exception) {
+                    LegacyLog.e(error, "Unable to promote the legacy test service to foreground")
+                    MainActivity.completeLegacyTestStart(
+                        requestId,
+                        "تعذر تشغيل خدمة الاختبار في Android. تحقق من صلاحية الإشعارات ثم أعد المحاولة."
+                    )
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 publish("running")
                 runJob = serviceScope.launch {
                     runSession(parsed)
                 }
+                MainActivity.completeLegacyTestStart(requestId)
             }
         }
         return START_NOT_STICKY

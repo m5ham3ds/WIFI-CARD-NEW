@@ -244,10 +244,6 @@ class LegacyVoucherTestEngine {
     if (!notificationPermission) {
       throw StateError('يجب السماح بإشعارات الاختبار قبل بدء الجلسة.');
     }
-    await _repository.updateSessionState(
-      sessionId: sessionId,
-      state: 'running',
-    );
     final started = await _methods.invokeMethod<bool>('start', config) ?? false;
     if (!started) {
       await _repository.updateSessionState(
@@ -255,8 +251,12 @@ class LegacyVoucherTestEngine {
         state: 'failed',
         message: 'تعذر تشغيل خدمة اختبار WebView في Android.',
       );
-      throw StateError('تعذر تشغيل محرك الاختبار في Android.');
+      throw StateError('رفض Android بدء محرك الاختبار. تحقق من صلاحية الإشعارات وحاول مجدداً.');
     }
+    await _repository.updateSessionState(
+      sessionId: sessionId,
+      state: 'running',
+    );
     _publish(LegacyTestProgress(
       sessionId: sessionId,
       status: 'running',

@@ -566,7 +566,9 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         _showMessage(
           error is StateError || error is FormatException
               ? error.toString().replaceFirst('Bad state: ', '')
-              : strings.generationFailed,
+              : error is PlatformException && (error.message?.trim().isNotEmpty ?? false)
+                  ? error.message!.trim()
+                  : strings.generationFailed,
           error: true,
         );
       }
