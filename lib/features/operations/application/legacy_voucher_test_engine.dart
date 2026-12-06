@@ -295,7 +295,7 @@ class LegacyVoucherTestEngine {
     _disposed = true;
     await _eventSubscription?.cancel();
     _eventSubscription = null;
-    await _callbacks.setMethodCallHandler(null);
+    _callbacks.setMethodCallHandler(null);
     await _progress.close();
   }
 }
