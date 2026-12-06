@@ -29,7 +29,7 @@ class DataManagementService {
       final activeLegacy = await txn.query(
         'legacy_test_sessions',
         columns: ['id'],
-        where: "status IN ('queued', 'running', 'paused', 'waiting_wifi')",
+        where: "status IN ('queued', 'running', 'paused', 'waiting_wifi', 'cancelling')",
         limit: 1,
       );
       if (activeOperations.isNotEmpty ||
