@@ -91,7 +91,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           value: summary == null
                               ? '—'
                               : summary.availableVouchers.toString(),
-                          accent: AppPalette.successDark,
+                          accent: colors.primary,
                         ),
                       ),
                       SizedBox(
@@ -102,7 +102,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           value: summary == null
                               ? '—'
                               : summary.openOperations.toString(),
-                          accent: AppPalette.networkErrorDark,
+                          accent: colors.primary,
                         ),
                       ),
                       SizedBox(
@@ -113,7 +113,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           value: summary == null
                               ? '—'
                               : summary.auditEvents.toString(),
-                          accent: AppPalette.warningDark,
+                          accent: colors.primary,
                         ),
                       ),
                     ],
@@ -154,7 +154,7 @@ class _DashboardPageState extends State<DashboardPage> {
             icon: Icons.confirmation_number_rounded,
             title: strings.manageVouchers,
             subtitle: strings.manageVouchersSubtitle,
-            accent: AppPalette.successDark,
+            accent: colors.primary,
             onTap: () => widget.onOpenSection(2),
           ),
           const SizedBox(height: 24),
@@ -176,7 +176,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     color: colors.surface,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+                      color: colors.outlineVariant,
                     ),
                   ),
                   child: Row(
@@ -218,10 +218,10 @@ class _DashboardPageState extends State<DashboardPage> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: isDark ? AppPalette.darkSurfaceRaised : AppPalette.lightSurfaceRaised,
+              color: colors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+                color: colors.outlineVariant,
               ),
             ),
             child: Row(
@@ -282,15 +282,15 @@ class _WelcomePanel extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppPalette.darkSurface,
-            AppPalette.darkSurfaceRaised,
-            AppPalette.brandSignalRed.withAlpha(35),
+            colors.surface,
+            colors.surfaceContainerLow,
+            colors.primary.withAlpha(35),
           ],
         ),
-        border: Border.all(color: AppPalette.darkBorder),
+        border: Border.all(color: colors.outlineVariant),
         boxShadow: [
           BoxShadow(
-            color: AppPalette.brandSignalRed.withAlpha(24),
+            color: colors.primary.withAlpha(24),
             blurRadius: 26,
             offset: const Offset(0, 10),
           ),
@@ -301,12 +301,12 @@ class _WelcomePanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.wifi_tethering_rounded, color: AppPalette.brandSignalRed),
+              Icon(Icons.wifi_tethering_rounded, color: colors.primary),
               const SizedBox(width: 8),
               Text(
                 label,
-                style: const TextStyle(
-                  color: Color(0xFFFF8A8F),
+                style: TextStyle(
+                  color: colors.primary,
                   fontSize: 11,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.1,
@@ -316,7 +316,7 @@ class _WelcomePanel extends StatelessWidget {
               Container(
                 width: 8,
                 height: 8,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: AppPalette.successDark,
                   shape: BoxShape.circle,
                 ),
@@ -327,7 +327,7 @@ class _WelcomePanel extends StatelessWidget {
           Text(
             title,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
+                  color: colors.onSurface,
                   fontWeight: FontWeight.w900,
                   height: 1.25,
                 ),
@@ -336,7 +336,7 @@ class _WelcomePanel extends StatelessWidget {
           Text(
             description,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFFBCC8DC),
+                  color: colors.onSurfaceVariant,
                   height: 1.55,
                 ),
           ),
@@ -348,7 +348,7 @@ class _WelcomePanel extends StatelessWidget {
               Text(
                 'OFFLINE-FIRST',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Colors.white,
+                      color: colors.onSurface,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1,
                     ),
@@ -385,7 +385,7 @@ class _MetricCard extends StatelessWidget {
         color: colors.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+          color: colors.outlineVariant,
         ),
       ),
       child: Column(
@@ -452,9 +452,7 @@ class _SectionAction extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? AppPalette.darkBorder
-                  : AppPalette.lightBorder,
+              color: colors.outlineVariant,
             ),
           ),
           child: Row(
@@ -548,7 +546,7 @@ class _ActivityEntry extends StatelessWidget {
         color: colors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+          color: colors.outlineVariant,
         ),
       ),
       child: Row(

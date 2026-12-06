@@ -145,7 +145,9 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  if (_pinVisible && widget.service.isBiometricEnabled) ...[
+                  if (_pinVisible &&
+                      widget.service.isBiometricEnabled &&
+                      widget.service.biometricFailureCount < 3) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(

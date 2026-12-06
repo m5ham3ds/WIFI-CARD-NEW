@@ -64,9 +64,6 @@ class AppLockService extends ChangeNotifier {
         await _storage.delete(key: _biometricKey);
         await _storage.delete(key: _biometricFailuresKey);
         _biometricFailureCount = 0;
-      } else if (_biometricEnabled && _biometricFailureCount >= 3) {
-        await _storage.delete(key: _biometricKey);
-        _biometricEnabled = false;
       }
       _locked = _enabled;
     } catch (_) {
@@ -150,6 +147,9 @@ class AppLockService extends ChangeNotifier {
     if (!_ready || !_available || !_enabled || !_biometricEnabled) {
       return BiometricUnlockResult.unavailable;
     }
+    if (_biometricFailureCount >= 3) {
+      return BiometricUnlockResult.pinRequired;
+    }
 
     try {
       final response = await _biometricChannel.invokeMapMethod<String, dynamic>(
@@ -196,10 +196,11 @@ class AppLockService extends ChangeNotifier {
 
   Future<BiometricUnlockResult> _switchToPin() async {
     try {
-      await _storage.delete(key: _biometricKey);
+      // Keep the user's biometric preference enabled. Three failures select PIN
+      // for this unlock only; biometrics remain available on the next lock cycle.
       await _storage.write(key: _biometricFailuresKey, value: '3');
       _biometricFailureCount = 3;
-      _biometricEnabled = false;
+      _biometricEnabled = true;
       notifyListeners();
       return BiometricUnlockResult.pinRequired;
     } catch (_) {
@@ -270,7 +271,11 @@ class AppLockService extends ChangeNotifier {
       }
 
       await _write(_PinRecord(r.salt, r.hash, 0, null));
-      if (unlock) _locked = false;
+      if (unlock) {
+        _locked = false;
+        await _storage.delete(key: _biometricFailuresKey);
+        _biometricFailureCount = 0;
+      }
       notifyListeners();
       return PinResult.success;
     } catch (_) {

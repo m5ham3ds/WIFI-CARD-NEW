@@ -98,7 +98,7 @@ class _VerificationSessionsPageState extends State<VerificationSessionsPage> {
     if (progress == null) {
       return _busy
           ? Theme.of(context).colorScheme.primary
-          : AppPalette.darkTextMuted;
+          : Theme.of(context).colorScheme.onSurfaceVariant;
     }
     return switch (progress.state) {
       VerificationExecutionState.running => AppPalette.successDark,
@@ -190,10 +190,10 @@ class _LegacyTestStatusPanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppPalette.darkSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: busy ? AppPalette.brandSignalRed : AppPalette.darkBorder,
+          color: busy ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant,
           width: busy ? 1.5 : 1,
         ),
       ),
@@ -245,8 +245,8 @@ class _LegacyTestStatusPanel extends StatelessWidget {
                         textAlign: TextAlign.end,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                         ),
@@ -266,7 +266,7 @@ class _LegacyTestStatusPanel extends StatelessWidget {
                       child: CircularProgressIndicator(
                         value: progress == null ? 0 : ratio,
                         strokeWidth: 4,
-                        backgroundColor: AppPalette.darkBorder,
+                        backgroundColor: Theme.of(context).colorScheme.outlineVariant,
                         color: statusColor,
                       ),
                     ),
@@ -285,7 +285,7 @@ class _LegacyTestStatusPanel extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: progress == null ? 0 : ratio,
                     minHeight: 6,
-                    backgroundColor: const Color(0xFF141A28),
+                    backgroundColor: const Theme.of(context).colorScheme.surfaceContainerHighest,
                     color: statusColor,
                   ),
                 ),
@@ -298,8 +298,8 @@ class _LegacyTestStatusPanel extends StatelessWidget {
                   textAlign: TextAlign.end,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppPalette.darkTextSecondary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     fontFamily: 'monospace',
@@ -364,10 +364,10 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(1),
       decoration: BoxDecoration(
-        color: AppPalette.darkSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: busy ? statusColor : AppPalette.darkBorder,
+          color: busy ? statusColor : Theme.of(context).colorScheme.outlineVariant,
           width: busy ? 1.5 : 1,
         ),
       ),
@@ -377,10 +377,10 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: const BoxDecoration(
-                color: Color(0xFF0C101A),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
                 border: Border(
-                  bottom: BorderSide(color: AppPalette.darkBorder),
+                  bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
               ),
               child: Row(
@@ -406,7 +406,7 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
                   Text(
                     strings.testPreviewTitle,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: Colors.white,
+                          color: Theme.of(context).colorScheme.onSurface,
                           fontWeight: FontWeight.w800,
                         ),
                   ),
@@ -418,7 +418,7 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
             Expanded(
               child: Container(
                 width: double.infinity,
-                color: const Color(0xFF070A12),
+                color: const Theme.of(context).colorScheme.surfaceContainerLowest,
                 padding: const EdgeInsets.all(22),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -427,13 +427,13 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
                       width: 68,
                       height: 68,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF111827),
+                        color: const Theme.of(context).colorScheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppPalette.darkBorder),
+                        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.web_asset_off_rounded,
-                        color: Color(0xFF64748B),
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         size: 34,
                       ),
                     ),
@@ -441,8 +441,8 @@ class _LegacyTestPreviewPanel extends StatelessWidget {
                     Text(
                       strings.testPreviewUnavailable,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xFFCBD5E1),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                       ),

@@ -117,7 +117,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
         'partial' => AppPalette.warningDark,
         'failed' => Theme.of(context).colorScheme.error,
         'cancelled' => Theme.of(context).colorScheme.onSurfaceVariant,
-        _ => AppPalette.darkTextMuted,
+        _ => Theme.of(context).colorScheme.onSurfaceVariant,
       };
 
   @override
@@ -150,25 +150,25 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                   width: double.infinity,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF090D15),
+                    color: Theme.of(context).colorScheme.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppPalette.darkBorder),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                   ),
                   child: Column(
                     children: [
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                        color: AppPalette.darkSurface,
+                        color: Theme.of(context).colorScheme.surface,
                         child: Row(
                           children: [
-                            const Icon(Icons.language_rounded, color: AppPalette.brandSignalRed, size: 18),
+                            Icon(Icons.language_rounded, color: Theme.of(context).colorScheme.primary, size: 18),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 strings.legacyTestPreviewTitle,
                                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                      color: Colors.white,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                       fontWeight: FontWeight.w800,
                                     ),
                               ),
@@ -203,7 +203,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                     children: [
                                       Icon(
                                         active ? Icons.public_rounded : Icons.web_asset_off_rounded,
-                                        color: AppPalette.darkTextMuted,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                                         size: 42,
                                       ),
                                       const SizedBox(height: 10),
@@ -211,7 +211,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                         active ? strings.legacyTestPreviewWaiting : strings.legacyTestNoActiveSession,
                                         textAlign: TextAlign.center,
                                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                              color: AppPalette.darkTextSecondary,
+                                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                                             ),
                                       ),
                                     ],
@@ -244,9 +244,9 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                   height: 132,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
-                    color: AppPalette.darkSurface,
+                    color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppPalette.darkBorder),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -254,7 +254,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                       Text(
                         strings.legacyTestResultsTitle,
                         style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: Colors.white,
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontWeight: FontWeight.w900,
                             ),
                       ),
@@ -298,8 +298,8 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                 item.message,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppPalette.darkTextSecondary,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   fontSize: 11,
                                 ),
                               ),
@@ -396,10 +396,10 @@ class _LegacyTestStatusCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppPalette.darkSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: active ? AppPalette.brandSignalRed : AppPalette.darkBorder,
+          color: active ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant,
           width: active ? 1.5 : 1,
         ),
       ),
@@ -429,7 +429,7 @@ class _LegacyTestStatusCard extends StatelessWidget {
                     Text(
                       strings.testStatusTitle,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: AppPalette.darkTextSecondary,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                     const SizedBox(height: 3),
@@ -449,7 +449,7 @@ class _LegacyTestStatusCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppPalette.darkTextSecondary,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                               height: 1.3,
                             ),
                       ),
@@ -464,14 +464,14 @@ class _LegacyTestStatusCard extends StatelessWidget {
                 child: CustomPaint(
                   painter: _LegacyTestProgressPainter(
                     progress: ratio,
-                    trackColor: AppPalette.darkBorder,
+                    trackColor: Theme.of(context).colorScheme.outlineVariant,
                     progressColor: colors.primary,
                   ),
                   child: Center(
                     child: Text(
                       '${(ratio * 100).round()}%',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
                         fontFamily: 'monospace',
@@ -492,7 +492,7 @@ class _LegacyTestStatusCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: ratio,
                     minHeight: 7,
-                    backgroundColor: const Color(0xFF161E2E),
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     color: statusColor,
                   ),
                 ),
@@ -506,7 +506,7 @@ class _LegacyTestStatusCard extends StatelessWidget {
                   textDirection: progress.currentCard.isNotEmpty ? TextDirection.ltr : null,
                   textAlign: TextAlign.end,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppPalette.darkTextSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w700,
                       ),
                 ),

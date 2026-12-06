@@ -427,9 +427,7 @@ class SettingsPage extends StatelessWidget {
                   color: colors.surface,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? AppPalette.darkBorder
-                        : AppPalette.lightBorder,
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
                 ),
                 child: Row(
@@ -492,10 +490,10 @@ class _SettingsGroup extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+          color: Theme.of(context).colorScheme.outlineVariant,
         ),
         boxShadow: isDark
             ? const []
@@ -529,7 +527,7 @@ class _SettingsGroup extends StatelessWidget {
           const SizedBox(height: 12),
           Divider(
             height: 1,
-            color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+            color: Theme.of(context).colorScheme.outlineVariant,
           ),
           const SizedBox(height: 10),
           child,

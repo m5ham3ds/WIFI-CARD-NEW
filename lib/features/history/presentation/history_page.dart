@@ -262,13 +262,13 @@ class _HistoryStatCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minWidth: 130, minHeight: 82),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-    decoration: BoxDecoration(color: AppPalette.darkSurface, borderRadius: BorderRadius.circular(14), border: Border.all(color: color.withAlpha(110))),
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: color.withAlpha(110))),
     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
       Icon(icon, color: color, size: 16),
       const SizedBox(height: 5),
       Text(value, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
       const SizedBox(height: 3),
-      Text(title, maxLines: 2, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9)),
+      Text(title, maxLines: 2, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 9)),
     ]),
   );
 }
@@ -285,7 +285,7 @@ class _SessionHistoryCard extends StatelessWidget {
     final color = _sessionStatusColor(context, session.status);
     final id = session.id.length > 8 ? session.id.substring(0, 8) : session.id;
     return Material(
-      color: AppPalette.darkSurface,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -294,16 +294,16 @@ class _SessionHistoryCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: session.status == VerificationSessionStatus.running ? AppPalette.brandSignalRed : AppPalette.darkBorder),
+            border: Border.all(color: session.status == VerificationSessionStatus.running ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant),
           ),
           child: Column(children: [
             Row(children: [
               _HistoryChip(label: _sessionStatusLabel(s, session.status), color: color),
               const Spacer(),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('Session #${id}', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w900)),
+                Text('Session #${id}', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 3),
-                Text(_dateLabel(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppPalette.darkTextSecondary, fontFamily: 'monospace')),
+                Text(_dateLabel(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontFamily: 'monospace')),
               ]),
             ]),
             const SizedBox(height: 10),
@@ -336,7 +336,7 @@ class _SessionCount extends StatelessWidget {
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
     Text('$value', style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
     const SizedBox(width: 4),
-    Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9)),
+    Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 9)),
   ]);
 }
 
@@ -393,11 +393,11 @@ class _SessionHistoryDetailState extends State<_SessionHistoryDetail> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: AppPalette.darkSurface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppPalette.darkBorder)),
+                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Text('Session #${id}', textAlign: TextAlign.end, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w900)),
+                      Text('Session #${id}', textAlign: TextAlign.end, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 5),
-                      Text(widget.routerName, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFF94A3B8))),
+                      Text(widget.routerName, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Theme.of(context).colorScheme.onSurfaceVariant)),
                       const SizedBox(height: 10),
                       _HistoryChip(label: _sessionStatusLabel(s, widget.session.status), color: _sessionStatusColor(context, widget.session.status)),
                       const Divider(height: 20),
@@ -405,7 +405,7 @@ class _SessionHistoryDetailState extends State<_SessionHistoryDetail> {
                         _HistorySummaryChip(s.verificationValid, widget.session.validCount, AppPalette.successDark),
                         _HistorySummaryChip(s.verificationInvalid, widget.session.invalidCount, AppPalette.failure),
                         _HistorySummaryChip(s.verificationSuspended, widget.session.suspendedCount, AppPalette.warningDark),
-                        _HistorySummaryChip(s.verificationResultUnknown, widget.session.unknownCount, AppPalette.darkTextSecondary),
+                        _HistorySummaryChip(s.verificationResultUnknown, widget.session.unknownCount, Theme.of(context).colorScheme.onSurfaceVariant),
                       ]),
                     ]),
                   ),
@@ -454,7 +454,7 @@ class _SessionResultCard extends StatelessWidget {
     final color = _itemStatusColor(context, item.status);
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(color: AppPalette.darkSurface, borderRadius: BorderRadius.circular(15), border: Border.all(color: color.withAlpha(90))),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(15), border: Border.all(color: color.withAlpha(90))),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(_itemStatusIcon(item.status), color: color, size: 20),
         const SizedBox(width: 10),
@@ -462,14 +462,14 @@ class _SessionResultCard extends StatelessWidget {
           Row(children: [
             _HistoryChip(label: _itemStatusLabel(s, item.status), color: color),
             const Spacer(),
-            Text(item.maskedCode, textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
+            Text(item.maskedCode, textDirection: TextDirection.ltr, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
           ]),
           if (item.safeMessage.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(item.safeMessage, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Color(0xFF94A3B8))),
+            Text(item.safeMessage, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: const Theme.of(context).colorScheme.onSurfaceVariant)),
           ],
           const SizedBox(height: 6),
-          Text(_dateLabel(item.verifiedAt), textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: const Color(0xFF64748B), fontFamily: 'monospace')),
+          Text(_dateLabel(item.verifiedAt), textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: const Theme.of(context).colorScheme.onSurfaceVariant, fontFamily: 'monospace')),
         ])),
       ]),
     );
@@ -548,8 +548,8 @@ class _HistoryCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(17),
             border: Border.all(
               color: Theme.of(context).brightness == Brightness.dark
-                  ? AppPalette.darkBorder
-                  : AppPalette.lightBorder,
+                  ? Theme.of(context).colorScheme.outlineVariant
+                  : Theme.of(context).colorScheme.outlineVariant,
             ),
           ),
           child: Row(

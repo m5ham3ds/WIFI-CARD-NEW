@@ -221,7 +221,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
               return Material(
                 color: selected
                     ? Theme.of(context).colorScheme.primary.withAlpha(24)
-                    : AppPalette.darkSurfaceRaised,
+                    : Theme.of(context).colorScheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
@@ -233,7 +233,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                       border: Border.all(
                         color: selected
                             ? Theme.of(context).colorScheme.primary
-                            : AppPalette.darkBorder,
+                            : Theme.of(context).colorScheme.outlineVariant,
                       ),
                     ),
                     child: Row(
@@ -664,7 +664,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
         children: [
           Material(
-            color: AppPalette.darkSurface,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(18),
             child: InkWell(
               onTap: _refreshWifi,
@@ -700,7 +700,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                           Text(
                             strings.homeConnectionStatus,
                             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: AppPalette.darkTextSecondary,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -718,7 +718,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: AppPalette.darkTextSecondary,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   height: 1.35,
                                 ),
                           ),
@@ -750,9 +750,9 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      color: AppPalette.darkSurfaceRaised,
+                      color: Theme.of(context).colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppPalette.darkBorder),
+                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                     ),
                     child: Row(
                       children: [
@@ -787,9 +787,9 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                   Container(
                     padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 12, 5),
                     decoration: BoxDecoration(
-                      color: AppPalette.darkSurfaceRaised,
+                      color: Theme.of(context).colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppPalette.darkBorder),
+                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                     ),
                     child: Row(
                       children: [
@@ -811,7 +811,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                             textAlign: TextAlign.end,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                   fontFamily: 'monospace',
-                                  color: const Color(0xFFCBD5E1),
+                                  color: Theme.of(context).colorScheme.onSurface,
                                 ),
                           ),
                         ),
@@ -1050,14 +1050,10 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
               constraints: const BoxConstraints(minHeight: 112),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xFF05080E)
-                    : AppPalette.lightSurfaceRaised,
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF141A28)
-                      : AppPalette.lightBorder,
+                  color: Theme.of(context).colorScheme.outlineVariant,
                 ),
               ),
               child: summary == null || summary.recentActivity.isEmpty
@@ -1129,7 +1125,7 @@ class _HomeSessionProgressPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppPalette.darkSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.primary.withAlpha(150), width: 1.4),
       ),
@@ -1151,7 +1147,7 @@ class _HomeSessionProgressPanel extends StatelessWidget {
                 child: Text(
                   strings.homeSessionProgress,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontWeight: FontWeight.w900,
                       ),
                 ),
@@ -1171,7 +1167,7 @@ class _HomeSessionProgressPanel extends StatelessWidget {
             status,
             textAlign: TextAlign.end,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppPalette.darkTextSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
                 ),
           ),
@@ -1181,7 +1177,7 @@ class _HomeSessionProgressPanel extends StatelessWidget {
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 8,
-              backgroundColor: const Color(0xFF161E2E),
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
               color: colors.primary,
             ),
           ),
@@ -1196,7 +1192,7 @@ class _HomeSessionProgressPanel extends StatelessWidget {
             ),
             textAlign: TextAlign.end,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppPalette.darkTextSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
           ),
           if (runtime.message.isNotEmpty) ...[
@@ -1330,9 +1326,9 @@ class _HomeStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: AppPalette.darkSurfaceRaised,
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: AppPalette.darkBorder),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1432,9 +1428,9 @@ class _LegacyGenerationField extends StatelessWidget {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: AppPalette.darkSurfaceRaised,
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppPalette.darkBorder),
+                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
                 child: Icon(icon, color: colors.primary, size: 15),
               ),

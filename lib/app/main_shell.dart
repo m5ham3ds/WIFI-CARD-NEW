@@ -73,6 +73,7 @@ class _MainShellState extends State<MainShell> {
   // Primary destinations deliberately mirror the legacy app:
   // Home, Test, History, Settings.
   int _selectedIndex = 0;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   void _selectTab(int index) {
     if (index < 0 || index > 3 || index == _selectedIndex) return;
@@ -349,18 +350,17 @@ class _MainShellState extends State<MainShell> {
     required VoidCallback onTap,
   }) {
     final colors = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = colors.primary;
     final borderColor = selected
         ? accent
         : isExit
-            ? AppPalette.failure.withAlpha(100)
-            : (isDark ? const Color(0xFF182030) : AppPalette.lightBorder);
+            ? colors.error.withAlpha(100)
+            : colors.outlineVariant;
     final backgroundColor = selected
-        ? accent.withAlpha(isDark ? 28 : 18)
+        ? accent.withAlpha(Theme.of(context).brightness == Brightness.dark ? 28 : 18)
         : isExit
-            ? (isDark ? const Color(0xFF220307) : AppPalette.failure.withAlpha(10))
-            : (isDark ? const Color(0xFF0E131E) : AppPalette.lightSurface);
+            ? colors.error.withAlpha(12)
+            : colors.surfaceContainerLow;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -388,19 +388,17 @@ class _MainShellState extends State<MainShell> {
                     color: selected
                         ? accent
                         : isExit
-                            ? AppPalette.failure.withAlpha(24)
-                            : (isDark
-                                ? const Color(0xFF182032)
-                                : AppPalette.lightSurfaceRaised),
+                            ? colors.error.withAlpha(24)
+                            : colors.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     icon,
                     size: 20,
                     color: selected
-                        ? Colors.white
+                        ? colors.onPrimary
                         : isExit
-                            ? AppPalette.failure
+                            ? colors.error
                             : colors.onSurfaceVariant,
                   ),
                 ),
@@ -440,7 +438,7 @@ class _MainShellState extends State<MainShell> {
                       ? Icons.chevron_left_rounded
                       : Icons.chevron_right_rounded,
                   size: 16,
-                  color: selected ? Colors.white : AppPalette.darkTextMuted,
+                  color: selected ? colors.onPrimary : colors.onSurfaceVariant,
                 ),
               ],
             ),
@@ -497,7 +495,23 @@ class _MainShellState extends State<MainShell> {
       _buildSettingsPage(),
     ];
 
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        final scaffold = _scaffoldKey.currentState;
+        if (scaffold?.isEndDrawerOpen ?? false) {
+          scaffold?.closeEndDrawer();
+          return;
+        }
+        if (_selectedIndex != 0) {
+          _selectTab(0);
+          return;
+        }
+        _confirmExit(strings);
+      },
+      child: Scaffold(
+      key: _scaffoldKey,
       endDrawer: _buildDrawer(strings),
       endDrawerEnableOpenDragGesture: true,
       body: SafeArea(
@@ -543,6 +557,7 @@ class _MainShellState extends State<MainShell> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

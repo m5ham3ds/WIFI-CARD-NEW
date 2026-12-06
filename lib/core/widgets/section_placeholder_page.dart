@@ -35,8 +35,8 @@ class SectionPlaceholderPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: isDark
-                    ? const Color(0xFF1E283C)
-                    : const Color(0xFFCBD5E1),
+                    ? Theme.of(context).colorScheme.outlineVariant
+                    : Theme.of(context).colorScheme.outlineVariant,
               ),
             ),
             child: Column(

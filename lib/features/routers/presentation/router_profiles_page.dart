@@ -351,18 +351,18 @@ class _RouterProfileCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: profile.isDefault
-              ? AppPalette.brandSignalRed
-              : (isDark ? AppPalette.darkBorder : AppPalette.lightBorder),
+              ? Theme.of(context).colorScheme.primary
+              : (Theme.of(context).colorScheme.outlineVariant),
           width: profile.isDefault ? 1.5 : 1,
         ),
         boxShadow: profile.isDefault
             ? [
                 BoxShadow(
-                  color: AppPalette.brandSignalRed.withAlpha(18),
+                  color: Theme.of(context).colorScheme.primary.withAlpha(18),
                   blurRadius: 14,
                   spreadRadius: 1,
                 ),
@@ -405,15 +405,15 @@ class _RouterProfileCard extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: const Color(0x1FFF1E27),
+                  color: Theme.of(context).colorScheme.primary.withAlpha(18),
                   borderRadius: BorderRadius.circular(13),
                   border: Border.all(
-                    color: AppPalette.brandSignalRed.withAlpha(95),
+                    color: Theme.of(context).colorScheme.primary.withAlpha(95),
                   ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.router_rounded,
-                  color: AppPalette.brandSignalRed,
+                  color: Theme.of(context).colorScheme.primary,
                   size: 24,
                 ),
               ),
@@ -424,11 +424,11 @@ class _RouterProfileCard extends StatelessWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 8, 5),
             decoration: BoxDecoration(
               color: isDark
-                  ? const Color(0xFF070A10)
-                  : AppPalette.lightSurfaceRaised,
+                  ? Theme.of(context).colorScheme.surfaceContainerLowest
+                  : Theme.of(context).colorScheme.surfaceContainerLow,
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: isDark ? const Color(0xFF161E2E) : AppPalette.lightBorder,
+                color: Theme.of(context).colorScheme.outlineVariant,
               ),
             ),
             child: Row(
@@ -463,9 +463,9 @@ class _RouterProfileCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 7),
-                const Icon(
+                Icon(
                   Icons.language_rounded,
-                  color: AppPalette.brandSignalRed,
+                  color: Theme.of(context).colorScheme.primary,
                   size: 18,
                 ),
               ],
@@ -480,7 +480,7 @@ class _RouterProfileCard extends StatelessWidget {
               if (profile.isDefault)
                 _StatusChip(
                   label: strings.routerDefaultBadge,
-                  color: AppPalette.successDark,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               _StatusChip(
                 label: profile.isActive ? strings.active : strings.inactive,
@@ -508,7 +508,7 @@ class _RouterProfileCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          Divider(height: 1, color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder),
+          Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -531,7 +531,7 @@ class _RouterProfileCard extends StatelessWidget {
                 TextButton.icon(
                   onPressed: busy ? null : onMakeDefault,
                   style: TextButton.styleFrom(
-                    foregroundColor: AppPalette.brandSignalRed,
+                    foregroundColor: Theme.of(context).colorScheme.primary,
                     textStyle: const TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
@@ -550,8 +550,8 @@ class _RouterProfileCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: busy ? null : onEdit,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF2979FF),
-                    side: const BorderSide(color: Color(0x662979FF)),
+                    foregroundColor: Theme.of(context).colorScheme.primary,
+                    side: BorderSide(color: Theme.of(context).colorScheme.primary.withAlpha(102)),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(11),
                     ),
@@ -631,10 +631,10 @@ class _RouterFormSection extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: isDark ? AppPalette.darkSurface : AppPalette.lightSurface,
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark ? AppPalette.darkBorder : AppPalette.lightBorder,
+          color: Theme.of(context).colorScheme.outlineVariant,
         ),
       ),
       child: Column(
@@ -926,9 +926,9 @@ class _RouterProfileEditorDialogState
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        toolbarHeight: 74,
-        backgroundColor: AppPalette.darkSurface,
-        foregroundColor: Colors.white,
+        toolbarHeight: 72,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
         leading: IconButton(
           tooltip: strings.cancel,
@@ -948,8 +948,8 @@ class _RouterProfileEditorDialogState
             const SizedBox(height: 2),
             Text(
               strings.routerProfilesTitle,
-              style: const TextStyle(
-                color: Color(0xFF94A3B8),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 10,
               ),
             ),
@@ -1008,7 +1008,7 @@ class _RouterProfileEditorDialogState
                           onSelected: (_) => setState(() {
                             _protocol = RouterProtocol.https;
                           }),
-                          selectedColor: AppPalette.brandSignalRed.withAlpha(28),
+                          selectedColor: Theme.of(context).colorScheme.primary.withAlpha(28),
                         ),
                       ),
                       const SizedBox(width: 9),
@@ -1019,7 +1019,7 @@ class _RouterProfileEditorDialogState
                           onSelected: (_) => setState(() {
                             _protocol = RouterProtocol.http;
                           }),
-                          selectedColor: AppPalette.brandSignalRed.withAlpha(28),
+                          selectedColor: Theme.of(context).colorScheme.primary.withAlpha(28),
                         ),
                       ),
                     ],
@@ -1273,9 +1273,9 @@ class _RouterProfileEditorDialogState
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           decoration: BoxDecoration(
-            color: AppPalette.darkSurface,
-            border: const Border(
-              top: BorderSide(color: AppPalette.darkBorder),
+            color: Theme.of(context).colorScheme.surface,
+            border: Border(
+              top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
             ),
           ),
           child: Row(
@@ -1284,9 +1284,9 @@ class _RouterProfileEditorDialogState
                 child: OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppPalette.brandSignalRed,
+                    foregroundColor: Theme.of(context).colorScheme.primary,
                     side: BorderSide(
-                      color: AppPalette.brandSignalRed.withAlpha(150),
+                      color: Theme.of(context).colorScheme.primary.withAlpha(150),
                     ),
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
@@ -1298,8 +1298,8 @@ class _RouterProfileEditorDialogState
                 child: FilledButton.icon(
                   onPressed: _submit,
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppPalette.brandSignalRed,
-                    foregroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                   icon: const Icon(Icons.save_rounded, size: 17),

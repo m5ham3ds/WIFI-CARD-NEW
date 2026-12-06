@@ -371,7 +371,7 @@ class LegacyVoucherTestService : Service() {
             if (!navigateAndWait(primary, session.router.getFullLoginUrl(), 15000L)) {
                 throw IllegalStateException("تعذر تحميل صفحة دخول الراوتر الأولية")
             }
-            if (!preflight(primary, session.router, strategy)) {
+            if (!preflightWithWifiRecovery(primary, session.router, strategy)) {
                 throw IllegalStateException("تعذر تأكيد تسجيل الخروج وجاهزية صفحة الدخول قبل بدء الاختبار")
             }
 
@@ -381,7 +381,7 @@ class LegacyVoucherTestService : Service() {
                     val webView = createWebView(session.router)
                     webViews.add(webView)
                     val loaded = navigateAndWait(webView, session.router.getFullLoginUrl(), 15000L)
-                    val ready = loaded && ensureFreshLoginPage(webView, session.router, strategy)
+                    val ready = loaded && ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)
                     if (!ready) {
                         destroyWebView(webView)
                         webViews.remove(webView)
@@ -646,7 +646,7 @@ class LegacyVoucherTestService : Service() {
             if (outcome.isSuccess && !outcome.isTwoDevicesSuccess) {
                 // Keep other workers blocked until logout and a fresh login page are verified.
                 lifecycleState = CardLifecycleState.LOGOUT_REQUESTED
-                if (!performLogoutAndWait(webView, session.router, strategy)) {
+                if (!performLogoutAndWaitWithWifiRecovery(webView, session.router, strategy)) {
                     aborted.set(true)
                     lastMessage = "تم حفظ النجاح، لكن تعذر تأكيد تسجيل الخروج وإعادة صفحة الدخول."
                     publish("failed", lastMessage)
@@ -712,7 +712,7 @@ class LegacyVoucherTestService : Service() {
         try {
             if (strategy === MotasemTestStrategy) {
                 // Motasem's session/status page has a portal-specific logout transition.
-                ready = preflight(triggerWebView, router, strategy)
+                ready = preflightWithWifiRecovery(triggerWebView, router, strategy)
             } else {
                 val dispatched = strategy.executePortalLogout(router, triggerWebView) { script ->
                     evaluateJsSafely(triggerWebView, script)
@@ -731,7 +731,7 @@ class LegacyVoucherTestService : Service() {
                 }
                 for (view in views) {
                     if (!awaitRunnable()) return false
-                    if (!ensureFreshLoginPage(view, router, strategy)) return false
+                    if (!ensureFreshLoginPageWithWifiRecovery(view, router, strategy)) return false
                 }
                 delay(500L)
                 ready = true
@@ -811,6 +811,26 @@ class LegacyVoucherTestService : Service() {
         }
     }
 
+    private suspend fun preflightWithWifiRecovery(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        while (!cancelled.get() && !aborted.get()) {
+            val generationBefore = wifiLossGeneration.get()
+            val wasDisconnected = !isWifiConnected()
+            if (!awaitRunnable()) return false
+            if (preflight(webView, router, strategy)) return true
+            val interrupted = wasDisconnected ||
+                wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted) return false
+            publish("waiting_wifi", "انقطع Wi-Fi أثناء التحقق الأولي؛ ستُستأنف تهيئة البوابة قبل بدء البطاقات.")
+            if (!awaitRunnable()) return false
+            delay(500L)
+        }
+        return false
+    }
+
     private suspend fun preflight(
         webView: WebView,
         router: LegacyRouterProfile,
@@ -832,7 +852,7 @@ class LegacyVoucherTestService : Service() {
             when (lastState) {
                 PreflightSessionState.LOGIN_PAGE_READY -> return true
                 PreflightSessionState.ACTIVE_SESSION -> {
-                    if (!performLogoutAndWait(webView, router, strategy)) {
+                    if (!performLogoutAndWaitWithWifiRecovery(webView, router, strategy)) {
                         delay(500L)
                         continue
                     }
@@ -876,6 +896,37 @@ class LegacyVoucherTestService : Service() {
             }
         }
         LegacyLog.w("Router preflight did not reach a confirmed login page. state=" + lastState.name)
+        return false
+    }
+
+    private suspend fun performLogoutAndWaitWithWifiRecovery(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        while (!cancelled.get() && !aborted.get()) {
+            val generationBefore = wifiLossGeneration.get()
+            val wasDisconnected = !isWifiConnected()
+            if (!awaitRunnable()) return false
+            // A Wi-Fi interruption may have completed logout on the router even
+            // though the original WebView callback was lost. Reconcile portal state
+            // before dispatching a second logout request.
+            val currentState = strategy.detectPreflightState(router, webView) { script ->
+                evaluateJsSafely(webView, script)
+            }
+            if (currentState == PreflightSessionState.LOGIN_PAGE_READY) return true
+            if (currentState == PreflightSessionState.LOGOUT_IN_PROGRESS &&
+                strategy === MotasemTestStrategy &&
+                advanceMotasemLogoutLanding(webView, router, strategy)
+            ) return true
+            if (performLogoutAndWait(webView, router, strategy)) return true
+            val interrupted = wasDisconnected ||
+                wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted) return false
+            publish("waiting_wifi", "انقطع Wi-Fi أثناء تسجيل الخروج؛ ستُستأنف خطوة إنهاء الجلسة الحالية.")
+            if (!awaitRunnable()) return false
+            delay(500L)
+        }
         return false
     }
 
@@ -955,6 +1006,26 @@ class LegacyVoucherTestService : Service() {
                 evaluateJsSafely(webView, script)
             } == PreflightSessionState.LOGIN_PAGE_READY) return true
             delay(250L)
+        }
+        return false
+    }
+
+    private suspend fun ensureFreshLoginPageWithWifiRecovery(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        while (!cancelled.get() && !aborted.get()) {
+            val generationBefore = wifiLossGeneration.get()
+            val wasDisconnected = !isWifiConnected()
+            if (!awaitRunnable()) return false
+            if (ensureFreshLoginPage(webView, router, strategy)) return true
+            val interrupted = wasDisconnected ||
+                wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted) return false
+            publish("waiting_wifi", "انقطع Wi-Fi أثناء تجهيز صفحة الدخول؛ ستبقى البطاقة الحالية بانتظار الاستعادة.")
+            if (!awaitRunnable()) return false
+            delay(350L)
         }
         return false
     }

@@ -13,7 +13,6 @@ abstract final class AppTheme {
     ).copyWith(
       primary: accent.color,
       onPrimary: onPrimary,
-      secondary: AppPalette.success,
       surface: AppPalette.lightSurface,
       onSurface: AppPalette.lightTextPrimary,
       outline: AppPalette.lightBorder,
@@ -24,6 +23,10 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: AppPalette.lightBackground,
       appBarTheme: const AppBarTheme(
+        toolbarHeight: 72,
+        centerTitle: false,
+        titleTextStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppPalette.lightTextPrimary),
+        iconTheme: IconThemeData(color: AppPalette.lightTextPrimary),
         backgroundColor: AppPalette.lightBackground,
         foregroundColor: AppPalette.lightTextPrimary,
         surfaceTintColor: Colors.transparent,
@@ -79,7 +82,6 @@ abstract final class AppTheme {
     ).copyWith(
       primary: accent.color,
       onPrimary: onPrimary,
-      secondary: AppPalette.successDark,
       surface: AppPalette.darkSurface,
       onSurface: AppPalette.darkTextPrimary,
       outline: AppPalette.darkBorder,
@@ -90,6 +92,10 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: AppPalette.darkBackground,
       appBarTheme: const AppBarTheme(
+        toolbarHeight: 72,
+        centerTitle: false,
+        titleTextStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: AppPalette.darkTextPrimary),
+        iconTheme: IconThemeData(color: AppPalette.darkTextPrimary),
         backgroundColor: AppPalette.darkBackground,
         foregroundColor: AppPalette.darkTextPrimary,
         surfaceTintColor: Colors.transparent,
