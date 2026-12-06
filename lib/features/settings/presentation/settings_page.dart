@@ -13,10 +13,8 @@ import '../../../core/security/app_lock_service.dart';
 import '../../../core/security/app_lock_settings_card.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/storage/app_settings_repository.dart';
-import '../../../core/storage/app_settings_repository.dart';
 import '../../../core/storage/data_management_service.dart';
 import '../../../core/security/secure_credential_store.dart';
-import '../../routers/data/router_profile_repository.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/presentation/router_profiles_page.dart';
 import '../../integrations/application/integration_service.dart';
@@ -46,7 +44,6 @@ class SettingsPage extends StatelessWidget {
   });
 
   final AppController controller;
-  final AppLockService appLockService;
   final AppLockService appLockService;
   final SecureCredentialStore secureCredentialStore;
   final DataManagementService dataManagementService;
