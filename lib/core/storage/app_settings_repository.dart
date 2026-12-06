@@ -20,6 +20,15 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
     // Zero means retain indefinitely; deletion is always an explicit action.
     'audit_retention_days': '0',
     'operation_retention_days': '0',
+    // Legacy router test engine defaults copied from WIFI-CARD-TEST AppPreferences.
+    'legacy_preload_enabled': 'true',
+    'legacy_worker_count': '1',
+    'legacy_page_load_delay_ms': '2000',
+    'legacy_card_test_delay_ms': '3000',
+    'legacy_screenshot_delay_ms': '2000',
+    'legacy_inter_card_delay_ms': '500',
+    'legacy_vibrate_on_success': 'true',
+    'legacy_sound_on_success': 'false',
   };
 
   @override

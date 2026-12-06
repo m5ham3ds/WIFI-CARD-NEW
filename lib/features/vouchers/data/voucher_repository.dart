@@ -443,6 +443,13 @@ class VoucherRepository {
     return List.unmodifiable(secrets);
   }
 
+  /// Reveals a generated draft batch for one legacy router test session.
+  /// Plaintext codes are short-lived in memory and are never stored in the
+  /// legacy session/result tables.
+  Future<List<VoucherDraftSecret>> getDraftCodesForTesting(
+    String batchId,
+  ) => getDraftCodesForIssuance(batchId);
+
   Future<List<VoucherDraftSecret>> getDraftCodesForIssuance(
     String batchId,
   ) async {

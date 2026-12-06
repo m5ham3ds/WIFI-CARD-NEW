@@ -227,6 +227,11 @@ class SettingsPage extends StatelessWidget {
                   }).toList(),
                 ),
               ),
+              _SettingsGroup(
+                title: strings.legacyEngineSettingsTitle,
+                child: LegacyEngineSettingsCard(settings: settingsRepository),
+              ),
+              const SizedBox(height: 14),
               _LegacySettingsNotice(text: strings.settingsLegacyOptionsNotice),
               const SizedBox(height: 14),
               if (controller.settingsSaveFailed) ...[
@@ -389,3 +394,187 @@ class _LegacySettingsNotice extends StatelessWidget {
   }
 }
 
+
+
+class LegacyEngineSettingsCard extends StatefulWidget {
+  const LegacyEngineSettingsCard({super.key, required this.settings});
+
+  final AppSettingsRepository settings;
+
+  @override
+  State<LegacyEngineSettingsCard> createState() => _LegacyEngineSettingsCardState();
+}
+
+class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
+  bool _loading = true;
+  bool _preload = true;
+  bool _vibrate = true;
+  bool _sound = false;
+  int _workers = 1;
+  int _pageLoadMs = 2000;
+  int _cardTestMs = 3000;
+  int _screenshotMs = 2000;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final values = await widget.settings.loadAll();
+      if (!mounted) return;
+      setState(() {
+        _preload = values['legacy_preload_enabled'] != 'false';
+        _workers = (int.tryParse(values['legacy_worker_count'] ?? '') ?? 1).clamp(1, 3).toInt();
+        _pageLoadMs = int.tryParse(values['legacy_page_load_delay_ms'] ?? '') ?? 2000;
+        _cardTestMs = int.tryParse(values['legacy_card_test_delay_ms'] ?? '') ?? 3000;
+        _screenshotMs = int.tryParse(values['legacy_screenshot_delay_ms'] ?? '') ?? 2000;
+        _vibrate = values['legacy_vibrate_on_success'] != 'false';
+        _sound = values['legacy_sound_on_success'] == 'true';
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _save(String key, String value) async {
+    setState(() => _saving = true);
+    try {
+      await widget.settings.save(key, value);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).settingsSaveFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _dropdown<T>({
+    required String title,
+    required T value,
+    required List<T> values,
+    required String Function(T) label,
+    required ValueChanged<T?> onChanged,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      trailing: DropdownButton<T>(
+        value: value,
+        underline: const SizedBox.shrink(),
+        items: values
+            .map((item) => DropdownMenuItem<T>(
+                  value: item,
+                  child: Text(label(item)),
+                ))
+            .toList(growable: false),
+        onChanged: _saving ? null : onChanged,
+      ),
+    );
+  }
+
+  String _seconds(int milliseconds, AppStrings strings) =>
+      '${(milliseconds / 1000).toStringAsFixed(milliseconds % 1000 == 0 ? 0 : 1)} ${strings.legacySecondsSuffix}';
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return Column(
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.legacyPreloadLabel),
+          subtitle: Text(strings.legacyPreloadDescription),
+          value: _preload,
+          onChanged: _saving
+              ? null
+              : (value) {
+                  setState(() => _preload = value);
+                  _save('legacy_preload_enabled', value.toString());
+                },
+        ),
+        if (_preload)
+          _dropdown<int>(
+            title: strings.legacyWorkerCountLabel,
+            value: _workers,
+            values: const [1, 2, 3],
+            label: (value) => value.toString(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _workers = value);
+              _save('legacy_worker_count', value.toString());
+            },
+          ),
+        _dropdown<int>(
+          title: strings.legacyPageLoadDelayLabel,
+          value: _pageLoadMs,
+          values: const [1000, 2000, 3000, 5000, 8000, 10000],
+          label: (value) => _seconds(value, strings),
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _pageLoadMs = value);
+            _save('legacy_page_load_delay_ms', value.toString());
+          },
+        ),
+        _dropdown<int>(
+          title: strings.legacyCardTestDelayLabel,
+          value: _cardTestMs,
+          values: const [2000, 3000, 5000, 8000, 10000, 15000],
+          label: (value) => _seconds(value, strings),
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _cardTestMs = value);
+            _save('legacy_card_test_delay_ms', value.toString());
+          },
+        ),
+        _dropdown<int>(
+          title: strings.legacyScreenshotDelayLabel,
+          value: _screenshotMs,
+          values: const [1000, 2000, 3000, 5000],
+          label: (value) => _seconds(value, strings),
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _screenshotMs = value);
+            _save('legacy_screenshot_delay_ms', value.toString());
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.legacyVibrateLabel),
+          value: _vibrate,
+          onChanged: _saving
+              ? null
+              : (value) {
+                  setState(() => _vibrate = value);
+                  _save('legacy_vibrate_on_success', value.toString());
+                },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.legacySoundLabel),
+          value: _sound,
+          onChanged: _saving
+              ? null
+              : (value) {
+                  setState(() => _sound = value);
+                  _save('legacy_sound_on_success', value.toString());
+                },
+        ),
+      ],
+    );
+  }
+}

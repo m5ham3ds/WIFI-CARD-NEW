@@ -617,6 +617,46 @@ class AppStrings {
       _value('Select issued vouchers', 'اختر البطاقات الصادرة');
   String get testStartFromHome =>
       _value('Start testing', 'بدء الاختبار');
+  String get legacyEngineSettingsTitle => _value('Legacy test engine', 'محرك الاختبار القديم');
+  String get legacyPreloadLabel => _value('Preload WebView pages', 'تحميل صفحات WebView مسبقاً');
+  String get legacyPreloadDescription => _value('Prepare additional browser windows before testing, subject to device memory and router strategy.', 'تجهيز نوافذ إضافية قبل الاختبار مع مراعاة ذاكرة الجهاز واستراتيجية الراوتر.');
+  String get legacyWorkerCountLabel => _value('Worker count', 'عدد العمال');
+  String get legacyPageLoadDelayLabel => _value('Page load timeout', 'مهلة تحميل الصفحة');
+  String get legacyCardTestDelayLabel => _value('Card result timeout', 'مهلة نتيجة البطاقة');
+  String get legacyScreenshotDelayLabel => _value('Preview refresh interval', 'فاصل تحديث المعاينة');
+  String get legacyVibrateLabel => _value('Vibrate on success', 'اهتزاز عند النجاح');
+  String get legacySoundLabel => _value('Sound on success', 'صوت عند النجاح');
+  String get legacySecondsSuffix => _value('seconds', 'ثانية');
+  String get legacyEngineSettingsSaved => _value('Test engine settings saved.', 'تم حفظ إعدادات محرك الاختبار.');
+  String get legacyTestResultsTitle => _value('Latest card results', 'آخر نتائج البطاقات');
+  String get legacyTestPreviewTitle => _value('Live router page', 'صفحة الراوتر الحية');
+  String get legacyTestPreviewWaiting => _value(
+        'The router page preview appears when the WebView is ready.',
+        'ستظهر معاينة صفحة الراوتر عند جاهزية WebView.',
+      );
+  String get legacyTestStandby => _value('Ready to test', 'جاهز للاختبار');
+  String get legacyTestPause => _value('Pause', 'إيقاف مؤقت');
+  String get legacyTestResume => _value('Resume', 'استئناف');
+  String get legacyTestCancel => _value('Stop test', 'إيقاف الاختبار');
+  String get legacyTestNoActiveSession => _value('No active test session.', 'لا توجد جلسة اختبار نشطة.');
+  String legacyTestStarted(int count) => _value(
+        'Started testing $count generated vouchers.',
+        'بدأ اختبار $count بطاقة مولّدة.',
+      );
+  String legacyTestCounters(int completed, int total, int success, int failure, int technical) =>
+      _value(
+        '$completed / $total • Success: $success • Failure: $failure • Technical: $technical',
+        '$completed / $total • ناجحة: $success • فاشلة: $failure • أخطاء تقنية: $technical',
+      );
+  String get legacyTestManualRouterRequired => _value(
+        'Choose a manual router profile to use the legacy captive-portal test engine.',
+        'اختر ملف راوتر يدوي لاستخدام محرك اختبار بوابة الدخول القديم.',
+      );
+  String get legacyTestPasswordRequired => _value(
+        'This router profile requires a fixed password. Save the password in the router profile first.',
+        'ملف الراوتر يتطلب كلمة مرور ثابتة. احفظ كلمة المرور في ملف الراوتر أولاً.',
+      );
+
   String get homeStopSession => _value('Stop session', 'إيقاف الجلسة');
   String get homeStartVerificationNote => _value(
         'Choose provider-confirmed issued vouchers on the Test screen. A session starts only after you select them and press Verify selected vouchers.',
@@ -665,3 +705,4 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
   @override
   bool shouldReload(_AppStringsDelegate old) => false;
 }
+

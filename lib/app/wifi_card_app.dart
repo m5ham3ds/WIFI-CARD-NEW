@@ -8,6 +8,8 @@ import '../features/vouchers/data/voucher_repository.dart';
 import '../features/vouchers/data/voucher_generation_settings_repository.dart';
 import '../features/operations/data/operation_repository.dart';
 import '../features/operations/data/verification_session_repository.dart';
+import '../features/operations/data/legacy_test_repository.dart';
+import '../features/operations/application/legacy_voucher_test_engine.dart';
 import '../features/integrations/application/voucher_verification_service.dart';
 import '../features/history/data/history_repository.dart';
 import '../features/integrations/application/integration_service.dart';
@@ -40,6 +42,8 @@ class WifiCardApp extends StatelessWidget {
     required this.retentionService,
     required this.verificationSessions,
     required this.verificationService,
+    required this.legacyTestRepository,
+    required this.legacyTestEngine,
   });
 
   final AppController controller;
@@ -58,6 +62,8 @@ class WifiCardApp extends StatelessWidget {
   final RetentionService retentionService;
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
+  final LegacyTestRepository legacyTestRepository;
+  final LegacyVoucherTestEngine legacyTestEngine;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +101,8 @@ class WifiCardApp extends StatelessWidget {
               retentionService: retentionService,
               verificationSessions: verificationSessions,
               verificationService: verificationService,
+              legacyTestRepository: legacyTestRepository,
+              legacyTestEngine: legacyTestEngine,
             ),
           ),
         );

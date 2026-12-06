@@ -341,4 +341,81 @@ abstract final class DatabaseSchema {
       "ALTER TABLE router_profiles ADD COLUMN custom_js TEXT",
     );
   }
+
+
+  static Future<void> createV5(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE legacy_test_sessions (
+        id TEXT PRIMARY KEY NOT NULL,
+        router_profile_id TEXT NOT NULL,
+        router_name_snapshot TEXT NOT NULL,
+        generation_batch_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN (
+          'queued', 'running', 'paused', 'waiting_wifi',
+          'completed', 'partial', 'failed', 'cancelled', 'indeterminate'
+        )),
+        requested_count INTEGER NOT NULL CHECK (requested_count > 0),
+        completed_count INTEGER NOT NULL DEFAULT 0 CHECK (completed_count >= 0),
+        success_count INTEGER NOT NULL DEFAULT 0 CHECK (success_count >= 0),
+        failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+        technical_count INTEGER NOT NULL DEFAULT 0 CHECK (technical_count >= 0),
+        message TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        started_at INTEGER,
+        finished_at INTEGER,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT,
+        FOREIGN KEY (generation_batch_id) REFERENCES voucher_generation_batches(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE legacy_test_results (
+        id TEXT PRIMARY KEY NOT NULL,
+        session_id TEXT NOT NULL,
+        draft_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN (
+          'SUCCESS', 'FAILURE', 'TIMEOUT', 'NETWORK_ERROR', 'ENGINE_ERROR'
+        )),
+        sub_reason TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '',
+        duration_ms INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+        success_reason TEXT,
+        tested_at INTEGER NOT NULL,
+        UNIQUE (session_id, draft_id),
+        FOREIGN KEY (session_id) REFERENCES legacy_test_sessions(id)
+          ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (draft_id) REFERENCES voucher_drafts(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX idx_legacy_test_sessions_router_created '
+      'ON legacy_test_sessions(router_profile_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_legacy_test_sessions_batch '
+      'ON legacy_test_sessions(generation_batch_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_legacy_test_results_session '
+      'ON legacy_test_results(session_id, tested_at ASC)',
+    );
+
+    // Bring only untouched V4 placeholders in line with the documented
+    // legacy generic form. Any user-customized field remains unchanged.
+    await db.execute('''
+      UPDATE router_profiles
+      SET submit_selector = 'input[type=submit]',
+          logout_selector = 'a[href*=logout]',
+          success_indicator = 'logout',
+          failure_indicator = 'error'
+      WHERE submit_selector = 'button[type=submit]'
+        AND logout_selector = ''
+        AND success_indicator = ''
+        AND failure_indicator = ''
+    ''');
+  }
+
 }

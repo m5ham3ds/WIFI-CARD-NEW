@@ -18,6 +18,8 @@ import '../features/integrations/application/voucher_issuance_service.dart';
 import '../features/integrations/application/voucher_verification_service.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../features/operations/data/operation_repository.dart';
+import '../features/operations/data/legacy_test_repository.dart';
+import '../features/operations/application/legacy_voucher_test_engine.dart';
 import '../features/operations/data/verification_session_repository.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/data/sqlite_router_profile_repository.dart';
@@ -51,6 +53,8 @@ class AppServices {
     required this.integrations,
     required this.diagnostics,
     required this.dashboardSummary,
+    required this.legacyTestRepository,
+    required this.legacyTestEngine,
   });
 
   final AppDatabase database;
@@ -74,6 +78,8 @@ class AppServices {
   final IntegrationService integrations;
   final DiagnosticsService diagnostics;
   final DashboardSummaryRepository dashboardSummary;
+  final LegacyTestRepository legacyTestRepository;
+  final LegacyVoucherTestEngine legacyTestEngine;
 
   static Future<AppServices> initialize() async {
     final database = AppDatabase();
@@ -130,6 +136,10 @@ class AppServices {
       foregroundService: foregroundSessionService,
     );
     await voucherVerification.recoverInterruptedSessions();
+    final legacyTestRepository = LegacyTestRepository(database);
+    await legacyTestRepository.recoverInterruptedSessions();
+    final legacyTestEngine = LegacyVoucherTestEngine(legacyTestRepository);
+    await legacyTestEngine.initialize();
     final backup = BackupService(
       database: database,
       vouchers: voucherRepository,
@@ -170,8 +180,13 @@ class AppServices {
       integrations: integrations,
       diagnostics: diagnostics,
       dashboardSummary: DashboardSummaryRepository(database),
+      legacyTestRepository: legacyTestRepository,
+      legacyTestEngine: legacyTestEngine,
     );
   }
 
-  Future<void> close() => database.close();
+  Future<void> close() async {
+    await legacyTestEngine.dispose();
+    await database.close();
+  }
 }

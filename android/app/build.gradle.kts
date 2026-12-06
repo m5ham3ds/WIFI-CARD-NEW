@@ -13,6 +13,10 @@ require(configuredAbi in supportedAbis) {
     "Unsupported wifiCardAbi '$configuredAbi'. Expected one of: ${supportedAbis.joinToString()}."
 }
 
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
+
 android {
     namespace = "com.m5ham3d.wificard"
     compileSdk = flutter.compileSdkVersion

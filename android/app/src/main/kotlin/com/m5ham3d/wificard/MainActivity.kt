@@ -16,6 +16,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -24,6 +25,8 @@ class MainActivity : FlutterActivity() {
         private const val NETWORK_EVENTS = "wifi_card/network_events"
         private const val FOREGROUND_CHANNEL = "wifi_card/foreground"
         private const val FOREGROUND_EVENTS = "wifi_card/foreground_events"
+        private const val LEGACY_TEST_CHANNEL = "wifi_card/legacy_test"
+        private const val LEGACY_TEST_EVENTS = "wifi_card/legacy_test_events"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
     }
 
@@ -117,6 +120,86 @@ class MainActivity : FlutterActivity() {
                 VerificationForegroundService.setCommandSink(null)
             }
         })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LEGACY_TEST_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    if (!notificationsEnabled()) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val values = call.arguments as? Map<*, *>
+                                ?: throw IllegalArgumentException("Missing legacy session configuration.")
+                            val jsonValues = values.entries.associate { it.key.toString() to it.value }
+                            val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
+                                action = LegacyVoucherTestService.ACTION_START
+                                putExtra(
+                                    LegacyVoucherTestService.EXTRA_CONFIG,
+                                    JSONObject(jsonValues).toString()
+                                )
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intent)
+                            } else {
+                                startService(intent)
+                            }
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error(
+                                "legacy_test_start_failed",
+                                error.message ?: "Could not start the legacy WebView engine.",
+                                null
+                            )
+                        }
+                    }
+                }
+                "pause" -> sendLegacyTestCommand(LegacyVoucherTestService.ACTION_PAUSE, result)
+                "resume" -> sendLegacyTestCommand(LegacyVoucherTestService.ACTION_RESUME, result)
+                "cancel" -> sendLegacyTestCommand(LegacyVoucherTestService.ACTION_CANCEL, result)
+                "stop" -> {
+                    stopService(Intent(this, LegacyVoucherTestService::class.java))
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LEGACY_TEST_EVENTS
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                LegacyVoucherTestService.setEventSink(events)
+            }
+
+            override fun onCancel(arguments: Any?) {
+                LegacyVoucherTestService.setEventSink(null)
+            }
+        })
+
+    }
+
+    private fun sendLegacyTestCommand(
+        action: String,
+        result: MethodChannel.Result
+    ) {
+        try {
+            startService(
+                Intent(this, LegacyVoucherTestService::class.java).apply {
+                    this.action = action
+                }
+            )
+            result.success(true)
+        } catch (error: Exception) {
+            result.error(
+                "legacy_test_command_failed",
+                error.message ?: "Could not send a command to the legacy test engine.",
+                null
+            )
+        }
     }
 
     private fun ensureNotificationPermission(result: MethodChannel.Result) {

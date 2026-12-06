@@ -12,8 +12,11 @@ import '../features/integrations/application/integration_service.dart';
 import '../features/integrations/application/voucher_verification_service.dart';
 import '../features/operations/data/operation_repository.dart';
 import '../features/operations/data/verification_session_repository.dart';
+import '../features/operations/data/legacy_test_repository.dart';
+import '../features/operations/application/legacy_voucher_test_engine.dart';
 import '../features/operations/presentation/operations_page.dart';
 import '../features/operations/presentation/verification_sessions_page.dart';
+import '../features/operations/presentation/legacy_test_page.dart';
 import '../features/routers/data/router_profile_repository.dart';
 import '../features/routers/presentation/router_profiles_page.dart';
 import '../features/vouchers/data/voucher_generation_settings_repository.dart';
@@ -48,6 +51,8 @@ class MainShell extends StatefulWidget {
     required this.retentionService,
     required this.verificationSessions,
     required this.verificationService,
+    required this.legacyTestRepository,
+    required this.legacyTestEngine,
   });
 
   final AppController controller;
@@ -66,6 +71,8 @@ class MainShell extends StatefulWidget {
   final RetentionService retentionService;
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
+  final LegacyTestRepository legacyTestRepository;
+  final LegacyVoucherTestEngine legacyTestEngine;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -229,8 +236,9 @@ class _MainShellState extends State<MainShell> {
         showAppBar: false,
       );
 
-  Widget _buildTestPage() => VerificationSessionsPage(
-        verificationService: widget.verificationService,
+  Widget _buildTestPage() => LegacyTestPage(
+        engine: widget.legacyTestEngine,
+        repository: widget.legacyTestRepository,
         onNavigateHome: () => _selectTab(0),
         showAppBar: false,
       );
@@ -654,7 +662,10 @@ class _MainShellState extends State<MainShell> {
         routerRepository: widget.routerProfileRepository,
         generationSettingsRepository: widget.voucherGenerationSettingsRepository,
         voucherRepository: widget.voucherRepository,
-        verificationService: widget.verificationService,
+        legacyTestEngine: widget.legacyTestEngine,
+        legacyTestRepository: widget.legacyTestRepository,
+        secureCredentialStore: widget.secureCredentialStore,
+        settingsRepository: widget.settingsRepository,
         onOpenTest: () => _selectTab(1),
       ),
       _buildTestPage(),

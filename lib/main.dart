@@ -31,6 +31,8 @@ Future<void> main() async {
         retentionService: services.retention,
         verificationSessions: services.verificationSessions,
         verificationService: services.voucherVerification,
+        legacyTestRepository: services.legacyTestRepository,
+        legacyTestEngine: services.legacyTestEngine,
       ),
     );
   } catch (_) {

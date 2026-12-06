@@ -6,10 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../history/domain/audit_event.dart';
-import '../../integrations/application/voucher_verification_service.dart';
-import '../../operations/application/verification_session_control.dart';
+import '../../operations/application/legacy_voucher_test_engine.dart';
+import '../../operations/data/legacy_test_repository.dart';
+import '../../../core/security/secure_credential_store.dart';
+import '../../../core/storage/app_settings_repository.dart';
 import '../../../core/platform/wifi_connectivity.dart';
-import '../../../core/platform/foreground_session_service.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
 import '../../vouchers/data/voucher_generation_settings_repository.dart';
@@ -25,7 +26,10 @@ class HomeDashboardPage extends StatefulWidget {
     required this.routerRepository,
     required this.generationSettingsRepository,
     required this.voucherRepository,
-    required this.verificationService,
+    required this.legacyTestEngine,
+    required this.legacyTestRepository,
+    required this.secureCredentialStore,
+    required this.settingsRepository,
     required this.onOpenTest,
   });
 
@@ -33,7 +37,10 @@ class HomeDashboardPage extends StatefulWidget {
   final RouterProfileRepository routerRepository;
   final VoucherGenerationSettingsRepository generationSettingsRepository;
   final VoucherRepository voucherRepository;
-  final VoucherVerificationService verificationService;
+  final LegacyVoucherTestEngine legacyTestEngine;
+  final LegacyTestRepository legacyTestRepository;
+  final SecureCredentialStore secureCredentialStore;
+  final AppSettingsRepository settingsRepository;
   final VoidCallback onOpenTest;
 
   @override
@@ -61,10 +68,18 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
   bool _loadFailed = false;
   String? _message;
   bool _messageIsError = false;
-  VerificationSessionRuntimeSnapshot _runtime =
-      const VerificationSessionRuntimeSnapshot(active: false);
-  late final StreamSubscription<VerificationSessionRuntimeSnapshot>
-      _runtimeSubscription;
+  LegacyTestProgress _runtime = const LegacyTestProgress(
+    sessionId: '',
+    status: 'standby',
+    total: 0,
+    completed: 0,
+    success: 0,
+    failure: 0,
+    technical: 0,
+    currentCard: '',
+    message: '',
+  );
+  late final StreamSubscription<LegacyTestProgress> _runtimeSubscription;
 
   RouterProfile? get _selectedRouter {
     for (final router in _routers) {
@@ -76,9 +91,8 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
   @override
   void initState() {
     super.initState();
-    _runtime = widget.verificationService.runtimeSnapshot;
-    _runtimeSubscription =
-        widget.verificationService.runtimeChanges.listen((runtime) {
+    _runtime = widget.legacyTestEngine.snapshot;
+    _runtimeSubscription = widget.legacyTestEngine.progress.listen((runtime) {
       if (!mounted) return;
       setState(() => _runtime = runtime);
     });
@@ -397,7 +411,21 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     _generationSaveTimer = Timer(const Duration(milliseconds: 450), () async {
       if (!mounted || _busy || _routerId != settings.routerProfileId) return;
       try {
-        await widget.generationSettingsRepository.save(settings);
+        final engineSettings = await widget.settingsRepository.loadAll();
+      int engineInt(String key, int fallback) =>
+          int.tryParse(engineSettings[key] ?? '') ?? fallback;
+      bool engineBool(String key, bool fallback) =>
+          engineSettings[key] == null ? fallback : engineSettings[key] == 'true';
+      final preloadEnabled = engineBool('legacy_preload_enabled', true);
+      final workerCount = engineInt('legacy_worker_count', 1).clamp(1, 3).toInt();
+      final pageLoadDelayMs = engineInt('legacy_page_load_delay_ms', 2000).clamp(1000, 10000).toInt();
+      final cardTestDelayMs = engineInt('legacy_card_test_delay_ms', 3000).clamp(2000, 15000).toInt();
+      final screenshotDelayMs = engineInt('legacy_screenshot_delay_ms', 2000).clamp(1000, 5000).toInt();
+      final interCardDelayMs = engineInt('legacy_inter_card_delay_ms', 500).clamp(0, 60000).toInt();
+      final vibrateOnSuccess = engineBool('legacy_vibrate_on_success', true);
+      final soundOnSuccess = engineBool('legacy_sound_on_success', false);
+
+      await widget.generationSettingsRepository.save(settings);
       } catch (_) {
         if (mounted) {
           _showMessage(AppStrings.of(context).genericSaveError, error: true);
@@ -418,177 +446,115 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       _showMessage(strings.generationNoRouters, error: true);
       return;
     }
-    if (router.integrationKind != RouterIntegrationKind.officialAdminApi ||
-        router.protocol != RouterProtocol.https ||
-        widget.verificationService.verifiers.isEmpty) {
-      _showMessage(strings.verificationNoVerifier, error: true);
+    if (router.integrationKind != RouterIntegrationKind.manual) {
+      _showMessage(strings.legacyTestManualRouterRequired, error: true);
+      return;
+    }
+    final settings = _settingsFromCurrentFields();
+    if (settings == null) {
+      _showMessage(strings.generationInvalidSettings, error: true);
       return;
     }
 
-    List<dynamic> issuedVouchers;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    String? sessionId;
     try {
-      issuedVouchers = await widget.voucherRepository
-          .getIssuedConfirmedForRouter(router.id, limit: 500);
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = false);
-        _showMessage(strings.verificationLoadFailed, error: true);
-      }
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (issuedVouchers.isEmpty) {
-      _showMessage(strings.verificationNoVouchers, error: true);
-      return;
-    }
-
-    final selectedIds = <String>{};
-    final confirmedIds = await showDialog<List<String>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(strings.homeSelectIssuedVouchers),
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            height: 420,
-            child: Column(
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Text(
-                    '${selectedIds.length} / ${issuedVouchers.length}',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontFamily: 'monospace',
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: issuedVouchers.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) {
-                      final voucher = issuedVouchers[index];
-                      final selected = selectedIds.contains(voucher.id);
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? Theme.of(context).colorScheme.primary.withAlpha(20)
-                              : AppPalette.darkSurfaceRaised,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: selected
-                                ? Theme.of(context).colorScheme.primary
-                                : AppPalette.darkBorder,
-                          ),
-                        ),
-                        child: CheckboxListTile(
-                          value: selected,
-                          dense: true,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(
-                            voucher.maskedCode,
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          subtitle: Text(
-                            voucher.issuanceSource ?? voucher.sourceLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onChanged: (value) {
-                            setDialogState(() {
-                              if (value == true) {
-                                if (selectedIds.length < 500) {
-                                  selectedIds.add(voucher.id);
-                                }
-                              } else {
-                                selectedIds.remove(voucher.id);
-                              }
-                            });
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(strings.cancel),
-            ),
-            FilledButton.icon(
-              onPressed: selectedIds.isEmpty
-                  ? null
-                  : () => Navigator.of(dialogContext)
-                      .pop(selectedIds.toList(growable: false)),
-              icon: const Icon(Icons.verified_user_outlined),
-              label: Text(strings.verificationStart),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmedIds == null || confirmedIds.isEmpty || !mounted) return;
-
-    final labels = ForegroundSessionLabels(
-      title: strings.verificationNotificationTitle,
-      running: strings.verificationNotificationRunning,
-      paused: strings.verificationNotificationPaused,
-      waitingForWifi: strings.verificationNotificationWaitingWifi,
-      cancelling: strings.verificationNotificationCancelling,
-      completed: strings.verificationNotificationCompleted,
-      interrupted: strings.verificationNotificationInterrupted,
-      interruptedBody: strings.verificationNotificationInterruptedBody,
-      pauseAction: strings.verificationNotificationPause,
-      resumeAction: strings.verificationNotificationResume,
-      cancelAction: strings.verificationNotificationCancel,
-      dismissAction: strings.verificationNotificationDismiss,
-    );
-
-    final sessionFuture = widget.verificationService.verifyIssuedVouchers(
-      routerProfileId: router.id,
-      voucherIds: confirmedIds,
-      notificationLabels: labels,
-    );
-    widget.onOpenTest();
-
-    try {
-      final result = await sessionFuture;
-      if (!mounted) return;
-      final message = switch (result.status) {
-        VoucherVerificationStartStatus.completed => strings.verificationComplete,
-        VoucherVerificationStartStatus.partial => strings.verificationPartial,
-        VoucherVerificationStartStatus.cancelled => strings.verificationCancelled,
-        VoucherVerificationStartStatus.indeterminate => strings.verificationIndeterminate,
-        VoucherVerificationStartStatus.wifiUnavailable => strings.verificationWifiRequired,
-        VoucherVerificationStartStatus.verifierMissing => strings.verificationNoVerifier,
-        VoucherVerificationStartStatus.vouchersNotConfirmed => strings.verificationNoVouchers,
-        _ => strings.verificationFailed,
-      };
-      _showMessage(
-        message,
-        error: result.status != VoucherVerificationStartStatus.completed &&
-            result.status != VoucherVerificationStartStatus.partial &&
-            result.status != VoucherVerificationStartStatus.cancelled,
+      await widget.generationSettingsRepository.save(settings);
+      // Preserve the original sequence: generate a fresh list from Home
+      // settings, then pass that exact list to the selected router engine.
+      final batch = await widget.voucherRepository.createDraftBatch(
+        routerProfileId: router.id,
+        routerName: router.name,
+        settings: settings,
       );
+      final drafts = await widget.voucherRepository.getDraftCodesForTesting(batch.id);
+      if (drafts.length != settings.count) {
+        throw StateError('The generated voucher batch is incomplete.');
+      }
+
+      final savedCredentials = await widget.secureCredentialStore
+          .readRouterCredentials(router.credentialRef ?? router.id);
+      final storedCredentials = savedCredentials ??
+          const RouterCredentials(username: 'admin', password: '');
+      final credentials = storedCredentials.username.trim().isEmpty
+          ? RouterCredentials(
+              username: 'admin',
+              password: storedCredentials.password,
+              apiToken: storedCredentials.apiToken,
+            )
+          : storedCredentials;
+      if (router.passwordEnabled && credentials.password.isEmpty) {
+        throw StateError(strings.legacyTestPasswordRequired);
+      }
+
+      sessionId = await widget.legacyTestRepository.createSession(
+        routerProfileId: router.id,
+        routerName: router.name,
+        batchId: batch.id,
+      );
+      final labels = <String, String>{
+        'title': strings.verificationNotificationTitle,
+        'running': strings.verificationNotificationRunning,
+        'paused': strings.verificationNotificationPaused,
+        'waiting': strings.verificationNotificationWaitingWifi,
+        'cancelling': strings.verificationNotificationCancelling,
+        'completed': strings.verificationNotificationCompleted,
+        'pauseAction': strings.verificationNotificationPause,
+        'resumeAction': strings.verificationNotificationResume,
+        'cancelAction': strings.verificationNotificationCancel,
+      };
+      await widget.legacyTestEngine.start(
+        sessionId: sessionId,
+        router: router,
+        credentials: credentials,
+        drafts: drafts,
+        preloadEnabled: preloadEnabled,
+        workerCount: workerCount,
+        interCardDelayMs: interCardDelayMs,
+        pageLoadDelayMs: pageLoadDelayMs,
+        cardTestDelayMs: cardTestDelayMs,
+        screenshotDelayMs: screenshotDelayMs,
+        vibrateOnSuccess: vibrateOnSuccess,
+        soundOnSuccess: soundOnSuccess,
+        notificationLabels: labels,
+      );
+      if (!mounted) return;
+      widget.onOpenTest();
+      _showMessage(strings.legacyTestStarted(batch.requestedCount));
       final summary = await widget.summaryRepository.load();
-      if (mounted) setState(() => _summary = summary);
-    } catch (_) {
-      if (mounted) _showMessage(strings.verificationFailed, error: true);
+      final batches = await widget.voucherRepository.getDraftBatches(
+        routerProfileId: router.id,
+        limit: 50,
+      );
+      if (mounted) {
+        setState(() {
+          _summary = summary;
+          _batches = batches;
+        });
+      }
+    } catch (error) {
+      if (sessionId != null) {
+        try {
+          await widget.legacyTestRepository.updateSessionState(
+            sessionId: sessionId,
+            state: 'failed',
+            message: error.toString(),
+          );
+        } catch (_) {}
+      }
+      if (mounted) {
+        _showMessage(
+          error is StateError || error is FormatException
+              ? error.toString().replaceFirst('Bad state: ', '')
+              : strings.generationFailed,
+          error: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -613,7 +579,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       ),
     );
     if (confirmed == true && mounted) {
-      widget.verificationService.cancelActiveSession();
+      await widget.legacyTestEngine.cancel();
       _showMessage(strings.homeCancellationRequested);
     }
   }
@@ -963,29 +929,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _HomePanel(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  color: colors.primary,
-                  size: 19,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    strings.homeTestEngineNotice,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          height: 1.5,
-                          color: colors.onSurfaceVariant,
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
           if (_runtime.active) ...[
             _HomeSessionProgressPanel(
               runtime: _runtime,
@@ -1115,46 +1058,31 @@ class _HomeSessionProgressPanel extends StatelessWidget {
     required this.strings,
   });
 
-  final VerificationSessionRuntimeSnapshot runtime;
+  final LegacyTestProgress runtime;
   final AppStrings strings;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final progress = runtime.progress;
-    final requested = progress?.requestedCount ?? 0;
-    final completed = progress?.completedCount ?? 0;
-    final ratio = requested <= 0
-        ? 0.0
-        : (completed / requested).clamp(0.0, 1.0).toDouble();
-    final percent = progress == null ? '--' : '${(ratio * 100).round()}%';
-    final status = progress == null
-        ? strings.homeSessionPreparing
-        : switch (progress.state) {
-            VerificationExecutionState.running =>
-              strings.verificationStatusRunning,
-            VerificationExecutionState.paused => strings.verificationPaused,
-            VerificationExecutionState.waitingForWifi =>
-              strings.verificationWaitingForWifi,
-            VerificationExecutionState.cancelling =>
-              strings.verificationCancelling,
-            VerificationExecutionState.cancelled =>
-              strings.verificationCancelled,
-            VerificationExecutionState.completed =>
-              strings.verificationStatusCompleted,
-            VerificationExecutionState.failed =>
-              strings.verificationStatusFailed,
-          };
+    final ratio = runtime.fraction;
+    final percent = '${(ratio * 100).round()}%';
+    final status = switch (runtime.status) {
+      'paused' => strings.verificationPaused,
+      'waiting_wifi' => strings.verificationWaitingForWifi,
+      'cancelling' => strings.verificationCancelling,
+      'completed' => strings.verificationStatusCompleted,
+      'partial' => strings.verificationStatusPartial,
+      'cancelled' => strings.verificationCancelled,
+      'failed' => strings.verificationStatusFailed,
+      _ => strings.verificationStatusRunning,
+    };
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppPalette.darkSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colors.primary.withAlpha(150),
-          width: 1.4,
-        ),
+        border: Border.all(color: colors.primary.withAlpha(150), width: 1.4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1202,32 +1130,33 @@ class _HomeSessionProgressPanel extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(5),
             child: LinearProgressIndicator(
-              value: progress == null ? 0 : ratio,
+              value: ratio,
               minHeight: 8,
               backgroundColor: const Color(0xFF161E2E),
               color: colors.primary,
             ),
           ),
-          if (progress?.currentItemLabel != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              progress!.currentItemLabel!,
-              textDirection: TextDirection.ltr,
-              textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppPalette.darkTextSecondary,
-                    fontFamily: 'monospace',
-                  ),
+          const SizedBox(height: 8),
+          Text(
+            strings.legacyTestCounters(
+              runtime.completed,
+              runtime.total,
+              runtime.success,
+              runtime.failure,
+              runtime.technical,
             ),
-          ],
-          if (progress != null) ...[
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: AppPalette.darkTextSecondary,
+                ),
+          ),
+          if (runtime.message.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              strings.verificationProgressCount(completed, requested),
+              runtime.message,
               textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppPalette.darkTextMuted,
-                    fontFamily: 'monospace',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.error,
                   ),
             ),
           ],

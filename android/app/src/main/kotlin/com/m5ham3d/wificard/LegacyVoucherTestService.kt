@@ -1,0 +1,1431 @@
+package com.m5ham3d.wificard
+
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.http.SslError
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+import com.m5ham3d.wificard.engine.CardLifecycleState
+import com.m5ham3d.wificard.engine.CardTestOutcome
+import com.m5ham3d.wificard.engine.LegacyRouterProfile
+import com.m5ham3d.wificard.engine.MotasemTestStrategy
+import com.m5ham3d.wificard.engine.PreflightSessionState
+import com.m5ham3d.wificard.engine.RouterStrategyFactory
+import com.m5ham3d.wificard.engine.RouterTestStrategy
+import com.m5ham3d.wificard.engine.ResultCategory
+import com.m5ham3d.wificard.engine.LegacyLog
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+
+/**
+ * Android-native port of the legacy captive-portal WebView engine.
+ *
+ * It owns WebView instances and portal navigation on Android's main thread.
+ * Flutter receives only progress and masked diagnostics. A per-card callback
+ * must be acknowledged by Flutter's SQLite repository before a worker can
+ * cross the READY_FOR_NEXT barrier.
+ */
+class LegacyVoucherTestService : Service() {
+
+    companion object {
+        const val ACTION_START = "com.m5ham3d.wificard.LEGACY_TEST_START"
+        const val ACTION_PAUSE = "com.m5ham3d.wificard.LEGACY_TEST_PAUSE"
+        const val ACTION_RESUME = "com.m5ham3d.wificard.LEGACY_TEST_RESUME"
+        const val ACTION_CANCEL = "com.m5ham3d.wificard.LEGACY_TEST_CANCEL"
+        const val EXTRA_CONFIG = "legacy_test_config"
+        private const val CHANNEL_ID = "wifi_card_verification"
+        private const val NOTIFICATION_ID = 7358
+        private const val CALLBACK_CHANNEL = "wifi_card/legacy_test_callbacks"
+        private const val ENGINE_ID = "wifi_card_main_engine"
+
+        @Volatile private var eventSink: EventChannel.EventSink? = null
+        @Volatile private var latestEvent: Map<String, Any?> = mapOf(
+            "status" to "standby",
+            "completed" to 0,
+            "total" to 0,
+            "success" to 0,
+            "failure" to 0,
+            "technical" to 0
+        )
+
+        fun setEventSink(sink: EventChannel.EventSink?) {
+            eventSink = sink
+            sink?.success(latestEvent)
+        }
+    }
+
+    private data class CardTask(val index: Int, val draftId: String, val code: String)
+
+    private data class SessionConfig(
+        val sessionId: String,
+        val router: LegacyRouterProfile,
+        val cards: List<CardTask>,
+        val preloadEnabled: Boolean,
+        val requestedWorkers: Int,
+        val interCardDelayMs: Long,
+        val pageLoadDelayMs: Long,
+        val cardTestDelayMs: Long,
+        val screenshotDelayMs: Long,
+        val vibrateOnSuccess: Boolean,
+        val soundOnSuccess: Boolean,
+        val labels: Map<String, String>
+    )
+
+    private data class NavigationToken(
+        val generation: Long,
+        val targetUrl: String,
+        val completion: CompletableDeferred<Boolean>,
+        @Volatile var pageStarted: Boolean = false
+    )
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val navigationGeneration = AtomicLong(1000L)
+    private val wifiLossGeneration = AtomicLong(0L)
+    private val paused = AtomicBoolean(false)
+    private val cancelled = AtomicBoolean(false)
+    private val aborted = AtomicBoolean(false)
+    private val successBarrier = AtomicBoolean(false)
+    private val successBarrierGeneration = AtomicLong(0L)
+    private val globalRelogging = AtomicBoolean(false)
+    private val processed = AtomicInteger(0)
+    private val successes = AtomicInteger(0)
+    private val failures = AtomicInteger(0)
+    private val technical = AtomicInteger(0)
+    private val navigation = ConcurrentHashMap<WebView, NavigationToken>()
+    private val capturedAlerts = ConcurrentHashMap<WebView, String>()
+    private val webViews = mutableListOf<WebView>()
+
+    private var runJob: Job? = null
+    private var screenshotJob: Job? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var config: SessionConfig? = null
+    private var callbackChannel: MethodChannel? = null
+    private var currentLabel: String? = null
+    @Volatile private var currentPreviewWebView: WebView? = null
+    private var lastMessage: String? = null
+    private var finalState: String = "standby"
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureNotificationChannel()
+        registerWifiMonitor()
+        acquireCpuLock()
+        val engine = FlutterEngineCache.getInstance().get(ENGINE_ID)
+        if (engine != null) {
+            callbackChannel = MethodChannel(
+                engine.dartExecutor.binaryMessenger,
+                CALLBACK_CHANNEL
+            )
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PAUSE -> {
+                paused.set(true)
+                publish("paused")
+                updateNotification("paused")
+            }
+            ACTION_RESUME -> {
+                paused.set(false)
+                publish(if (isWifiConnected()) "running" else "waiting_wifi")
+                updateNotification(if (isWifiConnected()) "running" else "waiting_wifi")
+            }
+            ACTION_CANCEL -> {
+                cancelled.set(true)
+                paused.set(false)
+                publish("cancelling")
+                updateNotification("cancelling")
+            }
+            ACTION_START -> {
+                if (runJob?.isActive == true) return START_NOT_STICKY
+                val raw = intent.getStringExtra(EXTRA_CONFIG) ?: run {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                val parsed = try {
+                    parseConfig(raw)
+                } catch (error: Exception) {
+                    LegacyLog.e(error, "Invalid legacy test session configuration")
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                config = parsed
+                cancelled.set(false)
+                paused.set(false)
+                aborted.set(false)
+                processed.set(0)
+                successes.set(0)
+                failures.set(0)
+                technical.set(0)
+                currentLabel = null
+                lastMessage = null
+                finalState = "running"
+                startForeground(NOTIFICATION_ID, buildNotification("running"))
+                publish("running")
+                runJob = serviceScope.launch {
+                    runSession(parsed)
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun parseConfig(raw: String): SessionConfig {
+        val root = JSONObject(raw)
+        val source = root.getJSONObject("router")
+        val protocol = source.optString("protocol", "http").ifBlank { "http" }
+        val defaultPort = if (protocol.equals("https", true)) 443 else 80
+        val router = LegacyRouterProfile(
+            id = 0L,
+            name = source.optString("name", "Router"),
+            ip = source.optString("host", source.optString("ip", "")),
+            protocol = protocol,
+            port = source.optInt("port", defaultPort),
+            username = source.optString("username", "admin"),
+            password = source.optString("password", ""),
+            passwordEnabled = source.optBoolean("passwordEnabled", false),
+            strategyId = source.optString("strategyId", "generic"),
+            loginPath = source.optString("loginPath", "/login"),
+            usernameSelector = source.optString("usernameSelector", "input[name=username]"),
+            passwordSelector = source.optString("passwordSelector", "input[name=password]"),
+            submitSelector = source.optString("submitSelector", "input[type=submit]"),
+            logoutSelector = source.optString("logoutSelector", "a[href*=logout]"),
+            successIndicator = source.optString("successIndicator", "logout"),
+            failureIndicator = source.optString("failureIndicator", "error"),
+            customJs = if (source.isNull("customJs")) null else source.optString("customJs"),
+            md5Salt = source.optString("md5Salt", ""),
+            authType = source.optString("authType", "FORM"),
+            isActive = source.optBoolean("isActive", true),
+            isDefault = source.optBoolean("isDefault", false)
+        )
+        require(router.name.isNotBlank() && router.ip.isNotBlank()) {
+            "A named router profile and host are required."
+        }
+        require(router.isActive) { "The selected router profile is inactive." }
+
+        val cardArray = root.getJSONArray("cards")
+        val draftArray = root.getJSONArray("draftIds")
+        require(cardArray.length() in 1..5000 && cardArray.length() == draftArray.length()) {
+            "The session must contain between 1 and 5000 card drafts with matching IDs."
+        }
+        val cards = (0 until cardArray.length()).map { index ->
+            CardTask(
+                index = index,
+                draftId = draftArray.getString(index),
+                code = cardArray.getString(index)
+            )
+        }
+        require(cards.all { it.draftId.isNotBlank() && it.code.isNotBlank() }) {
+            "The session contains an empty card or draft identifier."
+        }
+        val labelsObject = root.optJSONObject("labels") ?: JSONObject()
+        val labels = mapOf(
+            "title" to labelsObject.optString("title", "WiFi Card"),
+            "running" to labelsObject.optString("running", "Testing"),
+            "paused" to labelsObject.optString("paused", "Paused"),
+            "waiting" to labelsObject.optString("waiting", "Waiting for Wi-Fi"),
+            "cancelling" to labelsObject.optString("cancelling", "Stopping"),
+            "completed" to labelsObject.optString("completed", "Completed"),
+            "pauseAction" to labelsObject.optString("pauseAction", "Pause"),
+            "resumeAction" to labelsObject.optString("resumeAction", "Resume"),
+            "cancelAction" to labelsObject.optString("cancelAction", "Cancel")
+        )
+        return SessionConfig(
+            sessionId = root.getString("sessionId"),
+            router = router,
+            cards = cards,
+            preloadEnabled = root.optBoolean("preloadEnabled", true),
+            requestedWorkers = root.optInt("workerCount", 1).coerceIn(1, 3),
+            interCardDelayMs = root.optLong("interCardDelayMs", 500L).coerceAtLeast(0L),
+            pageLoadDelayMs = root.optLong("pageLoadDelayMs", 2000L).coerceIn(1000L, 10000L),
+            cardTestDelayMs = root.optLong("cardTestDelayMs", 3000L).coerceIn(2000L, 15000L),
+            screenshotDelayMs = root.optLong("screenshotDelayMs", 2000L).coerceIn(1000L, 5000L),
+            vibrateOnSuccess = root.optBoolean("vibrateOnSuccess", true),
+            soundOnSuccess = root.optBoolean("soundOnSuccess", false),
+            labels = labels
+        )
+    }
+
+    private suspend fun runSession(session: SessionConfig) {
+        getSharedPreferences("wifi_card_legacy_engine", MODE_PRIVATE).edit()
+            .putLong("page_load_delay", session.pageLoadDelayMs)
+            .putLong("card_test_delay", session.cardTestDelayMs)
+            .putLong("screenshot_delay", session.screenshotDelayMs)
+            .apply()
+        val strategy = RouterStrategyFactory.getStrategy(session.router)
+        var finalStatus = "failed"
+        var errorMessage: String? = null
+        try {
+            notifyDartState("running", null)
+            if (!awaitRunnable()) {
+                finalStatus = "cancelled"
+                return
+            }
+
+            val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.isLowRamDevice == true
+            val requestedPool = if (session.preloadEnabled) session.requestedWorkers else 1
+            val poolLimit = if (lowRam) 1 else 3
+            val poolSize = if (strategy === MotasemTestStrategy) 1 else requestedPool.coerceAtMost(poolLimit)
+
+            // The primary WebView performs the one mandatory central preflight.
+            // Extra workers are created only after a verified login page exists.
+            val primary = createWebView(session.router)
+            webViews.add(primary)
+            if (!navigateAndWait(primary, session.router.getFullLoginUrl(), 15000L)) {
+                throw IllegalStateException("تعذر تحميل صفحة دخول الراوتر الأولية")
+            }
+            if (!preflight(primary, session.router, strategy)) {
+                throw IllegalStateException("تعذر تأكيد تسجيل الخروج وجاهزية صفحة الدخول قبل بدء الاختبار")
+            }
+
+            if (poolSize > 1) {
+                for (index in 1 until poolSize) {
+                    if (cancelled.get() || aborted.get()) break
+                    val webView = createWebView(session.router)
+                    webViews.add(webView)
+                    val loaded = navigateAndWait(webView, session.router.getFullLoginUrl(), 15000L)
+                    val ready = loaded && ensureFreshLoginPage(webView, session.router, strategy)
+                    if (!ready) {
+                        destroyWebView(webView)
+                        webViews.remove(webView)
+                    }
+                }
+            }
+            if (webViews.isEmpty()) throw IllegalStateException("لم يتم تجهيز أي نافذة WebView صالحة.")
+            startScreenshotPump()
+            publish("running")
+            val queue = Channel<CardTask>(Channel.UNLIMITED)
+            session.cards.forEach { queue.send(it) }
+            queue.close()
+
+            coroutineScope {
+                val workers = webViews.mapIndexed { workerId, webView ->
+                    launch {
+                        for (task in queue) {
+                            if (cancelled.get() || aborted.get()) break
+                            processCard(task, workerId, webView, session, strategy)
+                        }
+                    }
+                }
+                workers.joinAll()
+            }
+
+            finalStatus = when {
+                aborted.get() -> "failed"
+                cancelled.get() -> "cancelled"
+                processed.get() == session.cards.size -> "completed"
+                else -> "partial"
+            }
+            if (finalStatus == "failed" && errorMessage == null) {
+                errorMessage = lastMessage ?: "تعذر استكمال حاجز جاهزية صفحة الراوتر."
+            }
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) {
+                finalStatus = if (cancelled.get()) "cancelled" else "failed"
+                errorMessage = if (cancelled.get()) {
+                    "تم إيقاف الاختبار عند نقطة آمنة؛ لم تُعاد البطاقة الجاري تنفيذها."
+                } else {
+                    "انقطع تنفيذ خدمة الاختبار."
+                }
+            } else {
+                errorMessage = error.message ?: "تعذر تشغيل محرك الاختبار."
+                finalStatus = if (cancelled.get()) "cancelled" else "failed"
+                LegacyLog.e(error, "Legacy test session stopped")
+            }
+        } finally {
+            withContext(NonCancellable) {
+                screenshotJob?.cancel()
+                screenshotJob = null
+                finalState = finalStatus
+                val label = when (finalStatus) {
+                    "completed" -> "completed"
+                    "cancelled" -> "cancelled"
+                    "partial" -> "partial"
+                    else -> "failed"
+                }
+                publish(label, errorMessage)
+                updateNotification(label)
+                notifyDartState(finalStatus, errorMessage)
+                releaseWebViews()
+                releaseCpuLock()
+                delay(900L)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private suspend fun processCard(
+        task: CardTask,
+        workerId: Int,
+        webView: WebView,
+        session: SessionConfig,
+        strategy: RouterTestStrategy
+    ) {
+        var attempt = 0
+        while (!cancelled.get() && !aborted.get()) {
+            if (!awaitRunnable()) return
+            if (!awaitBarrierRelease()) return
+            var lifecycleState = CardLifecycleState.QUEUED
+            lifecycleState = CardLifecycleState.NAVIGATING
+
+            val readinessGeneration = wifiLossGeneration.get()
+            val pageReady = ensureFreshLoginPage(webView, session.router, strategy)
+            if (!pageReady) {
+                if (wifiLossGeneration.get() != readinessGeneration || !isWifiConnected()) {
+                    publish("waiting_wifi", "انقطع Wi-Fi أثناء تجهيز صفحة الدخول؛ ستبقى البطاقة الحالية لإعادة المحاولة.")
+                    if (!awaitRunnable()) return
+                    attempt++
+                    if (attempt > 20) {
+                        abortSession("تجاوزت استعادة صفحة الدخول حد المحاولات الآمن.")
+                        return
+                    }
+                    continue
+                }
+
+                val technicalOutcome = CardTestOutcome.networkError(
+                    message = "صفحة الدخول غير جاهزة بعد محاولات الاستعادة؛ أُوقف الاختبار قبل تجربة بطاقات أخرى",
+                    durationMs = 0L
+                )
+                if (!persistResult(task, technicalOutcome, session)) {
+                    abortSession("تعذر حفظ خطأ تجهيز صفحة الدخول.")
+                    return
+                }
+                processed.incrementAndGet()
+                technical.incrementAndGet()
+                abortSession("تعذر تأكيد جاهزية صفحة الدخول؛ أُوقف الاختبار لمنع تجربة بطاقات أخرى.")
+                return
+            }
+
+            lifecycleState = CardLifecycleState.LOGIN_PAGE_READY
+            val successGenerationAtStart = successBarrierGeneration.get()
+            val wifiGenerationAtStart = wifiLossGeneration.get()
+            val startedAt = SystemClock.elapsedRealtime()
+            currentPreviewWebView = webView
+            currentLabel = "Card " + (task.index + 1) + " / " + session.cards.size
+            publish("running")
+
+            lifecycleState = CardLifecycleState.SUBMITTING
+            lifecycleState = CardLifecycleState.WAITING_RESULT
+            var outcome = try {
+                strategy.testCardWithDetails(
+                    card = task.code,
+                    router = session.router,
+                    webView = webView,
+                    evaluateJsSafely = { script -> evaluateJsSafely(webView, script) },
+                    pauseCondition = {
+                        if (!awaitRunnable()) throw kotlinx.coroutines.CancellationException("Legacy test cancelled")
+                    },
+                    isPreloaded = workerId > 0,
+                    onRequiresGlobalRelogin = {
+                        if (!performGlobalRelogin(webView, session.router, strategy)) {
+                            abortSession("تعذر استعادة جلسة الراوتر وإعادة تهيئة نوافذ الاختبار.")
+                        }
+                    },
+                    isBlockedBySuccess = { successBarrier.get() },
+                    capturedAlert = { capturedAlerts.remove(webView) ?: "" }
+                )
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                CardTestOutcome.engineError(
+                    message = "خطأ في محرك صفحة الراوتر: " + (error.message ?: "unknown"),
+                    durationMs = SystemClock.elapsedRealtime() - startedAt
+                )
+            }
+
+            if (aborted.get()) return
+            outcome = outcome.copy(durationMs = SystemClock.elapsedRealtime() - startedAt)
+            val successWasCommittedDuringAttempt =
+                successBarrierGeneration.get() != successGenerationAtStart
+            if (successWasCommittedDuringAttempt && !outcome.isSuccess) {
+                if (!awaitBarrierRelease()) return
+                if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                    abortSession("تعذر استعادة صفحة الدخول بعد مقاطعة البطاقة بسبب نجاح عامل آخر.")
+                    return
+                }
+                attempt++
+                if (attempt > 20) {
+                    abortSession("تجاوزت إعادة محاولة البطاقة بعد حاجز النجاح الحد الآمن.")
+                    return
+                }
+                continue
+            }
+            val wifiWasInterrupted = wifiLossGeneration.get() != wifiGenerationAtStart ||
+                !isWifiConnected()
+
+            // A non-success outcome is provisional when Wi-Fi changed during the attempt.
+            // First inspect whether the router accepted the credential before the link dropped.
+            if (!outcome.isSuccess && wifiWasInterrupted) {
+                publish("waiting_wifi", "انقطع Wi-Fi أثناء الاختبار؛ يجري فحص حالة الراوتر قبل إعادة البطاقة.")
+                if (!awaitRunnable()) return
+
+                val recoveredState = strategy.detectPreflightState(session.router, webView) { script ->
+                    evaluateJsSafely(webView, script)
+                }
+                if (recoveredState == PreflightSessionState.ACTIVE_SESSION) {
+                    outcome = CardTestOutcome.success(
+                        message = "تم تأكيد جلسة الراوتر بعد عودة Wi-Fi؛ اعتُمدت البطاقة الحالية نجاحاً مستعاداً.",
+                        durationMs = outcome.durationMs,
+                        successReason = "RECONCILED_ACTIVE_SESSION_AFTER_WIFI_RECOVERY"
+                    )
+                } else {
+                    if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                        abortSession("تعذر استعادة صفحة الدخول بعد فحص حالة الراوتر عند عودة Wi-Fi.")
+                        return
+                    }
+                    lifecycleState = CardLifecycleState.RETRY_CURRENT_CARD
+                    attempt++
+                    if (attempt > 20) {
+                        lifecycleState = CardLifecycleState.FAILED_BARRIER
+                        abortSession("تجاوزت إعادة محاولة البطاقة الحالية الحد الآمن بعد انقطاع Wi-Fi.")
+                        return
+                    }
+                    continue
+                }
+            }
+
+            // A success claims the shared portal lifecycle barrier atomically. Other workers
+            // that were interrupted by this success must retry their SAME card, not record
+            // the strategy's interruption response as a card failure.
+            var ownsSuccessBarrier = false
+            if (outcome.isSuccess) {
+                ownsSuccessBarrier = successBarrier.compareAndSet(false, true)
+                if (ownsSuccessBarrier) successBarrierGeneration.incrementAndGet()
+                if (!ownsSuccessBarrier) {
+                    if (!awaitBarrierRelease()) return
+                    if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                        abortSession("تعذر استعادة صفحة الدخول بعد مقاطعة البطاقة بواسطة نجاح عامل آخر.")
+                        return
+                    }
+                    attempt++
+                    if (attempt > 20) {
+                        abortSession("تجاوزت إعادة محاولة البطاقة بعد مقاطعة نجاح عامل آخر الحد الآمن.")
+                        return
+                    }
+                    continue
+                }
+            } else if (successBarrier.get() ||
+                globalRelogging.get() ||
+                outcome.message.contains("مقاطعة بنجاح")
+            ) {
+                if (!awaitBarrierRelease()) return
+                if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                    abortSession("تعذر استعادة صفحة الدخول بعد مقاطعة البطاقة بسبب نجاح بطاقة أخرى.")
+                    return
+                }
+                attempt++
+                if (attempt > 20) {
+                    abortSession("تجاوزت إعادة محاولة البطاقة المقاطعة الحد الآمن.")
+                    return
+                }
+                continue
+            }
+
+            lifecycleState = when (outcome.category) {
+                ResultCategory.SUCCESS -> CardLifecycleState.SUCCESS
+                ResultCategory.FAILURE -> CardLifecycleState.FAILURE
+                ResultCategory.TIMEOUT -> CardLifecycleState.TIMEOUT
+                ResultCategory.NETWORK_ERROR -> CardLifecycleState.NETWORK_ERROR
+                ResultCategory.ENGINE_ERROR -> CardLifecycleState.ENGINE_ERROR
+            }
+            if (!persistResult(task, outcome, session)) {
+                if (ownsSuccessBarrier) successBarrier.set(false)
+                abortSession("تعذر حفظ نتيجة البطاقة في قاعدة البيانات؛ أوقفت الجلسة قبل الانتقال إلى البطاقة التالية.")
+                return
+            }
+
+            // Progress and counters move only after the per-card SQLite result was acknowledged.
+            processed.incrementAndGet()
+            when (outcome.category) {
+                ResultCategory.SUCCESS -> successes.incrementAndGet()
+                ResultCategory.FAILURE -> failures.incrementAndGet()
+                ResultCategory.TIMEOUT,
+                ResultCategory.NETWORK_ERROR,
+                ResultCategory.ENGINE_ERROR -> technical.incrementAndGet()
+            }
+            publish("running")
+            if (outcome.isSuccess) playSuccessFeedback(session)
+
+            if (outcome.isSuccess && !outcome.isTwoDevicesSuccess) {
+                // Keep other workers blocked until logout and a fresh login page are verified.
+                lifecycleState = CardLifecycleState.LOGOUT_REQUESTED
+                if (!performLogoutAndWait(webView, session.router, strategy)) {
+                    aborted.set(true)
+                    lastMessage = "تم حفظ النجاح، لكن تعذر تأكيد تسجيل الخروج وإعادة صفحة الدخول."
+                    publish("failed", lastMessage)
+                    lifecycleState = CardLifecycleState.FAILED_BARRIER
+                    successBarrier.set(false)
+                    return
+                }
+                lifecycleState = CardLifecycleState.LOGOUT_CONFIRMED
+            }
+
+            lifecycleState = CardLifecycleState.RESETTING
+            if (!ensureFreshLoginPage(webView, session.router, strategy)) {
+                aborted.set(true)
+                lastMessage = "تعذر تأكيد صفحة دخول جديدة بعد البطاقة؛ لم يتم تشغيل البطاقة التالية."
+                publish("failed", lastMessage)
+                lifecycleState = CardLifecycleState.FAILED_BARRIER
+                successBarrier.set(false)
+                return
+            }
+
+            lifecycleState = CardLifecycleState.READY_FOR_NEXT
+            if (lifecycleState != CardLifecycleState.READY_FOR_NEXT) {
+                abortSession("فشل حاجز جاهزية البطاقة؛ لم يتم استهلاك البطاقة التالية.")
+                successBarrier.set(false)
+                return
+            }
+            if (ownsSuccessBarrier) successBarrier.set(false)
+            if (session.interCardDelayMs > 0L) delay(session.interCardDelayMs)
+            break
+        }
+    }
+
+    private suspend fun awaitBarrierRelease(): Boolean {
+        while (!cancelled.get() && !aborted.get() &&
+            (successBarrier.get() || globalRelogging.get())
+        ) {
+            delay(200L)
+        }
+        return !cancelled.get() && !aborted.get()
+    }
+
+    private fun abortSession(message: String) {
+        aborted.set(true)
+        lastMessage = message
+        publish("failed", message)
+        updateNotification("failed")
+    }
+
+    private suspend fun performGlobalRelogin(
+        triggerWebView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        if (!globalRelogging.compareAndSet(false, true)) {
+            while (globalRelogging.get() && !cancelled.get() && !aborted.get()) {
+                delay(200L)
+            }
+            return !cancelled.get() && !aborted.get()
+        }
+
+        successBarrier.set(true)
+        var ready = false
+        try {
+            if (strategy === MotasemTestStrategy) {
+                // Motasem's session/status page has a portal-specific logout transition.
+                ready = preflight(triggerWebView, router, strategy)
+            } else {
+                val dispatched = strategy.executePortalLogout(router, triggerWebView) { script ->
+                    evaluateJsSafely(triggerWebView, script)
+                }
+                if (!dispatched) {
+                    // The legacy implementation attempted logout, waited for the portal
+                    // transition, and then rebuilt each worker's login page even when the
+                    // strategy could not positively report the dispatch.
+                    LegacyLog.w("Portal-specific global logout dispatch was not confirmed; rebuilding every worker login page.")
+                }
+                delay(2000L)
+                val views = webViews.toList()
+                for (view in views) {
+                    if (!awaitRunnable()) return false
+                    if (!navigateAndWait(view, router.getFullLoginUrl(), 15000L)) return false
+                }
+                for (view in views) {
+                    if (!awaitRunnable()) return false
+                    if (!ensureFreshLoginPage(view, router, strategy)) return false
+                }
+                delay(500L)
+                ready = true
+            }
+            return ready
+        } finally {
+            successBarrier.set(false)
+            globalRelogging.set(false)
+        }
+    }
+
+    private suspend fun persistResult(
+        task: CardTask,
+        outcome: CardTestOutcome,
+        session: SessionConfig
+    ): Boolean {
+        val channel = callbackChannel ?: return false
+        return try {
+            withTimeout(30000L) {
+                suspendCancellableCoroutine { continuation ->
+                    channel.invokeMethod(
+                        "recordResult",
+                        mapOf(
+                            "sessionId" to session.sessionId,
+                            "draftId" to task.draftId,
+                            "index" to task.index,
+                            "state" to outcome.state,
+                            "category" to outcome.category.name,
+                            "subReason" to outcome.subReason.code,
+                            "message" to outcome.message,
+                            "durationMs" to outcome.durationMs,
+                            "isSuccess" to outcome.isSuccess,
+                            "isTwoDevicesSuccess" to outcome.isTwoDevicesSuccess,
+                            "successReason" to outcome.successReason
+                        ),
+                        object : MethodChannel.Result {
+                            override fun success(result: Any?) {
+                                if (continuation.isActive) continuation.resume(result == true)
+                            }
+                            override fun error(code: String, message: String?, details: Any?) {
+                                if (continuation.isActive) continuation.resume(false)
+                            }
+                            override fun notImplemented() {
+                                if (continuation.isActive) continuation.resume(false)
+                            }
+                        }
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun notifyDartState(state: String, message: String?) {
+        val channel = callbackChannel ?: return
+        try {
+            withTimeout(10000L) {
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    channel.invokeMethod(
+                        "updateState",
+                        mapOf(
+                            "sessionId" to (config?.sessionId ?: ""),
+                            "state" to state,
+                            "message" to (message ?: "")
+                        ),
+                        object : MethodChannel.Result {
+                            override fun success(result: Any?) { if (continuation.isActive) continuation.resume(Unit) }
+                            override fun error(code: String, message: String?, details: Any?) { if (continuation.isActive) continuation.resume(Unit) }
+                            override fun notImplemented() { if (continuation.isActive) continuation.resume(Unit) }
+                        }
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            LegacyLog.w("Unable to persist the latest test-session state.")
+        }
+    }
+
+    private suspend fun preflight(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        var lastState = PreflightSessionState.UNKNOWN_PAGE
+        for (attempt in 1..3) {
+            if (!awaitRunnable()) return false
+            if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
+                if (!navigateAndWait(webView, router.getFullLoginUrl(), 15000L)) {
+                    lastState = PreflightSessionState.NETWORK_ERROR
+                    delay(450L)
+                    continue
+                }
+            }
+            lastState = strategy.detectPreflightState(router, webView) { script ->
+                evaluateJsSafely(webView, script)
+            }
+            when (lastState) {
+                PreflightSessionState.LOGIN_PAGE_READY -> return true
+                PreflightSessionState.ACTIVE_SESSION -> {
+                    if (!performLogoutAndWait(webView, router, strategy)) {
+                        delay(500L)
+                        continue
+                    }
+                    return true
+                }
+                PreflightSessionState.LOGOUT_IN_PROGRESS -> {
+                    if (strategy === MotasemTestStrategy &&
+                        advanceMotasemLogoutLanding(webView, router, strategy)
+                    ) return true
+                    delay(400L)
+                }
+                PreflightSessionState.REDIRECTING -> {
+                    val redirectStart = SystemClock.elapsedRealtime()
+                    while (SystemClock.elapsedRealtime() - redirectStart < 7000L) {
+                        delay(300L)
+                        lastState = strategy.detectPreflightState(router, webView) { script ->
+                            evaluateJsSafely(webView, script)
+                        }
+                        if (lastState != PreflightSessionState.REDIRECTING) break
+                    }
+                    if (lastState == PreflightSessionState.LOGIN_PAGE_READY) return true
+                    if (lastState == PreflightSessionState.ACTIVE_SESSION &&
+                        performLogoutAndWait(webView, router, strategy)
+                    ) return true
+                }
+                PreflightSessionState.NETWORK_ERROR -> {
+                    if (!awaitRunnable()) return false
+                    navigateAndWait(webView, router.getFullLoginUrl(), 15000L)
+                    delay(500L)
+                }
+                PreflightSessionState.UNKNOWN_PAGE -> {
+                    // Do not overwrite a loaded Motasem status/redirect page: it can be
+                    // the evidence required to complete its portal-specific logout flow.
+                    if (strategy === MotasemTestStrategy && !webView.url.isNullOrBlank()) {
+                        delay(400L)
+                    } else {
+                        navigateAndWait(webView, router.getFullLoginUrl(), 15000L)
+                        delay(400L)
+                    }
+                }
+            }
+        }
+        LegacyLog.w("Router preflight did not reach a confirmed login page. state=" + lastState.name)
+        return false
+    }
+
+    private suspend fun performLogoutAndWait(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        if (!awaitRunnable()) return false
+        val dispatched = strategy.executePortalLogout(router, webView) { script ->
+            evaluateJsSafely(webView, script)
+        }
+        if (!dispatched) {
+            if (strategy === MotasemTestStrategy &&
+                advanceMotasemLogoutLanding(webView, router, strategy)
+            ) return true
+            return false
+        }
+        val started = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - started < 12000L) {
+            if (!awaitRunnable()) return false
+            val state = strategy.detectPreflightState(router, webView) { script ->
+                evaluateJsSafely(webView, script)
+            }
+            when (state) {
+                PreflightSessionState.LOGIN_PAGE_READY -> return true
+                PreflightSessionState.LOGOUT_IN_PROGRESS -> {
+                    if (strategy === MotasemTestStrategy &&
+                        advanceMotasemLogoutLanding(webView, router, strategy)
+                    ) return true
+                }
+                PreflightSessionState.NETWORK_ERROR -> {
+                    if (!awaitRunnable()) return false
+                    navigateAndWait(webView, router.getFullLoginUrl(), 12000L)
+                }
+                else -> Unit
+            }
+            delay(300L)
+        }
+        return false
+    }
+
+    private suspend fun advanceMotasemLogoutLanding(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        val result = evaluateJsSafely(
+            webView,
+            """
+            (function() {
+              try {
+                var text = (document.body && document.body.innerText) ? document.body.innerText : '';
+                var lower = text.toLowerCase();
+                var landing = lower.indexOf('للدخول الى الشبكة مرة اخرى') !== -1 ||
+                  lower.indexOf('للدخول إلى الشبكة مرة أخرى') !== -1 ||
+                  lower.indexOf('يرجى الضغط على تسجيل الدخول بالاسفل') !== -1 ||
+                  lower.indexOf('يرجى الضغط على تسجيل الدخول بالأسفل') !== -1;
+                if (!landing) return 'not_landing';
+                var form = document.querySelector('form[name="login"]');
+                if (!form) return 'missing_form';
+                var visible = form.querySelector('input[name="username"]:not([type="hidden"]), #username');
+                if (visible) return 'credentials_present';
+                var action = (form.action || form.getAttribute('action') || '').toLowerCase();
+                if (action.indexOf('/login') === -1) return 'unverified_action';
+                HTMLFormElement.prototype.submit.call(form);
+                return 'submitted';
+              } catch (error) { return 'error'; }
+            })();
+            """.trimIndent()
+        )
+        if (result != "submitted") return false
+        val started = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - started < 8000L) {
+            if (!awaitRunnable()) return false
+            if (strategy.detectPreflightState(router, webView) { script ->
+                evaluateJsSafely(webView, script)
+            } == PreflightSessionState.LOGIN_PAGE_READY) return true
+            delay(250L)
+        }
+        return false
+    }
+
+    private suspend fun ensureFreshLoginPage(
+        webView: WebView,
+        router: LegacyRouterProfile,
+        strategy: RouterTestStrategy
+    ): Boolean {
+        if (!awaitRunnable()) return false
+        val state = strategy.detectPreflightState(router, webView) { script ->
+            evaluateJsSafely(webView, script)
+        }
+        if (state == PreflightSessionState.ACTIVE_SESSION) {
+            return performLogoutAndWait(webView, router, strategy)
+        }
+        if (state == PreflightSessionState.LOGOUT_IN_PROGRESS &&
+            strategy === MotasemTestStrategy
+        ) {
+            return advanceMotasemLogoutLanding(webView, router, strategy)
+        }
+
+        if (!strategy.verifyFreshLoginPage(router, webView) { script ->
+            evaluateJsSafely(webView, script)
+        }) {
+            if (!navigateAndWait(webView, router.getFullLoginUrl(), 15000L)) return false
+        }
+        evaluateJsSafely(
+            webView,
+            """
+            (function() {
+              try {
+                var fields = document.querySelectorAll(
+                  'input[type="text"], input[type="password"], #username, #uname, #password'
+                );
+                for (var i = 0; i < fields.length; i++) fields[i].value = '';
+                var notices = document.querySelectorAll('.alert, .error, .alert-back, #danger');
+                for (var j = 0; j < notices.length; j++) notices[j].style.display = 'none';
+                return 'cleaned';
+              } catch (error) { return 'cleanup_error'; }
+            })();
+            """.trimIndent()
+        )
+        val started = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - started < 8000L) {
+            if (!awaitRunnable()) return false
+            if (strategy.verifyFreshLoginPage(router, webView) { script ->
+                evaluateJsSafely(webView, script)
+            }) return true
+            delay(150L)
+        }
+        return strategy.verifyFreshLoginPage(router, webView) { script ->
+            evaluateJsSafely(webView, script)
+        }
+    }
+
+    private suspend fun awaitRunnable(): Boolean {
+        while (!cancelled.get() && !aborted.get()) {
+            if (paused.get()) {
+                publish("paused")
+                updateNotification("paused")
+                delay(250L)
+                continue
+            }
+            if (!isWifiConnected()) {
+                publish("waiting_wifi", "اتصال Wi-Fi غير متاح؛ ستبقى البطاقة الحالية محفوظة لإعادة المحاولة.")
+                updateNotification("waiting")
+                delay(500L)
+                continue
+            }
+            publish("running")
+            updateNotification("running")
+            return true
+        }
+        return false
+    }
+
+    private fun isWifiConnected(): Boolean {
+        return try {
+            val manager = connectivityManager ?: getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork ?: return false
+            manager.getNetworkCapabilities(network)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun registerWifiMonitor() {
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val manager = connectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                wifiLossGeneration.incrementAndGet()
+                publish("waiting_wifi", "انقطع اتصال Wi-Fi؛ لن تُسجل نتيجة سلبية مؤقتة.")
+            }
+            override fun onAvailable(network: Network) {
+                publish(if (paused.get()) "paused" else "running")
+            }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    publish(if (paused.get()) "paused" else "running")
+                }
+            }
+        }
+        networkCallback = callback
+        try {
+            manager.registerDefaultNetworkCallback(callback)
+        } catch (error: Exception) {
+            LegacyLog.w("Wi-Fi network callback unavailable; engine will poll connectivity.")
+            networkCallback = null
+        }
+    }
+
+    private fun acquireCpuLock() {
+        try {
+            val manager = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, packageName + ":LegacyVoucherTest")
+                .apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+        } catch (error: Exception) {
+            LegacyLog.w("CPU wake lock unavailable; session continues without it.")
+        }
+    }
+
+    private fun releaseCpuLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        } finally {
+            wakeLock = null
+        }
+    }
+
+    private fun createWebView(router: LegacyRouterProfile): WebView {
+        val view = WebView(this)
+        view.setBackgroundColor(Color.WHITE)
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            cacheMode = WebSettings.LOAD_NO_CACHE
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            loadsImagesAutomatically = true
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        if (Build.VERSION.SDK_INT >= 21) CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onJsAlert(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: android.webkit.JsResult?
+            ): Boolean {
+                if (view != null && !message.isNullOrBlank()) capturedAlerts[view] = message
+                result?.confirm()
+                return true
+            }
+        }
+        view.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (view != null && !url.isNullOrBlank()) {
+                    val token = navigation[view]
+                    if (token != null) {
+                        val callbackUrl = url.substringBefore("#").trimEnd('/')
+                        val requestedUrl = token.targetUrl.substringBefore("#").trimEnd('/')
+                        if (callbackUrl.equals(requestedUrl, ignoreCase = true)) {
+                            token.pageStarted = true
+                        }
+                    }
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (view != null && !url.isNullOrBlank()) {
+                    val callbackUrl = url
+                    val currentUrl = view.url.orEmpty()
+                    val token = navigation[view]
+                    if (callbackUrl == currentUrl && token != null &&
+                        token.pageStarted && token.completion.isActive
+                    ) {
+                        token.completion.complete(true)
+                    }
+                }
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val scheme = request?.url?.scheme?.lowercase() ?: return true
+                return scheme != "http" && scheme != "https" && scheme != "about"
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (view != null && request?.isForMainFrame == true) {
+                    if (error?.errorCode == WebViewClient.ERROR_UNKNOWN ||
+                        error?.description?.contains("net::ERR_ABORTED", ignoreCase = true) == true
+                    ) return
+                    val callbackUrl = request.url?.toString().orEmpty()
+                    val currentUrl = view.url.orEmpty()
+                    if (callbackUrl.isBlank() || callbackUrl == currentUrl) {
+                        navigation[view]?.completion?.complete(false)
+                    }
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                val failingUrl = error?.url ?: view?.url.orEmpty()
+                if (LegacyRouterHostPolicy.isPrivateNetworkOrRouterHost(
+                        failingUrl,
+                        router.ip
+                    )
+                ) {
+                    LegacyLog.w("Proceeding with an SSL certificate error on the configured local router host.")
+                    handler?.proceed()
+                } else {
+                    LegacyLog.e("Rejected an SSL certificate error from a non-local or unconfigured host.")
+                    handler?.cancel()
+                }
+            }
+        }
+        view.visibility = View.VISIBLE
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST)
+        )
+        view.layout(0, 0, 480, 800)
+        return view
+    }
+
+    private suspend fun navigateAndWait(webView: WebView, url: String, timeoutMs: Long): Boolean {
+        return withContext(Dispatchers.Main.immediate) {
+            val token = NavigationToken(
+                generation = navigationGeneration.incrementAndGet(),
+                targetUrl = url,
+                completion = CompletableDeferred()
+            )
+            val previous = navigation.put(webView, token)
+            previous?.completion?.complete(false)
+            try {
+                webView.stopLoading()
+                webView.loadUrl(url)
+                withTimeout(timeoutMs) { token.completion.await() }
+            } catch (_: TimeoutCancellationException) {
+                false
+            } catch (_: Exception) {
+                false
+            } finally {
+                navigation.remove(webView, token)
+            }
+        }
+    }
+
+    private suspend fun evaluateJsSafely(webView: WebView, script: String): String {
+        return withContext(Dispatchers.Main.immediate) {
+            try {
+                withTimeout(9000L) {
+                    suspendCancellableCoroutine { continuation ->
+                        webView.evaluateJavascript(script) { raw ->
+                            if (continuation.isActive) {
+                                val decoded = try {
+                                    JSONTokener(raw ?: "null").nextValue()
+                                } catch (_: Exception) {
+                                    raw ?: ""
+                                }
+                                continuation.resume(
+                                    when (decoded) {
+                                        null -> ""
+                                        else -> decoded.toString()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                "engine_error"
+            }
+        }
+    }
+
+    private fun startScreenshotPump() {
+        screenshotJob?.cancel()
+        screenshotJob = serviceScope.launch {
+            while (isActive && !cancelled.get() && !aborted.get()) {
+                delay(config?.screenshotDelayMs ?: 2000L)
+                val view = currentPreviewWebView ?: webViews.firstOrNull() ?: continue
+                val bytes = withContext(Dispatchers.Main.immediate) {
+                    try {
+                        val width = 480
+                        val height = 800
+                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+                        val canvas = Canvas(bitmap)
+                        view.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+                        )
+                        view.layout(0, 0, width, height)
+                        view.draw(canvas)
+                        val output = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 60, output)
+                        bitmap.recycle()
+                        output.toByteArray()
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                publish(if (paused.get()) "paused" else if (isWifiConnected()) "running" else "waiting_wifi", screenshot = bytes)
+            }
+        }
+    }
+
+    private fun publish(
+        status: String,
+        message: String? = null,
+        screenshot: ByteArray? = null
+    ) {
+        if (!message.isNullOrBlank()) lastMessage = message
+        finalState = status
+        val snapshot = mapOf<String, Any?>(
+            "sessionId" to (config?.sessionId ?: ""),
+            "status" to status,
+            "total" to (config?.cards?.size ?: 0),
+            "completed" to processed.get(),
+            "success" to successes.get(),
+            "failure" to failures.get(),
+            "technical" to technical.get(),
+            "currentCard" to (currentLabel ?: ""),
+            "message" to (message ?: lastMessage ?: ""),
+            "screenshotBytes" to screenshot
+        )
+        latestEvent = snapshot
+        android.os.Handler(mainLooper).post {
+            eventSink?.success(snapshot)
+        }
+    }
+
+    private fun playSuccessFeedback(session: SessionConfig) {
+        if (session.vibrateOnSuccess) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    manager?.defaultVibrator?.vibrate(
+                        VibrationEffect.createOneShot(350L, VibrationEffect.DEFAULT_AMPLITUDE)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vibrator?.vibrate(
+                            VibrationEffect.createOneShot(350L, VibrationEffect.DEFAULT_AMPLITUDE)
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator?.vibrate(350L)
+                    }
+                }
+            } catch (_: Exception) {
+                LegacyLog.w("Success vibration is unavailable.")
+            }
+        }
+        if (session.soundOnSuccess) {
+            try {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val ringtone = RingtoneManager.getRingtone(applicationContext, uri)
+                ringtone?.play()
+            } catch (_: Exception) {
+                LegacyLog.w("Success notification sound is unavailable.")
+            }
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID,
+                        "WiFi Card test session",
+                        NotificationManager.IMPORTANCE_LOW
+                    )
+                )
+            }
+        }
+    }
+
+    private fun buildNotification(state: String): Notification {
+        val session = config
+        val label = when (state) {
+            "paused" -> session?.labels?.get("paused") ?: "Paused"
+            "waiting" -> session?.labels?.get("waiting") ?: "Waiting for Wi-Fi"
+            "cancelling", "cancelled" -> session?.labels?.get("cancelling") ?: "Stopping"
+            "completed" -> session?.labels?.get("completed") ?: "Completed"
+            else -> session?.labels?.get("running") ?: "Testing"
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        builder
+            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setContentTitle(session?.labels?.get("title") ?: "WiFi Card")
+            .setContentText(
+                label + " • " + processed.get() + "/" + (session?.cards?.size ?: 0)
+            )
+            .setOngoing(state != "completed" && state != "cancelled" && state != "failed")
+            .setOnlyAlertOnce(true)
+            .setProgress(session?.cards?.size ?: 0, processed.get(), false)
+        val pauseAction = if (state == "paused" || state == "waiting") ACTION_RESUME else ACTION_PAUSE
+        val pauseLabel = if (pauseAction == ACTION_RESUME) {
+            session?.labels?.get("resumeAction") ?: "Resume"
+        } else {
+            session?.labels?.get("pauseAction") ?: "Pause"
+        }
+        builder.addAction(
+            android.R.drawable.ic_media_pause,
+            pauseLabel,
+            servicePendingIntent(pauseAction, 7359)
+        )
+        builder.addAction(
+            android.R.drawable.ic_menu_close_clear_cancel,
+            session?.labels?.get("cancelAction") ?: "Cancel",
+            servicePendingIntent(ACTION_CANCEL, 7360)
+        )
+        return builder.build()
+    }
+
+    private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
+            this.action = action
+        }
+        val flags = if (Build.VERSION.SDK_INT >= 23) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getService(this, requestCode, intent, flags)
+    }
+
+    private fun updateNotification(state: String) {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, buildNotification(state))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun destroyWebView(webView: WebView) {
+        navigation.remove(webView)?.completion?.complete(false)
+        capturedAlerts.remove(webView)
+        try {
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+            webView.clearHistory()
+            webView.removeAllViews()
+            webView.destroy()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWebViews() {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            webViews.toList().forEach { destroyWebView(it) }
+            webViews.clear()
+            currentPreviewWebView = null
+        } else {
+            android.os.Handler(mainLooper).post {
+                webViews.toList().forEach { destroyWebView(it) }
+                webViews.clear()
+                currentPreviewWebView = null
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        runJob?.cancel()
+        screenshotJob?.cancel()
+        serviceScope.cancel()
+        val manager = connectivityManager
+        val callback = networkCallback
+        if (manager != null && callback != null) {
+            try { manager.unregisterNetworkCallback(callback) } catch (_: Exception) {}
+        }
+        networkCallback = null
+        releaseWebViews()
+        releaseCpuLock()
+        super.onDestroy()
+    }
+}
