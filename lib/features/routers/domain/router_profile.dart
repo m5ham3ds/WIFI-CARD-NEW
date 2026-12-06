@@ -54,7 +54,6 @@ class RouterProfile {
     required this.name,
     required this.host,
     required this.protocol,
-    required this.port,
     required this.description,
     required this.integrationKind,
     required this.credentialRef,
@@ -80,7 +79,6 @@ class RouterProfile {
   final String name;
   final String host;
   final RouterProtocol protocol;
-  final int port;
   final String description;
   final RouterIntegrationKind integrationKind;
   final String? credentialRef;
@@ -107,7 +105,6 @@ class RouterProfile {
     required String name,
     required String host,
     RouterProtocol protocol = RouterProtocol.http,
-    int port = 80,
     String description = '',
     RouterIntegrationKind integrationKind = RouterIntegrationKind.manual,
     bool isActive = true,
@@ -132,7 +129,6 @@ class RouterProfile {
       name: name.trim(),
       host: host.trim(),
       protocol: protocol,
-      port: port,
       description: description.trim(),
       integrationKind: integrationKind,
       credentialRef: id,
@@ -159,7 +155,6 @@ class RouterProfile {
     String? name,
     String? host,
     RouterProtocol? protocol,
-    int? port,
     String? description,
     RouterIntegrationKind? integrationKind,
     bool? isActive,
@@ -183,7 +178,6 @@ class RouterProfile {
       name: name ?? this.name,
       host: host ?? this.host,
       protocol: protocol ?? this.protocol,
-      port: port ?? this.port,
       description: description ?? this.description,
       integrationKind: integrationKind ?? this.integrationKind,
       credentialRef: credentialRef,
@@ -211,7 +205,6 @@ class RouterProfile {
         'name': name,
         'host': host,
         'protocol': protocol.databaseValue,
-        'port': port,
         'description': description,
         'integration_kind': integrationKind.databaseValue,
         'credential_ref': credentialRef,
@@ -239,7 +232,6 @@ class RouterProfile {
       name: row['name']! as String,
       host: row['host']! as String,
       protocol: RouterProtocol.fromDatabase(row['protocol']! as String),
-      port: row['port']! as int,
       description: row['description']! as String,
       integrationKind: RouterIntegrationKind.fromDatabase(
         row['integration_kind']! as String,

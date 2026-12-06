@@ -205,7 +205,6 @@ class LegacyVoucherTestEngine {
       'host': router.host,
       'ip': router.host,
       'protocol': router.protocol.databaseValue,
-      'port': router.port,
       'username': credentials.username,
       'password': credentials.password,
       'passwordEnabled': router.passwordEnabled,

@@ -260,7 +260,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${item.protocol.name.toUpperCase()}://${item.host}:${item.port}',
+                                '${item.protocol.name.toUpperCase()}://${item.host}',
                                 textAlign: TextAlign.end,
                                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                       fontFamily: 'monospace',
@@ -766,7 +766,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                           visualDensity: VisualDensity.compact,
                           icon: const Icon(Icons.copy_rounded, size: 17),
                           onPressed: () async {
-                            final endpoint = '${router.protocol.name.toUpperCase()}://${router.host}:${router.port}';
+                            final endpoint = '${router.protocol.name.toUpperCase()}://${router.host}';
                             await Clipboard.setData(ClipboardData(text: endpoint));
                             if (mounted) {
                               _showMessage(strings.homeRouterAddressCopied);
@@ -775,7 +775,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                         ),
                         Expanded(
                           child: SelectableText(
-                            '${router.protocol.name.toUpperCase()}://${router.host}:${router.port}',
+                            '${router.protocol.name.toUpperCase()}://${router.host}',
                             textAlign: TextAlign.end,
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                   fontFamily: 'monospace',

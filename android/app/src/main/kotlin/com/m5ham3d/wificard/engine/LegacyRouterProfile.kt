@@ -27,8 +27,7 @@ data class LegacyRouterProfile(
     val md5Salt: String,
     val authType: String,
     val isActive: Boolean,
-    val isDefault: Boolean,
-    val port: Int
+    val isDefault: Boolean
 ) {
     fun getEffectivePassword(): String = if (passwordEnabled) password else ""
 
@@ -38,8 +37,6 @@ data class LegacyRouterProfile(
         val cleanPath = loginPath.trim().let {
             if (it.startsWith("/")) it else "/$it"
         }
-        val defaultPort = if (cleanProtocol == "https") 443 else 80
-        val portPart = if (port == defaultPort) "" else ":$port"
-        return "$cleanProtocol://$cleanHost$portPart$cleanPath"
+        return "$cleanProtocol://$cleanHost$cleanPath"
     }
 }

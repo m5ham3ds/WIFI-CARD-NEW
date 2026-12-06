@@ -416,7 +416,7 @@ class _RouterProfileCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final endpoint =
-        '${profile.protocol.databaseValue.toUpperCase()}://${profile.host}:${profile.port}';
+        '${profile.protocol.databaseValue.toUpperCase()}://${profile.host}';
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -805,7 +805,6 @@ class _RouterProfileEditorDialogState
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _hostController;
-  late final TextEditingController _portController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _loginPathController;
   late final TextEditingController _usernameSelectorController;
@@ -834,7 +833,6 @@ class _RouterProfileEditorDialogState
     final profile = widget.profile;
     _nameController = TextEditingController(text: profile?.name ?? '');
     _hostController = TextEditingController(text: profile?.host ?? '192.168.1.1');
-    _portController = TextEditingController(text: (profile?.port ?? 80).toString());
     _descriptionController = TextEditingController(text: profile?.description ?? '');
     _loginPathController = TextEditingController(text: profile?.loginPath ?? '/login');
     _usernameSelectorController = TextEditingController(
@@ -876,7 +874,6 @@ class _RouterProfileEditorDialogState
   void dispose() {
     _nameController.dispose();
     _hostController.dispose();
-    _portController.dispose();
     _descriptionController.dispose();
     _loginPathController.dispose();
     _usernameSelectorController.dispose();
@@ -918,15 +915,6 @@ class _RouterProfileEditorDialogState
     return null;
   }
 
-  String? _validatePort(String? value) {
-    final port = int.tryParse(value ?? '');
-    if (port == null || port < 1 || port > 65535) {
-      return AppStrings.of(context).routerPortInvalid;
-    }
-    return null;
-  }
-
-
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
 
@@ -935,7 +923,6 @@ class _RouterProfileEditorDialogState
             name: _nameController.text,
             host: _hostController.text,
             protocol: _protocol,
-            port: int.parse(_portController.text),
             description: _descriptionController.text,
             integrationKind: _integrationKind,
             isActive: _isActive,
@@ -957,7 +944,6 @@ class _RouterProfileEditorDialogState
             name: _nameController.text.trim(),
             host: _hostController.text.trim(),
             protocol: _protocol,
-            port: int.parse(_portController.text),
             description: _descriptionController.text.trim(),
             integrationKind: _integrationKind,
             isActive: _isActive,
@@ -1090,13 +1076,7 @@ class _RouterProfileEditorDialogState
                           label: const Center(child: Text('HTTPS')),
                           selected: _protocol == RouterProtocol.https,
                           onSelected: (_) => setState(() {
-                            final previousDefault =
-                                _protocol == RouterProtocol.https ? 443 : 80;
                             _protocol = RouterProtocol.https;
-                            if (_portController.text.trim().isEmpty ||
-                                _portController.text.trim() == previousDefault.toString()) {
-                              _portController.text = '443';
-                            }
                           }),
                           selectedColor: AppPalette.brandSignalRed.withAlpha(28),
                         ),
@@ -1107,28 +1087,12 @@ class _RouterProfileEditorDialogState
                           label: const Center(child: Text('HTTP')),
                           selected: _protocol == RouterProtocol.http,
                           onSelected: (_) => setState(() {
-                            final previousDefault =
-                                _protocol == RouterProtocol.https ? 443 : 80;
                             _protocol = RouterProtocol.http;
-                            if (_portController.text.trim().isEmpty ||
-                                _portController.text.trim() == previousDefault.toString()) {
-                              _portController.text = '80';
-                            }
                           }),
                           selectedColor: AppPalette.brandSignalRed.withAlpha(28),
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _portController,
-                    decoration: InputDecoration(
-                      labelText: strings.port,
-                      prefixIcon: const Icon(Icons.numbers_rounded),
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: _validatePort,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(

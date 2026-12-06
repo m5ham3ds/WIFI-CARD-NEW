@@ -37,7 +37,6 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         name: 'شبكة معتصم نت',
         host: 'wifi.sd.net',
         protocol: RouterProtocol.http,
-        port: 80,
         description: '',
         integrationKind: RouterIntegrationKind.manual,
         credentialRef: '00000000-0000-4000-8000-000000000001',
@@ -62,7 +61,6 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         name: 'بيلو',
         host: 'www.bello.com',
         protocol: RouterProtocol.http,
-        port: 80,
         description: '',
         integrationKind: RouterIntegrationKind.manual,
         credentialRef: '00000000-0000-4000-8000-000000000002',
@@ -87,7 +85,6 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         name: 'شبكة الباشا',
         host: 'wifi.sd.net',
         protocol: RouterProtocol.http,
-        port: 80,
         description: '',
         integrationKind: RouterIntegrationKind.manual,
         credentialRef: '00000000-0000-4000-8000-000000000003',
@@ -184,7 +181,7 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
 
       // Backfill the complete legacy profile metadata exactly once. This
       // upgrades the three basic profiles created by the earlier Flutter
-      // port without rewriting user profiles or subsequent edits.
+      // migration without rewriting user profiles or subsequent edits.
       final metadataMarker = await txn.query(
         'app_settings',
         columns: ['setting_value'],
@@ -304,10 +301,6 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
     if (profile.host.trim().isEmpty) {
       throw ArgumentError.value(profile.host, 'host', 'A router host is required.');
     }
-    if (profile.port < 1 || profile.port > 65535) {
-      throw RangeError.range(profile.port, 1, 65535, 'port');
-    }
-
     final db = await _database.database;
     await db.transaction((txn) async {
       if (profile.isDefault) {
@@ -345,7 +338,6 @@ class SqliteRouterProfileRepository implements RouterProfileRepository {
         summary: 'Router profile saved: ${profile.name}',
         safeMetadata: {
           'protocol': profile.protocol.databaseValue,
-          'port': profile.port,
           'is_default': profile.isDefault,
         },
       );

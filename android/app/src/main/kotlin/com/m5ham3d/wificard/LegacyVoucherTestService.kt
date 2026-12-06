@@ -234,13 +234,11 @@ class LegacyVoucherTestService : Service() {
         val root = JSONObject(raw)
         val source = root.getJSONObject("router")
         val protocol = source.optString("protocol", "http").ifBlank { "http" }
-        val defaultPort = if (protocol.equals("https", true)) 443 else 80
         val router = LegacyRouterProfile(
             id = 0L,
             name = source.optString("name", "Router"),
             ip = source.optString("host", source.optString("ip", "")),
             protocol = protocol,
-            port = source.optInt("port", defaultPort),
             username = source.optString("username", "admin"),
             password = source.optString("password", ""),
             passwordEnabled = source.optBoolean("passwordEnabled", false),
