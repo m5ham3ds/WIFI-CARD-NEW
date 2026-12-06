@@ -145,6 +145,7 @@ class AppLockService extends ChangeNotifier {
 
   Future<BiometricUnlockResult> unlockWithBiometrics({
     required String localizedReason,
+    required String fallbackLabel,
   }) async {
     if (!_ready || !_available || !_enabled || !_biometricEnabled) {
       return BiometricUnlockResult.unavailable;
@@ -155,6 +156,7 @@ class AppLockService extends ChangeNotifier {
         'authenticate',
         {
           'localizedReason': localizedReason,
+          'fallbackLabel': fallbackLabel,
           'failedAttempts': _biometricFailureCount,
         },
       );
