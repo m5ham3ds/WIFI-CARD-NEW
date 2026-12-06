@@ -72,7 +72,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
     if (!mounted) return;
 
     final remaining =
-        (3 - widget.service.biometricFailureCount).clamp(0, 3);
+        (3 - widget.service.biometricFailureCount).clamp(0, 3).toInt();
     setState(() {
       _busy = false;
       _pinVisible = result != BiometricUnlockResult.success;
