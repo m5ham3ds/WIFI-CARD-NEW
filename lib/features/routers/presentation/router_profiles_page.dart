@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/security/secure_credential_store.dart';
 import '../../../core/theme/app_palette.dart';
+import '../../../core/widgets/app_page_header.dart';
 import '../data/router_profile_repository.dart';
 import '../domain/router_profile.dart';
 
@@ -215,101 +216,30 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final backIcon = Directionality.of(context) == TextDirection.rtl
+        ? Icons.arrow_forward_rounded
+        : Icons.arrow_back_rounded;
 
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 126),
-          padding: const EdgeInsetsDirectional.fromSTEB(18, 15, 18, 15),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: AlignmentDirectional.topStart,
-              end: AlignmentDirectional.bottomEnd,
-              colors: [
-                Color(0xFF080B13),
-                Color(0xFF151B2A),
-                Color(0xFF1A0509),
-              ],
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            AppPageHeader(
+              title: strings.routerProfilesTitle,
+              subtitle: strings.routersDescription,
+              actionIcon: backIcon,
+              actionTooltip: strings.cancel,
+              onAction: () => Navigator.of(context).maybePop(),
             ),
-            border: Border(
-              bottom: BorderSide(color: Color(0x99FF1E27), width: 1),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: const Color(0x33FF1E27),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0x99FF1E27)),
-                    ),
-                    child: const Icon(
-                      Icons.router_rounded,
-                      color: Colors.white,
-                      size: 27,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          strings.routerProfilesTitle,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                              ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          strings.routersDescription,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFFBCC8DC),
-                            fontSize: 10,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FilledButton.icon(
-                  onPressed: _working ? null : () => _openEditor(),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppPalette.brandSignalRed,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 9,
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 17),
-                  label: Text(strings.addRouter),
-                ),
-              ),
-            ],
-          ),
+            Expanded(child: _buildBody(context)),
+          ],
         ),
-        Expanded(child: _buildBody(context)),
-      ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: strings.addRouter,
+        onPressed: _working ? null : () => _openEditor(),
+        child: const Icon(Icons.add_rounded),
+      ),
     );
   }
 
@@ -374,7 +304,7 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
       onRefresh: _reload,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
         itemCount: _profiles.length,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
