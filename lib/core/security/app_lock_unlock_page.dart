@@ -14,7 +14,20 @@ class AppLockUnlockPage extends StatefulWidget {
 class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
   final _pin = TextEditingController();
   bool _busy = false;
+  bool _pinVisible = false;
   String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.service.isBiometricEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _unlockBiometric();
+      });
+    } else {
+      _pinVisible = true;
+    }
+  }
 
   @override
   void dispose() {
@@ -44,28 +57,37 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
   }
 
   Future<void> _unlockBiometric() async {
-    if (_busy) return;
+    if (_busy || !widget.service.isBiometricEnabled) {
+      if (mounted) setState(() => _pinVisible = true);
+      return;
+    }
     setState(() {
       _busy = true;
       _message = null;
     });
     final strings = AppStrings.of(context);
-    try {
-      final success = await widget.service.unlockWithBiometrics(
-        localizedReason: strings.appLockBiometricReason,
-      );
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _message = success ? null : strings.appLockBiometricCancelled;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _message = strings.appLockBiometricUnavailable;
-      });
-    }
+    final result = await widget.service.unlockWithBiometrics(
+      localizedReason: strings.appLockBiometricReason,
+    );
+    if (!mounted) return;
+
+    final remaining =
+        (3 - widget.service.biometricFailureCount).clamp(0, 3);
+    setState(() {
+      _busy = false;
+      _pinVisible = result != BiometricUnlockResult.success;
+      _message = switch (result) {
+        BiometricUnlockResult.success => null,
+        BiometricUnlockResult.failed =>
+          strings.appLockBiometricFailed(remaining),
+        BiometricUnlockResult.cancelled =>
+          strings.appLockBiometricCancelled,
+        BiometricUnlockResult.pinRequired =>
+          strings.appLockBiometricFallback,
+        BiometricUnlockResult.unavailable =>
+          strings.appLockBiometricUnavailable,
+      };
+    });
   }
 
   @override
@@ -89,16 +111,30 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 16),
-                  TextField(
-                    controller: _pin,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 10,
-                    autofocus: true,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _unlock(),
-                    decoration: InputDecoration(labelText: strings.appLockPin),
-                  ),
+                  if (!_pinVisible && widget.service.isBiometricEnabled) ...[
+                    const SizedBox(height: 8),
+                    Icon(
+                      Icons.fingerprint_rounded,
+                      size: 42,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      strings.appLockBiometricPrompt,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  if (_pinVisible)
+                    TextField(
+                      controller: _pin,
+                      obscureText: true,
+                      keyboardType: TextInputType.number,
+                      maxLength: 10,
+                      autofocus: true,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _unlock(),
+                      decoration: InputDecoration(labelText: strings.appLockPin),
+                    ),
                   if (_message != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -108,7 +144,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  if (widget.service.isBiometricEnabled) ...[
+                  if (_pinVisible && widget.service.isBiometricEnabled) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
@@ -119,19 +155,25 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _busy ? null : _unlock,
-                      child: _busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(strings.appLockUnlock),
+                  if (_pinVisible)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _unlock,
+                        child: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Text(strings.appLockUnlock),
+                      ),
+                    )
+                  else if (_busy)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(),
                     ),
-                  ),
                 ],
               ),
             ),
