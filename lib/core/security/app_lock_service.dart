@@ -58,7 +58,7 @@ class AppLockService extends ChangeNotifier {
       final biometricValue = await _storage.read(key: _biometricKey);
       final failureValue = await _storage.read(key: _biometricFailuresKey);
       _biometricFailureCount =
-          (int.tryParse(failureValue ?? '') ?? 0).clamp(0, 3);
+          (int.tryParse(failureValue ?? '') ?? 0).clamp(0, 3).toInt();
       _biometricEnabled = _enabled && biometricValue == 'true';
       if (!_enabled) {
         await _storage.delete(key: _biometricKey);
@@ -171,7 +171,7 @@ class AppLockService extends ChangeNotifier {
           return BiometricUnlockResult.success;
         case 'failed':
         case 'cancelled':
-          _biometricFailureCount = attempts.clamp(0, 3);
+          _biometricFailureCount = attempts.clamp(0, 3).toInt();
           await _storage.write(
             key: _biometricFailuresKey,
             value: _biometricFailureCount.toString(),
