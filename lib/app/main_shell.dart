@@ -27,7 +27,8 @@ import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../core/theme/app_palette.dart';
 import '../core/storage/app_settings_repository.dart';
-import '../core/storage/data_management_service.dart';
+import '../core/storage/backup_service.dart';
+import '../core/storage/retention_service.dart';
 import '../features/settings/presentation/settings_page.dart';
 import 'app_controller.dart';
 
@@ -45,8 +46,9 @@ class MainShell extends StatefulWidget {
     required this.voucherGenerationSettingsRepository,
     required this.operationRepository,
     required this.secureCredentialStore,
+    required this.backupService,
     required this.settingsRepository,
-    required this.dataManagementService,
+    required this.retentionService,
     required this.verificationSessions,
     required this.verificationService,
     required this.legacyTestRepository,
@@ -64,8 +66,9 @@ class MainShell extends StatefulWidget {
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
+  final BackupService backupService;
   final AppSettingsRepository settingsRepository;
-  final DataManagementService dataManagementService;
+  final RetentionService retentionService;
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
   final LegacyTestRepository legacyTestRepository;
@@ -144,8 +147,8 @@ class _MainShellState extends State<MainShell> {
         fit: StackFit.expand,
         children: [
           const CustomPaint(painter: _LegacyHeaderBackdropPainter()),
-          PositionedDirectional(
-            start: 12,
+          Positioned(
+            left: 12,
             top: 17,
             child: Material(
               color: Colors.black.withAlpha(105),
@@ -167,9 +170,9 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
           ),
-          PositionedDirectional(
-            start: 60,
-            end: 16,
+          Positioned(
+            left: 60,
+            right: 16,
             top: 0,
             bottom: 0,
             child: Column(
@@ -221,12 +224,12 @@ class _MainShellState extends State<MainShell> {
   Widget _buildSettingsPage() => SettingsPage(
         controller: widget.controller,
         appLockService: widget.appLockService,
-        secureCredentialStore: widget.secureCredentialStore,
-        dataManagementService: widget.dataManagementService,
         routerRepository: widget.routerProfileRepository,
         integrationService: widget.integrationService,
         diagnosticsService: widget.diagnosticsService,
+        backupService: widget.backupService,
         settingsRepository: widget.settingsRepository,
+        retentionService: widget.retentionService,
         verificationSessions: widget.verificationSessions,
         verificationService: widget.verificationService,
         voucherRepository: widget.voucherRepository,
@@ -676,49 +679,45 @@ class _MainShellState extends State<MainShell> {
 
     return Scaffold(
       drawer: _buildDrawer(strings),
-      body: SafeArea(
-        top: true,
-        bottom: false,
-        child: Column(
-          children: [
-            Builder(builder: (headerContext) => _buildPageHeader(headerContext, strings)),
-            Expanded(
+      body: Column(
+        children: [
+          Builder(builder: (headerContext) => _buildPageHeader(headerContext, strings)),
+          Expanded(
+            child: SafeArea(
+              top: false,
               child: IndexedStack(
                 index: _selectedIndex,
                 children: pages,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: _selectTab,
-          destinations: [
-            NavigationDestination(
-              icon: const Icon(Icons.home_outlined),
-              selectedIcon: const Icon(Icons.home_rounded),
-              label: strings.dashboard,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.play_circle_outline_rounded),
-              selectedIcon: const Icon(Icons.play_circle_fill_rounded),
-              label: strings.testTab,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.history_outlined),
-              selectedIcon: const Icon(Icons.history_rounded),
-              label: strings.historyTab,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings_rounded),
-              label: strings.settings,
-            ),
-          ],
-        ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _selectTab,
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home_rounded),
+            label: strings.dashboard,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.play_circle_outline_rounded),
+            selectedIcon: const Icon(Icons.play_circle_fill_rounded),
+            label: strings.testTab,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.history_outlined),
+            selectedIcon: const Icon(Icons.history_rounded),
+            label: strings.historyTab,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings_rounded),
+            label: strings.settings,
+          ),
+        ],
       ),
     );
   }

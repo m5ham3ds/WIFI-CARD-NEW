@@ -18,7 +18,8 @@ import '../core/security/app_lock_gate.dart';
 import '../core/security/app_lock_service.dart';
 import '../core/security/secure_credential_store.dart';
 import '../core/storage/app_settings_repository.dart';
-import '../core/storage/data_management_service.dart';
+import '../core/storage/backup_service.dart';
+import '../core/storage/retention_service.dart';
 import 'app_controller.dart';
 import 'main_shell.dart';
 
@@ -36,8 +37,9 @@ class WifiCardApp extends StatelessWidget {
     required this.voucherGenerationSettingsRepository,
     required this.operationRepository,
     required this.secureCredentialStore,
+    required this.backupService,
     required this.settingsRepository,
-    required this.dataManagementService,
+    required this.retentionService,
     required this.verificationSessions,
     required this.verificationService,
     required this.legacyTestRepository,
@@ -55,8 +57,9 @@ class WifiCardApp extends StatelessWidget {
   final VoucherGenerationSettingsRepository voucherGenerationSettingsRepository;
   final OperationRepository operationRepository;
   final SecureCredentialStore secureCredentialStore;
+  final BackupService backupService;
   final AppSettingsRepository settingsRepository;
-  final DataManagementService dataManagementService;
+  final RetentionService retentionService;
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
   final LegacyTestRepository legacyTestRepository;
@@ -93,8 +96,9 @@ class WifiCardApp extends StatelessWidget {
               voucherGenerationSettingsRepository: voucherGenerationSettingsRepository,
               operationRepository: operationRepository,
               secureCredentialStore: secureCredentialStore,
+              backupService: backupService,
               settingsRepository: settingsRepository,
-              dataManagementService: dataManagementService,
+              retentionService: retentionService,
               verificationSessions: verificationSessions,
               verificationService: verificationService,
               legacyTestRepository: legacyTestRepository,

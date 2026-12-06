@@ -651,11 +651,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         : _wifiConnected == false
             ? strings.homeWifiDisconnected
             : strings.homeWifiUnknown;
-    final wifiDescription = _wifiConnected == true
-        ? strings.homeWifiConnectedDescription
-        : _wifiConnected == false
-            ? strings.homeWifiDisconnectedDescription
-            : strings.homeWifiUnknown;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -663,78 +658,53 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
         children: [
-          Material(
-            color: AppPalette.darkSurface,
-            borderRadius: BorderRadius.circular(18),
-            child: InkWell(
-              onTap: _refreshWifi,
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: wifiColor, width: 1.5),
+          _HomePanel(
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: wifiColor.withAlpha(24),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: wifiColor.withAlpha(90)),
+                  ),
+                  child: Icon(
+                    _wifiConnected == true
+                        ? Icons.wifi_rounded
+                        : Icons.wifi_off_rounded,
+                    color: wifiColor,
+                    size: 25,
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: wifiColor.withAlpha(24),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: wifiColor.withAlpha(110)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        strings.homeConnectionStatus,
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                       ),
-                      child: Icon(
-                        _wifiConnected == true ? Icons.wifi_rounded : Icons.wifi_off_rounded,
-                        color: wifiColor,
-                        size: 25,
+                      const SizedBox(height: 3),
+                      Text(
+                        wifiLabel,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: wifiColor,
+                              fontWeight: FontWeight.w900,
+                            ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.homeConnectionStatus,
-                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: AppPalette.darkTextSecondary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            wifiLabel,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  color: wifiColor,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            wifiDescription,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: AppPalette.darkTextSecondary,
-                                  height: 1.35,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      Directionality.of(context) == TextDirection.rtl
-                          ? Icons.chevron_left_rounded
-                          : Icons.chevron_right_rounded,
-                      color: wifiColor,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+                IconButton(
+                  tooltip: strings.retry,
+                  onPressed: _refreshWifi,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),

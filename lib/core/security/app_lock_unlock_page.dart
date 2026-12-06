@@ -24,24 +24,31 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
 
   Future<void> _unlock() async {
     if (_busy) return;
-    setState(() { _busy = true; _message = null; });
-    final s = AppStrings.of(context);
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final strings = AppStrings.of(context);
     final result = await widget.service.verify(_pin.text.trim());
     if (!mounted) return;
     setState(() {
       _busy = false;
       _message = switch (result) {
         PinResult.success => null,
-        PinResult.invalid => s.appLockInvalid,
-        PinResult.locked => s.appLockLocked,
-        PinResult.unavailable => s.appLockUnavailable,
+        PinResult.invalid => strings.appLockInvalid,
+        PinResult.locked => strings.appLockLocked,
+        PinResult.unavailable => strings.appLockUnavailable,
       };
       if (result != PinResult.success) _pin.clear();
     });
   }
+
   Future<void> _unlockBiometric() async {
     if (_busy) return;
-    setState(() { _busy = true; _message = null; });
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     final strings = AppStrings.of(context);
     try {
       final success = await widget.service.unlockWithBiometrics(
@@ -63,7 +70,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
 
   @override
   Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
+    final strings = AppStrings.of(context);
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
@@ -77,7 +84,10 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                 children: [
                   Icon(Icons.lock_rounded, size: 52, color: colors.primary),
                   const SizedBox(height: 16),
-                  Text(s.appLockTitle, style: Theme.of(context).textTheme.headlineSmall),
+                  Text(
+                    strings.appLockTitle,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                   const SizedBox(height: 16),
                   TextField(
                     controller: _pin,
@@ -87,37 +97,39 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     autofocus: true,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _unlock(),
-                    decoration: InputDecoration(labelText: s.appLockPin),
+                    decoration: InputDecoration(labelText: strings.appLockPin),
                   ),
                   if (_message != null) ...[
                     const SizedBox(height: 8),
-                    Text(_message!, textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.error)),
+                    Text(
+                      _message!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.error),
+                    ),
                   ],
                   const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
                   if (widget.service.isBiometricEnabled) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
                         onPressed: _busy ? null : _unlockBiometric,
                         icon: const Icon(Icons.fingerprint_rounded),
-                        label: Text(s.appLockBiometricUnlock),
+                        label: Text(strings.appLockBiometricUnlock),
                       ),
                     ),
                     const SizedBox(height: 10),
                   ],
-                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: _busy ? null : _unlock,
                       child: _busy
-                          ? const SizedBox(width: 18, height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2))
-                          : Text(s.appLockUnlock),
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(strings.appLockUnlock),
                     ),
                   ),
                 ],

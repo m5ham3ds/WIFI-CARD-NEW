@@ -59,8 +59,8 @@ class AppStrings {
       );
 
   String get settingsLegacyOptionsNotice => _value(
-        'These options are read by the legacy WebView engine when a new test operation starts. Changes do not alter a session that is already running.',
-        'يقرأ محرك WebView هذه الإعدادات عند بدء عملية اختبار جديدة. ولا تغيّر التعديلات جلسة قيد التشغيل.',
+        'Legacy sound/vibration, WebView delay, page preload and worker-count options are not connected to the current authorized API session engine. They are not shown as active controls.',
+        'خيارات الصوت والاهتزاز وتأخير WebView والتحميل المسبق وعدد العمال القديمة غير مرتبطة بمحرك جلسات API المصرح الحالي؛ لذلك لا نعرضها كإعدادات فعالة.',
       );
 
   String get settingsNote => _value(
@@ -388,15 +388,6 @@ class AppStrings {
   String get appLockDisabled => _value('PIN lock disabled', 'قفل PIN غير مفعّل');
   String get appLockSaved => _value('PIN saved.', 'تم حفظ رمز PIN.');
   String get appLockRemoved => _value('PIN lock disabled.', 'تم تعطيل قفل PIN.');
-  String get appLockBiometric => _value('Use fingerprint or face recognition', 'استخدام البصمة أو التعرّف على الوجه');
-  String get appLockBiometricSubtitle => _value('Unlock with a biometric enrolled on this device.', 'فتح القفل باستخدام بصمة أو وجه مسجل على هذا الجهاز.');
-  String get appLockBiometricReason => _value('Authenticate to unlock WiFi Card.', 'تحقق من هويتك لفتح تطبيق واي فاي كارد.');
-  String get appLockBiometricUnlock => _value('Unlock with biometrics', 'فتح القفل بالبصمة أو الوجه');
-  String get appLockBiometricEnabled => _value('Biometric unlock enabled.', 'تم تفعيل الفتح بالبصمة أو الوجه.');
-  String get appLockBiometricDisabled => _value('Biometric unlock disabled.', 'تم تعطيل الفتح بالبصمة أو الوجه.');
-  String get appLockBiometricCancelled => _value('Biometric authentication was cancelled or not completed.', 'تم إلغاء التحقق البيومتري أو لم يكتمل.');
-  String get appLockBiometricUnavailable => _value('No enrolled fingerprint or face is available on this device.', 'لا توجد بصمة أو بيانات وجه مسجلة ومتاحة على هذا الجهاز.');
-  String get appLockBiometricNeedsPin => _value('Enable the app PIN before using biometrics.', 'فعّل رمز PIN للتطبيق قبل استخدام البصمة أو الوجه.');
 
   String get historySessions => _value('Test sessions', 'جلسات الفحص');
   String get historyActivity => _value('Activity log', 'سجل النشاط');
@@ -433,23 +424,6 @@ class AppStrings {
   String get historyTime => _value('Time', 'الوقت');
   String get historyMetadata => _value('Additional details', 'تفاصيل إضافية');
   String get managementTools => _value('Management tools', 'أدوات الإدارة');
-  String get dataManagementTitle => _value('Data management', 'إدارة البيانات');
-  String get dataManagementRouters => _value('Router configuration', 'إدارة ملفات الراوترات');
-  String get dataManagementRoutersDescription => _value('Add, edit and select router profiles.', 'إضافة ملفات الراوترات وتعديلها واختيارها.');
-  String get dataManagementClearHistory => _value('Clear history', 'مسح السجل');
-  String get dataManagementClearHistoryDescription => _value('Remove saved test sessions and activity records only.', 'حذف جلسات الاختبار وسجلات النشاط فقط.');
-  String get dataManagementExportHistory => _value('Export results', 'تصدير النتائج');
-  String get dataManagementExportDescription => _value('Save sessions and masked results as a JSON file.', 'حفظ الجلسات والنتائج المقنّعة في ملف JSON.');
-  String get dataManagementConfirmClear => _value('This permanently removes saved session and activity history. Router profiles, vouchers and drafts remain untouched. Continue?', 'سيحذف هذا الإجراء جلسات الاختبار وسجل النشاط نهائياً. ستبقى ملفات الراوترات والبطاقات والمسودات كما هي. هل تريد المتابعة؟');
-  String dataManagementCleared(int count) => _value('Removed $count history records.', 'تم حذف $count من سجلات التاريخ.');
-  String get dataManagementNothingToClear => _value('There are no saved history records to remove.', 'لا توجد سجلات محفوظة لمسحها.');
-  String get dataManagementExported => _value('History export saved.', 'تم حفظ ملف تصدير السجل.');
-  String get dataManagementExportFailed => _value('Could not export history.', 'تعذر تصدير السجل.');
-  String get dataManagementBusy => _value('Stop active sessions and operations before clearing history.', 'أوقف الجلسات والعمليات النشطة قبل مسح السجل.');
-  String get dataManagementClearFailed => _value('Could not clear the history.', 'تعذر مسح السجل.');
-  String get aboutGithub => _value('Project on GitHub', 'المشروع على GitHub');
-  String get aboutGithubDescription => _value('Open the WiFi Card source repository.', 'فتح مستودع مصدر تطبيق WiFi Card.');
-  String get aboutGithubLaunchFailed => _value('Could not open the repository link.', 'تعذر فتح رابط المستودع.');
   String get integrationsTitle => _value('Official API integrations', 'تكاملات API الرسمية');
   String get integrationsSubtitle => _value('Manage documented and authorized router connectors.', 'إدارة موصلات الراوتر الموثقة والمصرح بها.');
   String get integrationSafetyTitle => _value('Authorized connections only', 'الاتصالات المصرح بها فقط');
@@ -617,8 +591,6 @@ class AppStrings {
   String get homeWifiConnected => _value('Connected to Wi-Fi', 'متصل بشبكة Wi-Fi');
   String get homeWifiDisconnected => _value('Wi-Fi is disconnected', 'اتصال Wi-Fi غير متاح');
   String get homeWifiUnknown => _value('Connection status unavailable', 'تعذر قراءة حالة الاتصال');
-  String get homeWifiConnectedDescription => _value('The device has an active Wi-Fi connection.', 'تم رصد اتصال Wi-Fi نشط على الجهاز.');
-  String get homeWifiDisconnectedDescription => _value('Connect the device to the target router Wi-Fi network.', 'اتصل بشبكة Wi-Fi الخاصة بالراوتر المستهدف.');
 
   String get homeCopyRouterAddress => _value('Copy router address', 'نسخ عنوان الراوتر');
   String get homeRouterAddressCopied => _value('Router address copied.', 'تم نسخ عنوان الراوتر.');

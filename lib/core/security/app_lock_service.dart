@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 enum PinResult { success, invalid, locked, unavailable }
@@ -15,14 +14,10 @@ class PinActionException implements Exception {
 
 /// Local PIN gate. The clear PIN is never persisted.
 class AppLockService extends ChangeNotifier {
-  AppLockService({
-    FlutterSecureStorage? storage,
-    LocalAuthentication? localAuth,
-  })  : _storage = storage ?? const FlutterSecureStorage(),
-        _localAuth = localAuth ?? LocalAuthentication();
+  AppLockService({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
 
   static const _key = 'app.lock.pin.v1';
-  static const _biometricKey = 'app.lock.biometricEnabled.v1';
   static final _pbkdf2 = Pbkdf2(
     macAlgorithm: Hmac.sha256(),
     iterations: 120000,
@@ -30,17 +25,14 @@ class AppLockService extends ChangeNotifier {
   );
 
   final FlutterSecureStorage _storage;
-  final LocalAuthentication _localAuth;
   bool _ready = false;
   bool _available = true;
   bool _enabled = false;
   bool _locked = false;
-  bool _biometricEnabled = false;
 
   bool get isAvailable => _available;
   bool get isEnabled => _enabled;
   bool get isLocked => _locked;
-  bool get isBiometricEnabled => _biometricEnabled;
 
   Future<void> initialize() async {
     try {
@@ -48,11 +40,6 @@ class AppLockService extends ChangeNotifier {
       _ready = true;
       _available = true;
       _enabled = r != null;
-      final biometricValue = await _storage.read(key: _biometricKey);
-      _biometricEnabled = _enabled && biometricValue == 'true';
-      if (!_enabled && biometricValue != null) {
-        await _storage.delete(key: _biometricKey);
-      }
       _locked = _enabled;
     } catch (_) {
       _failClosed();
@@ -88,59 +75,6 @@ class AppLockService extends ChangeNotifier {
 
   Future<PinResult> verify(String pin) => _verify(pin, unlock: true);
 
-  Future<bool> isBiometricAvailable() async {
-    try {
-      if (!await _localAuth.isDeviceSupported() ||
-          !await _localAuth.canCheckBiometrics) {
-        return false;
-      }
-      return (await _localAuth.getAvailableBiometrics()).isNotEmpty;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> setBiometricEnabled(
-    bool enabled, {
-    required String localizedReason,
-  }) async {
-    _ensureAvailable();
-    if (!_enabled) throw StateError('Configure the app PIN before biometrics.');
-    if (!enabled) {
-      await _storage.delete(key: _biometricKey);
-      _biometricEnabled = false;
-      notifyListeners();
-      return true;
-    }
-    if (!await isBiometricAvailable()) return false;
-    final authenticated = await _localAuth.authenticate(
-      localizedReason: localizedReason,
-      biometricOnly: true,
-    );
-    if (!authenticated) return false;
-    await _storage.write(key: _biometricKey, value: 'true');
-    _biometricEnabled = true;
-    notifyListeners();
-    return true;
-  }
-
-  Future<bool> unlockWithBiometrics({
-    required String localizedReason,
-  }) async {
-    if (!_ready || !_available || !_enabled || !_biometricEnabled) {
-      return false;
-    }
-    final authenticated = await _localAuth.authenticate(
-      localizedReason: localizedReason,
-      biometricOnly: true,
-    );
-    if (authenticated) {
-      _locked = false;
-      notifyListeners();
-    }
-    return authenticated;
-  }
-
   Future<void> changePin(String current, String next) async {
     _validate(next);
     _ensureAvailable();
@@ -162,9 +96,7 @@ class AppLockService extends ChangeNotifier {
     if (result != PinResult.success) throw PinActionException(result);
     try {
       await _storage.delete(key: _key);
-      await _storage.delete(key: _biometricKey);
       _enabled = false;
-      _biometricEnabled = false;
       _locked = false;
       notifyListeners();
     } catch (_) {
@@ -291,7 +223,6 @@ class AppLockService extends ChangeNotifier {
     _ready = true;
     _available = false;
     _enabled = true;
-    _biometricEnabled = false;
     _locked = true;
     notifyListeners();
   }

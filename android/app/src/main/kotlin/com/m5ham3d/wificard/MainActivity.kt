@@ -12,7 +12,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -22,7 +22,7 @@ import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-class MainActivity : FlutterFragmentActivity() {
+class MainActivity : FlutterActivity() {
     companion object {
         private const val ENGINE_ID = "wifi_card_main_engine"
         private const val LEGACY_START_ACK_TIMEOUT_MS = 12_000L
