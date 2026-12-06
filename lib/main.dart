@@ -24,7 +24,6 @@ Future<void> main() async {
         routerProfileRepository: services.routerProfiles,
         voucherRepository: services.vouchers,
         voucherGenerationSettingsRepository: services.voucherGenerationSettings,
-        operationRepository: services.operations,
         secureCredentialStore: services.secureCredentials,
         settingsRepository: services.settings,
         dataManagementService: services.dataManagement,
