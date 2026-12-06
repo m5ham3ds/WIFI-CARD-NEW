@@ -204,6 +204,17 @@ class LegacyVoucherTestService : Service() {
                     )
                     return START_NOT_STICKY
                 }
+                // Match the legacy TestService start boundary: do not accept an
+                // operation while the device has no Wi-Fi transport. The same
+                // Wi-Fi helper is also used by MainActivity and the Home screen.
+                if (!isWifiConnected()) {
+                    MainActivity.completeLegacyTestStart(
+                        requestId,
+                        "اتصل بشبكة Wi-Fi قبل بدء عملية الاختبار."
+                    )
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 val raw = intent.getStringExtra(EXTRA_CONFIG) ?: run {
                     MainActivity.completeLegacyTestStart(
                         requestId,
@@ -1021,13 +1032,28 @@ class LegacyVoucherTestService : Service() {
         return false
     }
 
+    /**
+     * Mirrors WIFI-CARD-TEST's captive-portal connectivity policy: prefer
+     * Android's active route, then allow a visible Wi-Fi transport before
+     * INTERNET/VALIDATED capability exists on a captive portal network.
+     */
     private fun isWifiConnected(): Boolean {
         return try {
-            val manager = connectivityManager ?: getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val network = manager.activeNetwork ?: return false
-            manager.getNetworkCapabilities(network)
-                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        } catch (_: Exception) {
+            val manager = connectivityManager
+                ?: getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val active = manager.activeNetwork
+            if (active != null &&
+                manager.getNetworkCapabilities(active)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            ) return true
+
+            manager.allNetworks.any { network ->
+                manager.getNetworkCapabilities(network)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        } catch (_: SecurityException) {
+            false
+        } catch (_: RuntimeException) {
             false
         }
     }
