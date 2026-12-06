@@ -1,6 +1,9 @@
 package com.m5ham3d.wificard
 
 import android.Manifest
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -52,6 +55,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val FOREGROUND_EVENTS = "wifi_card/foreground_events"
         private const val LEGACY_TEST_CHANNEL = "wifi_card/legacy_test"
         private const val LEGACY_TEST_EVENTS = "wifi_card/legacy_test_events"
+        private const val APP_LOCK_BIOMETRIC_CHANNEL = "wifi_card/app_lock_biometrics"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
     }
 
@@ -59,6 +63,9 @@ class MainActivity : FlutterFragmentActivity() {
     private var configuredChannelsEngine: FlutterEngine? = null
     private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiEventSink: EventChannel.EventSink? = null
+    private var appLockBiometricPrompt: BiometricPrompt? = null
+    private var pendingAppLockBiometricResult: MethodChannel.Result? = null
+    private var appLockBiometricFailures = 0
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val cache = FlutterEngineCache.getInstance()
@@ -89,6 +96,16 @@ class MainActivity : FlutterFragmentActivity() {
     private fun configureAppChannels(flutterEngine: FlutterEngine) {
         if (configuredChannelsEngine === flutterEngine) return
         configuredChannelsEngine = flutterEngine
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            APP_LOCK_BIOMETRIC_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "authenticate" -> authenticateAppLockBiometric(call.arguments, result)
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -217,6 +234,139 @@ class MainActivity : FlutterFragmentActivity() {
             }
         })
 
+    }
+
+
+    /**
+     * Android reports each rejected fingerprint/face scan through
+     * onAuthenticationFailed while keeping the system prompt open. This is
+     * the reliable place to enforce a true three-scan fallback.
+     */
+    private fun authenticateAppLockBiometric(
+        arguments: Any?,
+        result: MethodChannel.Result
+    ) {
+        if (pendingAppLockBiometricResult != null) {
+            result.error(
+                "biometric_in_progress",
+                "Biometric authentication is already active.",
+                null
+            )
+            return
+        }
+
+        val availability = BiometricManager.from(this).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        )
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+            result.success(
+                mapOf(
+                    "status" to "unavailable",
+                    "failedAttempts" to appLockBiometricFailures
+                )
+            )
+            return
+        }
+
+        val values = arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+        val reason = (values["localizedReason"] as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Authenticate to unlock WiFi Card."
+        val previousFailures = (values["failedAttempts"] as? Number)
+            ?.toInt()
+            ?.coerceIn(0, 2) ?: 0
+
+        appLockBiometricFailures = previousFailures
+        pendingAppLockBiometricResult = result
+
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(
+                authenticationResult: BiometricPrompt.AuthenticationResult
+            ) {
+                appLockBiometricFailures = 0
+                finishAppLockBiometric("success", 0)
+            }
+
+            override fun onAuthenticationFailed() {
+                appLockBiometricFailures += 1
+                if (appLockBiometricFailures >= 3) {
+                    val prompt = appLockBiometricPrompt
+                    finishAppLockBiometric("pin_required", 3)
+                    prompt?.cancelAuthentication()
+                }
+            }
+
+            override fun onAuthenticationError(
+                errorCode: Int,
+                errString: CharSequence
+            ) {
+                when (errorCode) {
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                    BiometricPrompt.ERROR_USER_CANCELED,
+                    BiometricPrompt.ERROR_CANCELED -> {
+                        finishAppLockBiometric(
+                            "cancelled",
+                            appLockBiometricFailures
+                        )
+                    }
+                    BiometricPrompt.ERROR_LOCKOUT,
+                    BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> {
+                        finishAppLockBiometric("pin_required", 3)
+                    }
+                    BiometricPrompt.ERROR_HW_NOT_PRESENT,
+                    BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                    BiometricPrompt.ERROR_NO_BIOMETRICS,
+                    BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL -> {
+                        finishAppLockBiometric(
+                            "unavailable",
+                            appLockBiometricFailures
+                        )
+                    }
+                    else -> {
+                        finishAppLockBiometric(
+                            "unavailable",
+                            appLockBiometricFailures
+                        )
+                    }
+                }
+            }
+        }
+
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            callback
+        )
+        appLockBiometricPrompt = prompt
+
+        try {
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("WiFi Card")
+                .setSubtitle(reason)
+                .setNegativeButtonText("استخدام PIN")
+                .setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+                )
+                .build()
+            prompt.authenticate(promptInfo)
+        } catch (_: Exception) {
+            finishAppLockBiometric(
+                "unavailable",
+                appLockBiometricFailures
+            )
+        }
+    }
+
+    private fun finishAppLockBiometric(status: String, failures: Int) {
+        val pending = pendingAppLockBiometricResult ?: return
+        pendingAppLockBiometricResult = null
+        appLockBiometricPrompt = null
+        pending.success(
+            mapOf(
+                "status" to status,
+                "failedAttempts" to failures.coerceIn(0, 3)
+            )
+        )
     }
 
     private fun sendLegacyTestCommand(
