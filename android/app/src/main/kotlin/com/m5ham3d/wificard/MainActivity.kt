@@ -272,6 +272,9 @@ class MainActivity : FlutterFragmentActivity() {
         val reason = (values["localizedReason"] as? String)
             ?.takeIf { it.isNotBlank() }
             ?: "Authenticate to unlock WiFi Card."
+        val fallbackLabel = (values["fallbackLabel"] as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Use app PIN"
         val previousFailures = (values["failedAttempts"] as? Number)
             ?.toInt()
             ?.coerceIn(0, 2) ?: 0
@@ -343,7 +346,7 @@ class MainActivity : FlutterFragmentActivity() {
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("WiFi Card")
                 .setSubtitle(reason)
-                .setNegativeButtonText("استخدام PIN")
+                .setNegativeButtonText(fallbackLabel)
                 .setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_WEAK
                 )
