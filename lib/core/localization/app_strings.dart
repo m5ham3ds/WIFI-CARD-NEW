@@ -391,6 +391,15 @@ class AppStrings {
   String get appLockBiometric => _value('Use fingerprint or face recognition', 'استخدام البصمة أو التعرّف على الوجه');
   String get appLockBiometricSubtitle => _value('Unlock with a biometric enrolled on this device.', 'فتح القفل باستخدام بصمة أو وجه مسجل على هذا الجهاز.');
   String get appLockBiometricReason => _value('Authenticate to unlock WiFi Card.', 'تحقق من هويتك لفتح تطبيق واي فاي كارد.');
+  String get appLockBiometricPrompt => _value('Use your fingerprint or face to continue.', 'استخدم بصمتك أو وجهك للمتابعة.');
+  String appLockBiometricFailed(int remaining) => _value(
+        'Biometric not recognized. $remaining attempts remain before PIN fallback.',
+        'لم يتم التعرف على البصمة أو الوجه. تبقى $remaining محاولات قبل الانتقال إلى PIN.',
+      );
+  String get appLockBiometricFallback => _value(
+        'Three biometric attempts failed. Continue with your app PIN.',
+        'فشلت محاولات التحقق البيومتري الثلاث. تابع باستخدام رمز PIN الخاص بالتطبيق.',
+      );
   String get appLockBiometricUnlock => _value('Unlock with biometrics', 'فتح القفل بالبصمة أو الوجه');
   String get appLockBiometricEnabled => _value('Biometric unlock enabled.', 'تم تفعيل الفتح بالبصمة أو الوجه.');
   String get appLockBiometricDisabled => _value('Biometric unlock disabled.', 'تم تعطيل الفتح بالبصمة أو الوجه.');
