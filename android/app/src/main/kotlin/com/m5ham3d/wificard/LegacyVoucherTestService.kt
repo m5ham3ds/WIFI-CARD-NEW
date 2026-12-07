@@ -18,6 +18,10 @@ import android.net.NetworkCapabilities
 import android.net.http.SslError
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.widget.RemoteViews
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -1853,50 +1857,107 @@ class LegacyVoucherTestService : Service() {
         val failureCount = failures.get()
         val percentage = if (selectedCount > 0) completedCount * 100 / selectedCount else 0
         val cardCode = currentCardCode
-            ?.replace('\n', ' ')
-            ?.replace('\r', ' ')
+            ?.replace('\\n', ' ')
+            ?.replace('\\r', ' ')
             ?.takeIf { it.isNotBlank() }
             ?: "—"
         val summary = "CC: $cardCode | P: $selectedCount/$completedCount | S: $successCount | F: $failureCount"
-        val progressLine = "━━━━━━━━━━━━━━━━━━━━ $percentage%"
+        val paused = state == "paused" || state == "waiting" || state == "waiting_wifi"
+        val pauseAction = if (paused) ACTION_RESUME else ACTION_PAUSE
+        val pauseLabel = if (paused) {
+            session?.labels?.get("resumeAction") ?: "استئناف"
+        } else {
+            session?.labels?.get("pauseAction") ?: "إيقاف مؤقت"
+        }
+        val cancelLabel = session?.labels?.get("cancelAction") ?: "إلغاء"
+        val title = session?.labels?.get("title") ?: "التحقق من بطاقات Wi-Fi"
+
+        // The compact view intentionally has no title at all: the first visible
+        // line is the counters, followed by the single progress bar.
+        val compactView = RemoteViews(packageName, R.layout.notification_legacy_test_collapsed).apply {
+            setTextViewText(
+                R.id.legacy_test_notification_summary,
+                coloredNotificationSummary(summary)
+            )
+            setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
+            setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
+        }
+        val expandedView = RemoteViews(packageName, R.layout.notification_legacy_test_expanded).apply {
+            setTextViewText(R.id.legacy_test_notification_title, title)
+            setTextViewText(
+                R.id.legacy_test_notification_summary,
+                coloredNotificationSummary(summary)
+            )
+            setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
+            setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
+            setTextViewText(R.id.legacy_test_notification_pause, pauseLabel)
+            setTextViewText(R.id.legacy_test_notification_cancel, cancelLabel)
+            setOnClickPendingIntent(
+                R.id.legacy_test_notification_pause,
+                servicePendingIntent(pauseAction, 7359)
+            )
+            setOnClickPendingIntent(
+                R.id.legacy_test_notification_cancel,
+                servicePendingIntent(ACTION_CANCEL, 7360)
+            )
+        }
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        builder
+        return builder
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentTitle(session?.labels?.get("title") ?: "WiFi Card")
-            .setContentText(summary)
-            .setStyle(Notification.BigTextStyle().bigText("$summary\n$progressLine"))
+            // Do not set a framework title/text/progress: those create the extra
+            // collapsed title space and the unwanted second native progress bar.
+            .setContentTitle(null)
+            .setContentText(null)
+            .setCustomContentView(compactView)
+            .setCustomBigContentView(expandedView)
+            .setContentIntent(openLegacyTestPagePendingIntent())
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(state != "completed" && state != "cancelled" && state != "failed" && state != "partial")
             .setOnlyAlertOnce(true)
-        if (selectedCount > 0) {
-            builder.setProgress(selectedCount, completedCount, false)
+            .build()
+    }
+
+    private fun coloredNotificationSummary(summary: String): CharSequence {
+        val styled = SpannableString(summary)
+        val successIndex = summary.indexOf("S:")
+        if (successIndex >= 0) {
+            styled.setSpan(
+                ForegroundColorSpan(Color.rgb(46, 160, 67)),
+                successIndex,
+                successIndex + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
         }
-        val paused = state == "paused" || state == "waiting" || state == "waiting_wifi"
-        val pauseAction = if (paused) ACTION_RESUME else ACTION_PAUSE
-        val pauseLabel = if (paused) {
-            session?.labels?.get("resumeAction") ?: "Resume"
+        val failureIndex = summary.indexOf("F:")
+        if (failureIndex >= 0) {
+            styled.setSpan(
+                ForegroundColorSpan(Color.rgb(220, 53, 69)),
+                failureIndex,
+                failureIndex + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        return styled
+    }
+
+    private fun openLegacyTestPagePendingIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_LEGACY_TEST_NOTIFICATION
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val flags = if (Build.VERSION.SDK_INT >= 23) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         } else {
-            session?.labels?.get("pauseAction") ?: "Pause"
+            PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pauseIcon = if (paused) android.R.drawable.ic_media_play
-            else android.R.drawable.ic_media_pause
-        builder.addAction(
-            pauseIcon,
-            pauseLabel,
-            servicePendingIntent(pauseAction, 7359)
-        )
-        builder.addAction(
-            android.R.drawable.ic_menu_close_clear_cancel,
-            session?.labels?.get("cancelAction") ?: "Cancel",
-            servicePendingIntent(ACTION_CANCEL, 7360)
-        )
-        return builder.build()
+        return PendingIntent.getActivity(this, 7361, intent, flags)
     }
 
     private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {

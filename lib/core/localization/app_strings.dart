@@ -720,6 +720,12 @@ class AppStrings {
   String get legacyTestPause => _value('Pause', 'إيقاف مؤقت');
   String get legacyTestResume => _value('Resume', 'استئناف');
   String get legacyTestCancel => _value('Stop test', 'إيقاف الاختبار');
+  String get legacyTestCancelConfirmTitle =>
+      _value('Cancel the current test?', 'هل تريد إلغاء عملية الاختبار الحالية؟');
+  String get legacyTestCancelConfirmMessage => _value(
+        'The running test will stop. Results already recorded will remain saved.',
+        'ستتوقف عملية الاختبار الجارية، وستبقى النتائج التي تم تسجيلها محفوظة.',
+      );
   String get legacyTestNoActiveSession => _value('No active test session.', 'لا توجد جلسة اختبار نشطة.');
   String legacyTestStarted(int count) => _value(
         'Started testing $count generated vouchers.',

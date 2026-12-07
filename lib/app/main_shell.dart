@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -67,6 +69,31 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
+  static const EventChannel _legacyTestNavigationChannel =
+      EventChannel('wifi_card/legacy_test_navigation');
+
+  StreamSubscription<dynamic>? _legacyTestNavigationSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _legacyTestNavigationSubscription =
+        _legacyTestNavigationChannel.receiveBroadcastStream().listen(
+      (event) {
+        if (mounted && event == 'open_legacy_test') {
+          _selectTab(1);
+        }
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _legacyTestNavigationSubscription?.cancel();
+    super.dispose();
+  }
+
   // Primary destinations deliberately mirror the legacy app:
   // Home, Test, History, Settings.
   int _selectedIndex = 0;

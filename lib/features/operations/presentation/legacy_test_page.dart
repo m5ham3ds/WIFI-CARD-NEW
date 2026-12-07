@@ -82,6 +82,34 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
     super.dispose();
   }
 
+  Future<void> _confirmCancel() async {
+    if (_commandBusy || !_progress.active) return;
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.legacyTestCancelConfirmTitle),
+        content: Text(strings.legacyTestCancelConfirmMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.legacyTestCancel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted && _progress.active) {
+      await _command(() => widget.engine.cancel());
+    }
+  }
+
   Future<void> _command(Future<void> Function() action) async {
     if (_commandBusy) return;
     setState(() => _commandBusy = true);
@@ -336,9 +364,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: active && !_commandBusy
-                          ? () => _command(() => widget.engine.cancel())
-                          : null,
+                      onPressed: active && !_commandBusy ? _confirmCancel : null,
                       icon: const Icon(Icons.stop_circle_outlined),
                       label: Text(strings.legacyTestCancel),
                       style: OutlinedButton.styleFrom(

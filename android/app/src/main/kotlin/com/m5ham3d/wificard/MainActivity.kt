@@ -14,6 +14,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -57,6 +58,8 @@ class MainActivity : FlutterFragmentActivity() {
         private const val FOREGROUND_EVENTS = "wifi_card/foreground_events"
         private const val LEGACY_TEST_CHANNEL = "wifi_card/legacy_test"
         private const val LEGACY_TEST_EVENTS = "wifi_card/legacy_test_events"
+        private const val LEGACY_TEST_NAVIGATION_EVENTS = "wifi_card/legacy_test_navigation"
+        const val ACTION_OPEN_LEGACY_TEST_NOTIFICATION = "com.m5ham3d.wificard.OPEN_LEGACY_TEST_NOTIFICATION"
         private const val APP_LOCK_BIOMETRIC_CHANNEL = "wifi_card/app_lock_biometrics"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
     }
@@ -68,6 +71,33 @@ class MainActivity : FlutterFragmentActivity() {
     private var appLockBiometricPrompt: BiometricPrompt? = null
     private var pendingAppLockBiometricResult: MethodChannel.Result? = null
     private var appLockBiometricFailures = 0
+    private var legacyTestNavigationSink: EventChannel.EventSink? = null
+    private var pendingLegacyTestNavigation = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dispatchLegacyTestNotificationIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchLegacyTestNotificationIntent(intent)
+    }
+
+    private fun dispatchLegacyTestNotificationIntent(openIntent: Intent?) {
+        if (openIntent?.action != ACTION_OPEN_LEGACY_TEST_NOTIFICATION) return
+        openIntent.action = null
+        pendingLegacyTestNavigation = true
+        flushLegacyTestNavigation()
+    }
+
+    private fun flushLegacyTestNavigation() {
+        val sink = legacyTestNavigationSink ?: return
+        if (!pendingLegacyTestNavigation) return
+        pendingLegacyTestNavigation = false
+        sink.success("open_legacy_test")
+    }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val cache = FlutterEngineCache.getInstance()
@@ -238,6 +268,20 @@ class MainActivity : FlutterFragmentActivity() {
 
             override fun onCancel(arguments: Any?) {
                 LegacyVoucherTestService.setEventSink(null)
+            }
+        })
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LEGACY_TEST_NAVIGATION_EVENTS
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                legacyTestNavigationSink = events
+                flushLegacyTestNavigation()
+            }
+
+            override fun onCancel(arguments: Any?) {
+                legacyTestNavigationSink = null
             }
         })
 
