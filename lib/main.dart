@@ -88,11 +88,21 @@ Future<void> _presentCrashRecovery(Object error, StackTrace stackTrace) async {
   ].join('\n');
 
   try {
-    await _crashSupportChannel.invokeMethod<bool>('writeCrashReport', report);
+    final opened = await _crashSupportChannel.invokeMethod<bool>(
+      'showCrashRecovery',
+      report,
+    );
+    if (opened == true) return;
   } catch (_) {
-    // The current process can still display the in-memory report.
+    // Fall back to the in-process Flutter recovery UI only if Android cannot
+    // start the isolated native recovery Activity.
   }
 
+  try {
+    await _crashSupportChannel.invokeMethod<bool>('writeCrashReport', report);
+  } catch (_) {
+    // Keep the in-memory report available as a final fallback.
+  }
   final preferences = await _readCrashPreferences();
   runApp(_buildCrashRecoveryApp(report, preferences));
 }
