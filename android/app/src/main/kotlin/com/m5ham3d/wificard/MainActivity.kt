@@ -403,7 +403,10 @@ class MainActivity : FlutterFragmentActivity() {
             result.success(true)
             mainHandler.postDelayed({
                 try {
-                    FlutterEngineCache.getInstance().remove(ENGINE_ID)?.destroy()
+                    val engineCache = FlutterEngineCache.getInstance()
+                    val cachedEngine = engineCache.get(ENGINE_ID)
+                    engineCache.remove(ENGINE_ID)
+                    cachedEngine?.destroy()
                     launchIntent.addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                     )
