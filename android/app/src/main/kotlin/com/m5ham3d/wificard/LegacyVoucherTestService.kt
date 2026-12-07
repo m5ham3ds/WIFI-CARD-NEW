@@ -66,7 +66,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -502,7 +501,8 @@ class LegacyVoucherTestService : Service() {
                             if (!awaitRunnable()) break
 
                             val task = try {
-                                cardGenerationMutex.withLock {
+                                cardGenerationMutex.lock()
+                                try {
                                     if (nextCardIndex >= session.requestedCount) {
                                         null
                                     } else {
@@ -533,6 +533,8 @@ class LegacyVoucherTestService : Service() {
                                             }
                                         }
                                     }
+                                } finally {
+                                    cardGenerationMutex.unlock()
                                 }
                             } catch (error: Exception) {
                                 if (error is kotlinx.coroutines.CancellationException &&
