@@ -581,10 +581,8 @@ class LegacyEngineSettingsCard extends StatefulWidget {
 
 class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   bool _loading = true;
-  bool _preloadEnabled = false;
   bool _vibrate = true;
   bool _sound = false;
-  int _preloadPages = 1;
   int _pageLoadMs = 2000;
   int _cardTestMs = 3000;
   bool _pageLoadResultMode = true;
@@ -605,11 +603,6 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
       final values = await widget.settings.loadAll();
       if (!mounted) return;
       setState(() {
-        _preloadEnabled = values['legacy_preload_enabled'] == 'true';
-        _preloadPages =
-            (int.tryParse(values['legacy_worker_count'] ?? '') ?? 1)
-                .clamp(1, 3)
-                .toInt();
         _pageLoadMs = int.tryParse(values['legacy_page_load_delay_ms'] ?? '') ?? 2000;
         _cardTestMs = int.tryParse(values['legacy_card_test_delay_ms'] ?? '') ?? 3000;
         _pageLoadResultMode =
@@ -777,40 +770,27 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
     }
     return Column(
       children: [
-        SwitchListTile(
+        ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(strings.legacyPreloadLabel),
-          subtitle: Text(strings.legacyPreloadDescription),
-          value: _preloadEnabled,
-          onChanged: _saving
-              ? null
-              : (value) {
-                  setState(() => _preloadEnabled = value);
-                  _save('legacy_preload_enabled', value.toString());
-                },
+          leading: Icon(
+            Icons.view_list_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          title: Text(
+            strings.isArabic
+                ? 'توليد واختبار بطاقة واحدة في كل مرة'
+                : 'Sequential card generation and testing',
+          ),
+          subtitle: Text(
+            strings.isArabic
+                ? 'لا تُنشأ البطاقة التالية إلا بعد حفظ نتيجة البطاقة الحالية والتأكد من جاهزية صفحة دخول الراوتر.'
+                : 'The next card is generated only after the current result is saved and the router login page is ready.',
+          ),
+          trailing: Icon(
+            Icons.check_circle_outline_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
-        if (_preloadEnabled) ...[
-          _dropdown<int>(
-            title: strings.legacyWorkerCountLabel,
-            value: _preloadPages,
-            values: const [1, 2, 3],
-            label: (value) => value.toString(),
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() => _preloadPages = value);
-              _save('legacy_worker_count', value.toString());
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              strings.legacyPreloadCountHint,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-          ),
-        ],
         _dropdown<String>(
           title: strings.legacyPageLoadDelayLabel,
           value: _pageLoadResultMode ? 'result' : _pageLoadMs.toString(),
