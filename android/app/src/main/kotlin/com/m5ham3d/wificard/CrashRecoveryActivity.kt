@@ -226,9 +226,9 @@ class CrashRecoveryActivity : Activity() {
                 val process = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "1500")
                     .redirectErrorStream(true)
                     .start()
-                val finished = process.waitFor(6, TimeUnit.SECONDS)
-                if (!finished) process.destroyForcibly()
-                process.inputStream.bufferedReader().use { it.readText() }.takeLast(500 * 1024)
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+                output.takeLast(500 * 1024)
             } catch (error: Exception) {
                 "Logcat unavailable: ${error.javaClass.simpleName}: ${error.message}"
             }
