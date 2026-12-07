@@ -585,10 +585,8 @@ class LegacyEngineSettingsCard extends StatefulWidget {
 
 class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   bool _loading = true;
-  bool _preload = true;
   bool _vibrate = true;
   bool _sound = false;
-  int _workers = 1;
   int _pageLoadMs = 2000;
   int _cardTestMs = 3000;
   bool _pageLoadResultMode = true;
@@ -607,8 +605,6 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
       final values = await widget.settings.loadAll();
       if (!mounted) return;
       setState(() {
-        _preload = values['legacy_preload_enabled'] != 'false';
-        _workers = (int.tryParse(values['legacy_worker_count'] ?? '') ?? 1).clamp(1, 3).toInt();
         _pageLoadMs = int.tryParse(values['legacy_page_load_delay_ms'] ?? '') ?? 2000;
         _cardTestMs = int.tryParse(values['legacy_card_test_delay_ms'] ?? '') ?? 3000;
         _pageLoadResultMode =
@@ -712,30 +708,16 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
     }
     return Column(
       children: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(strings.legacyPreloadLabel),
-          subtitle: Text(strings.legacyPreloadDescription),
-          value: _preload,
-          onChanged: _saving
-              ? null
-              : (value) {
-                  setState(() => _preload = value);
-                  _save('legacy_preload_enabled', value.toString());
-                },
-        ),
-        if (_preload)
-          _dropdown<int>(
-            title: strings.legacyWorkerCountLabel,
-            value: _workers,
-            values: const [1, 2, 3],
-            label: (value) => value.toString(),
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() => _workers = value);
-              _save('legacy_worker_count', value.toString());
-            },
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            strings.legacySequentialExecutionDescription,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
           ),
+        ),
         _dropdown<String>(
           title: strings.legacyPageLoadDelayLabel,
           value: _pageLoadResultMode ? 'result' : _pageLoadMs.toString(),
