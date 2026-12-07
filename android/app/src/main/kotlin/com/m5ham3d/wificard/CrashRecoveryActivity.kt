@@ -233,12 +233,13 @@ class CrashRecoveryActivity : Activity() {
             } catch (error: Exception) {
                 "Logcat unavailable: ${error.javaClass.simpleName}: ${error.message}"
             }
+            val sanitizedLogcat = WifiCardApplication.sanitizeCrashReport(logcat)
             val combined = buildString {
                 appendLine("========== WIFI CARD CRASH REPORT ==========")
                 appendLine(reportText)
                 appendLine()
                 appendLine("========== ANDROID LOGCAT ==========")
-                append(logcat.ifBlank { "No Logcat output was returned." })
+                append(sanitizedLogcat.ifBlank { "No Logcat output was returned." })
             }.takeLast(600 * 1024)
 
             runOnUiThread {
