@@ -270,7 +270,7 @@ object InjectionManager {
 
                 if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
                     isNewPhrase('يرجى الانتظار')) return 'authorizing';
-                if (isNewPhrase(safeSuccess)) return 'success';
+                if (!loginVisible && isNewPhrase(safeSuccess)) return 'success';
 
                 if (!loginVisible) {
                     if (title.indexOf('mikroticket status') !== -1) return 'success';
