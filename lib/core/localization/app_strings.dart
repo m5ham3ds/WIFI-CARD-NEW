@@ -662,6 +662,10 @@ class AppStrings {
   String get legacyPreloadLabel => _value('Preload WebView pages', 'تحميل صفحات WebView مسبقاً');
   String get legacyPreloadDescription => _value('Prepare additional browser windows before testing, subject to device memory and router strategy.', 'تجهيز نوافذ إضافية قبل الاختبار مع مراعاة ذاكرة الجهاز واستراتيجية الراوتر.');
   String get legacyWorkerCountLabel => _value('Worker count', 'عدد العمال');
+  String get legacySequentialExecutionDescription => _value(
+        'Cards are processed one at a time. The next card starts only after the current portal submission has a confirmed success or failure result, is saved, and the login page is ready again. A timeout or missing result stops the session at the current card without counting it as tested.',
+        'تُنفذ البطاقات واحدة تلو الأخرى. لا تبدأ البطاقة التالية إلا بعد تأكيد نتيجة الإرسال الحالية من البوابة (نجاح أو فشل)، وحفظها، وتجهيز صفحة الدخول مجدداً. عند انتهاء المهلة أو غياب النتيجة تتوقف الجلسة عند البطاقة الحالية دون احتسابها كمجرّبة.',
+      );
   String get legacyPageLoadDelayLabel => _value('Page load timeout', 'مهلة تحميل الصفحة');
   String get legacyCardTestDelayLabel => _value('Card result timeout', 'مهلة نتيجة البطاقة');
   String get legacyResultDrivenMode => _value('Result-driven system', 'النظام القائم على النتيجة');
@@ -671,8 +675,8 @@ class AppStrings {
         'ينتظر النظام تأكيد جاهزية صفحة الدخول والنموذج، ثم نتيجة نهائية للبطاقة. لن يحقن بطاقة في صفحة غير مكتملة ولن يتجاوز نتيجة غير محسومة. تبقى أوامر الإيقاف المؤقت والاستئناف والإلغاء متاحة.',
       );
   String get legacyTimedModeDescription => _value(
-        'Use the selected maximum wait time. If the result is still unresolved when it expires, it is recorded as a technical timeout.',
-        'استخدم المهلة الزمنية التي تحددها. إذا لم تظهر نتيجة مؤكدة عند انتهائها، تُسجّل الحالة كمهلة تقنية غير محسومة.',
+        'Use the selected observation window. If no final portal result appears before it expires, the current card remains unresolved and the session stops. It is not counted as tested and the next card is not consumed.',
+        'استخدم نافذة الانتظار التي تحددها. إذا لم تظهر نتيجة نهائية من البوابة قبل انتهائها، تبقى البطاقة الحالية غير محسومة وتتوقف الجلسة عندها؛ فلا تُحتسب كمجرّبة ولا ينتقل النظام إلى البطاقة التالية.',
       );
   String get legacyScreenshotDelayLabel => _value('Preview refresh interval', 'فاصل تحديث المعاينة');
   String get legacyVibrateLabel => _value('Vibrate on success', 'اهتزاز عند النجاح');
