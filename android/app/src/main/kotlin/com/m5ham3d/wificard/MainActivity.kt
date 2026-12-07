@@ -187,7 +187,11 @@ class MainActivity : FlutterFragmentActivity() {
                         val report = call.arguments as? String
                             ?: throw IllegalArgumentException("Missing crash report.")
                         WifiCardApplication.persistCrashReport(this, report)
-                        CrashRecoveryActivity.launch(this)
+                        if (!CrashRecoveryActivity.launch(this)) {
+                            throw IllegalStateException(
+                                "Android could not start the isolated recovery Activity."
+                            )
+                        }
                         result.success(true)
                         // A handled Flutter failure can leave corrupted engine state.
                         // Terminate this process after the isolated recovery screen opens.

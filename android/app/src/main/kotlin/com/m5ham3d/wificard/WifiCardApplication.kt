@@ -35,7 +35,6 @@ class WifiCardApplication : Application() {
                 val report = buildNativeCrashReport(thread, throwable)
                 persistCrashReport(report)
                 CrashRecoveryActivity.launch(this)
-                true
             } catch (_: Throwable) {
                 false
             }
