@@ -661,8 +661,8 @@ class AppStrings {
   String get legacyEngineSettingsTitle => _value('Legacy test engine', 'محرك الاختبار القديم');
   String get legacyPreloadLabel => _value('Preload WebView pages', 'تحميل صفحات WebView مسبقاً');
   String get legacyPreloadDescription => _value(
-        'Prepare up to three additional WebView pages before testing. The primary WebView is separate.',
-        'تجهيز ما يصل إلى ثلاث صفحات WebView إضافية قبل الاختبار، بخلاف صفحة WebView الأساسية.',
+        'Prepare up to three additional WebView pages; the primary page is separate. Stateful Motasem portals remain single-window for session safety.',
+        'تجهيز ما يصل إلى ثلاث صفحات WebView إضافية، بخلاف الصفحة الأساسية. بوابة معتصم ذات الجلسة المشتركة تبقى على نافذة واحدة حفاظاً على سلامة الجلسة.',
       );
   String get legacyWorkerCountLabel => _value('Additional WebView pages', 'عدد صفحات WebView الإضافية');
   String get legacyPreloadCountHint => _value(
