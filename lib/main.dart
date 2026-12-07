@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/theme/app_palette.dart';
 import 'app/app_controller.dart';
 import 'app/app_services.dart';
 import 'app/wifi_card_app.dart';
