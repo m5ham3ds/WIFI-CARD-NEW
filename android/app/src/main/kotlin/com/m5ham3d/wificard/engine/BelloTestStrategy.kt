@@ -274,6 +274,7 @@ object BelloTestStrategy : RouterTestStrategy {
                     InjectionManager.buildVisibleBodyTextJs()
                 ).lowercase()
                 val baselineTextJson = InjectionManager.quote(baselineBodyText)
+                val failureIndicatorJson = InjectionManager.quote(router.failureIndicator.lowercase())
 
                 val safeCard = JSONObject.quote(card).removeSurrounding("\"").replace("'", "\\'")
                 val safePassword = if (router.passwordEnabled) JSONObject.quote(router.getEffectivePassword()).removeSurrounding("\"").replace("'", "\\'") else ""
@@ -357,6 +358,7 @@ object BelloTestStrategy : RouterTestStrategy {
                 (function() {
                     var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
                     var baselineText = $baselineTextJson;
+                    var configuredFailureIndicator = $failureIndicatorJson;
                     function isNewPhrase(value) {
                         value = String(value || '').toLowerCase();
                         return value.length > 0 && bodyText.indexOf(value) !== -1 && baselineText.indexOf(value) === -1;
@@ -384,7 +386,8 @@ object BelloTestStrategy : RouterTestStrategy {
                     if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
                         isNewPhrase('يرجى الانتظار')) return 'authorizing';
                     var failures = ['خطأ','فشل','غير صحيح','غير صالح','invalid','not found','منتهي','نفذ الرصيد','incorrect','expired','لا يمكن'];
-                    if (failures.some(isNewPhrase) &&
+                    if (((configuredFailureIndicator && configuredFailureIndicator !== 'null' && isNewPhrase(configuredFailureIndicator)) ||
+                         failures.some(isNewPhrase)) &&
                         !(bodyText.indexOf('جهازين') !== -1 && isNewPhrase('لا يمكن'))) return 'failure';
                     return 'unknown';
                 })();
@@ -394,6 +397,7 @@ object BelloTestStrategy : RouterTestStrategy {
                 val checkStartTime = SystemClock.elapsedRealtime()
                 var resultStr = "unknown"
                 var authorizingObserved = false
+                var failureObservedOnce = false
 
                 delay(150L) // Initial short yield for form dispatch
 
@@ -415,10 +419,15 @@ object BelloTestStrategy : RouterTestStrategy {
                     }
 
                     resultStr = evaluateJsSafely(checkJs)
-                    if (resultStr == "success" || resultStr == "success_two_devices" || resultStr == "failure") {
-                        if (resultStr == "success" || resultStr == "success_two_devices") {
-                            onCardSuccessDetected?.invoke()
-                        }
+                    if (resultStr == "failure") {
+                        if (failureObservedOnce) break
+                        failureObservedOnce = true
+                        delay(PortalTiming.POLL_INTERVAL_MS)
+                        continue
+                    }
+                    failureObservedOnce = false
+                    if (resultStr == "success" || resultStr == "success_two_devices") {
+                        onCardSuccessDetected?.invoke()
                         break
                     }
                     if (resultStr == "authorizing") {
