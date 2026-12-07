@@ -460,9 +460,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           engineInt('legacy_screenshot_delay_ms', 500)
               .clamp(250, 5000)
               .toInt();
-      // The legacy Home flow passes 1200ms only as a sentinel; the old
-      // HomeViewModel converts it to zero. Preserve explicit saved values, but
-      // do not introduce a new delay for users who never configured one.
       final interCardDelayMs =
           engineInt('legacy_inter_card_delay_ms', 0)
               .clamp(0, 60000)
@@ -473,17 +470,30 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           engineBool('legacy_sound_on_success', false);
 
       await widget.generationSettingsRepository.save(settings);
-      // Preserve the original sequence: generate a fresh list from Home
-      // settings, then pass that exact list to the selected router engine.
-      final batch = await widget.voucherRepository.createDraftBatch(
+
+      // Create only the batch/session metadata here. Voucher codes are generated
+      // by the engine one at a time after the router is ready and the previous
+      // card result has been committed.
+      final batch = await widget.voucherRepository.createIncrementalDraftBatch(
         routerProfileId: router.id,
         routerName: router.name,
         settings: settings,
       );
-      final drafts = await widget.voucherRepository.getDraftCodesForTesting(batch.id);
-      if (drafts.length != settings.count) {
-        throw StateError('The generated voucher batch is incomplete.');
-      }
+      sessionId = await widget.legacyTestRepository.createSession(
+        routerProfileId: router.id,
+        routerName: router.name,
+        batchId: batch.id,
+        incrementalGeneration: true,
+      );
+
+      // Show a live operation screen immediately. The service can continue its
+      // permission/foreground/preflight handshake while the user sees progress.
+      widget.legacyTestEngine.markStarting(
+        sessionId: sessionId,
+        batchId: batch.id,
+        generationSettings: settings,
+      );
+      if (mounted) widget.onOpenTest();
 
       final savedCredentials = await widget.secureCredentialStore
           .readRouterCredentials(router.credentialRef ?? router.id);
@@ -500,11 +510,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         throw StateError(strings.legacyTestPasswordRequired);
       }
 
-      sessionId = await widget.legacyTestRepository.createSession(
-        routerProfileId: router.id,
-        routerName: router.name,
-        batchId: batch.id,
-      );
       final labels = <String, String>{
         'title': strings.verificationNotificationTitle,
         'running': strings.verificationNotificationRunning,
@@ -518,9 +523,10 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       };
       await widget.legacyTestEngine.start(
         sessionId: sessionId,
+        batchId: batch.id,
+        generationSettings: settings,
         router: router,
         credentials: credentials,
-        drafts: drafts,
         preloadEnabled: preloadEnabled,
         workerCount: workerCount,
         interCardDelayMs: interCardDelayMs,
@@ -533,15 +539,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         soundOnSuccess: soundOnSuccess,
         notificationLabels: labels,
       );
-      if (!mounted) return;
-      widget.onOpenTest();
-      _showMessage(strings.legacyTestStarted(batch.requestedCount));
-      final summary = await widget.summaryRepository.load();
-      if (mounted) {
-        setState(() {
-          _summary = summary;
-        });
-      }
     } catch (error) {
       if (sessionId != null) {
         try {
@@ -552,7 +549,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           );
         } catch (_) {}
       }
-      if (mounted) {
+      if (mounted && !_runtime.active) {
         _showMessage(
           error is StateError || error is FormatException
               ? error.toString().replaceFirst('Bad state: ', '')
