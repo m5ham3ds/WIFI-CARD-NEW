@@ -538,7 +538,7 @@ class _ApiSessionCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _StatusPill(label: _apiStatusLabel(s, session.status), color: _apiColor(context, session.status)),
+                  _StatusPill(label: _apiStatus(s, session.status), color: _apiColor(context, session.status)),
                   const SizedBox(width: 6),
                   _StatusPill(label: s.historyApiSessions, color: c.tertiary, subtle: true),
                   const Spacer(),
