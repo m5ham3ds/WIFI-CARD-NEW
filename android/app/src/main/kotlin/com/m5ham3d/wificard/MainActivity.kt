@@ -1,6 +1,7 @@
 package com.m5ham3d.wificard
 
 import android.Manifest
+import android.app.KeyguardManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -268,7 +269,15 @@ class MainActivity : FlutterFragmentActivity() {
         val availability = BiometricManager.from(this).canAuthenticate(
             allowedAuthenticators
         )
-        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+        val deviceCredentialAvailable = if (!hasPin) {
+            val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+            keyguard.isDeviceSecure
+        } else {
+            false
+        }
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS &&
+            !deviceCredentialAvailable
+        ) {
             result.success(
                 mapOf(
                     "status" to "unavailable",
