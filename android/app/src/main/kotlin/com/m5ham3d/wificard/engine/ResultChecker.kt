@@ -17,7 +17,7 @@ object ResultChecker {
             "لا يمكن استعمال هذه البطاقة في جهازين", "لا يمكن استخدام هذه البطاقة في جهازين",
             "لا يمكن استعمال الكارت في جهازين", "لا يمكن استخدام الكارت في جهازين"
         )
-        return phrases.any(text::contains) ||
+        return phrases.any { text.contains(it) } ||
             ((text.contains("لا يمكن") || text.contains("لايمكن")) &&
              (text.contains("جهازين") || text.contains("جهازان")) &&
              (text.contains("بطاق") || text.contains("كرت") || text.contains("كارت")))
@@ -64,7 +64,7 @@ object ResultChecker {
         if (indicator.isNotBlank() && indicator != "null" && text.contains(indicator)) return true
         val keywords = listOf("خطأ","فشل","غير صحيح","غير صالح","invalid","not found",
             "incorrect","expired","منتهي","نفذ الرصيد","رفض")
-        if (keywords.any(text::contains)) return true
+        if (keywords.any { text.contains(it) }) return true
         return text.contains("لا يمكن") && !text.contains("جهازين") && !text.contains("جهازان")
     }
 
