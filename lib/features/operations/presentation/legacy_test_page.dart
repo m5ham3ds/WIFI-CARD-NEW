@@ -83,7 +83,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
   }
 
   Future<void> _confirmCancel() async {
-    if (_commandBusy || !_progress.active) return;
+    if (_commandBusy || !_progress.active || _progress.status == 'starting') return;
     final strings = AppStrings.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -127,7 +127,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
   }
 
   String _statusLabel(AppStrings strings) => switch (_progress.status) {
-        'running' => strings.verificationStatusRunning,
+        'starting' || 'running' => strings.verificationStatusRunning,
         'paused' => strings.verificationPaused,
         'waiting_wifi' => strings.verificationWaitingForWifi,
         'cancelling' => strings.verificationCancelling,
@@ -139,7 +139,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
       };
 
   Color _statusColor(BuildContext context) => switch (_progress.status) {
-        'running' => AppPalette.successDark,
+        'starting' || 'running' => AppPalette.successDark,
         'paused' || 'waiting_wifi' || 'cancelling' => AppPalette.warningDark,
         'completed' => AppPalette.successDark,
         'partial' => AppPalette.warningDark,
@@ -364,7 +364,9 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: active && !_commandBusy ? _confirmCancel : null,
+                      onPressed: active && _progress.status != 'starting' && !_commandBusy
+                          ? _confirmCancel
+                          : null,
                       icon: const Icon(Icons.stop_circle_outlined),
                       label: Text(strings.legacyTestCancel),
                       style: OutlinedButton.styleFrom(

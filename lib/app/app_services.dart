@@ -132,7 +132,10 @@ class AppServices {
     await voucherVerification.recoverInterruptedSessions();
     final legacyTestRepository = LegacyTestRepository(database);
     await legacyTestRepository.recoverInterruptedSessions();
-    final legacyTestEngine = LegacyVoucherTestEngine(legacyTestRepository);
+    final legacyTestEngine = LegacyVoucherTestEngine(
+      legacyTestRepository,
+      voucherRepository,
+    );
     await legacyTestEngine.initialize();
 
     final diagnostics = DiagnosticsService(
