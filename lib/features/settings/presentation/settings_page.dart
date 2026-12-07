@@ -14,9 +14,7 @@ import '../../../core/security/app_lock_settings_card.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../../core/storage/app_settings_repository.dart';
 import '../../../core/storage/data_management_service.dart';
-import '../../../core/security/secure_credential_store.dart';
 import '../../routers/data/router_profile_repository.dart';
-import '../../routers/presentation/router_profiles_page.dart';
 import '../../integrations/application/integration_service.dart';
 import '../../integrations/presentation/integrations_page.dart';
 import '../../diagnostics/application/diagnostics_service.dart';
@@ -31,7 +29,6 @@ class SettingsPage extends StatelessWidget {
     super.key,
     required this.controller,
     required this.appLockService,
-    required this.secureCredentialStore,
     required this.dataManagementService,
     required this.routerRepository,
     required this.integrationService,
@@ -40,12 +37,12 @@ class SettingsPage extends StatelessWidget {
     required this.verificationSessions,
     required this.verificationService,
     required this.voucherRepository,
+    required this.onOpenRoutersPage,
     this.showAppBar = true,
   });
 
   final AppController controller;
   final AppLockService appLockService;
-  final SecureCredentialStore secureCredentialStore;
   final DataManagementService dataManagementService;
   final RouterProfileRepository routerRepository;
   final IntegrationService integrationService;
@@ -54,6 +51,7 @@ class SettingsPage extends StatelessWidget {
   final VerificationSessionRepository verificationSessions;
   final VoucherVerificationService verificationService;
   final VoucherRepository voucherRepository;
+  final VoidCallback onOpenRoutersPage;
   final bool showAppBar;
 
   Future<void> _clearHistory(BuildContext context) async {
@@ -356,14 +354,7 @@ class SettingsPage extends StatelessWidget {
                       title: Text(strings.dataManagementRouters),
                       subtitle: Text(strings.dataManagementRoutersDescription),
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => RouterProfilesPage(
-                            repository: routerRepository,
-                            credentialStore: secureCredentialStore,
-                          ),
-                        ),
-                      ),
+                      onTap: onOpenRoutersPage,
                     ),
                     const Divider(height: 1),
                     ListTile(
