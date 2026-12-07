@@ -126,7 +126,9 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
     final colors = Theme.of(context).colorScheme;
     final active = _progress.active;
     final ratio = _progress.fraction;
-    final image = _progress.screenshot;
+    // Mirror the old Test screen: show the captured WebView only while a
+    // session is active; completed/idle screens return to the standby state.
+    final image = active ? _progress.screenshot : null;
 
     return Scaffold(
       appBar: widget.showAppBar ? AppBar(title: Text(strings.testTab)) : null,

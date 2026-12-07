@@ -46,6 +46,7 @@ import com.m5ham3d.wificard.engine.RouterStrategyFactory
 import com.m5ham3d.wificard.engine.RouterTestStrategy
 import com.m5ham3d.wificard.engine.ResultCategory
 import com.m5ham3d.wificard.engine.LegacyLog
+import com.m5ham3d.wificard.engine.PortalTiming
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
@@ -544,8 +547,25 @@ class LegacyVoucherTestService : Service() {
                     isBlockedBySuccess = { successBarrier.get() },
                     capturedAlert = { capturedAlerts.remove(webView) ?: "" }
                 )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                // Cancellation has three distinct meanings in the old engine:
+                // a real job/user cancellation, a WebView timeout, or an interrupted
+                // Wi-Fi attempt. Only a real job cancellation may terminate this worker.
+                currentCoroutineContext().ensureActive()
+                when {
+                    wifiLossGeneration.get() != wifiGenerationAtStart || !isWifiConnected() ->
+                        CardTestOutcome.networkError(
+                            message = "انقطع اتصال Wi-Fi أثناء اختبار البطاقة؛ ستتم إعادة المحاولة",
+                            durationMs = 0L
+                        )
+                    error is TimeoutCancellationException ->
+                        CardTestOutcome.timeout(
+                            message = "انتهت مهلة الاستجابة أثناء اختبار البطاقة؛ لم يتم تخطي البطاقة",
+                            durationMs = 0L
+                        )
+                    else -> throw error
+                }
             } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
                 CardTestOutcome.engineError(
                     message = "خطأ في محرك صفحة الراوتر: " + (error.message ?: "unknown"),
                     durationMs = SystemClock.elapsedRealtime() - startedAt
@@ -1079,6 +1099,8 @@ class LegacyVoucherTestService : Service() {
         strategy: RouterTestStrategy
     ): Boolean {
         if (!awaitRunnable()) return false
+        val configuredPageWaitMs = config?.pageLoadDelayMs ?: 2000L
+        val maxWaitMs = maxOf(4000L, PortalTiming.pageReadyTimeout(configuredPageWaitMs))
         val state = strategy.detectPreflightState(router, webView) { script ->
             evaluateJsSafely(webView, script)
         }
@@ -1094,7 +1116,7 @@ class LegacyVoucherTestService : Service() {
         if (!strategy.verifyFreshLoginPage(router, webView) { script ->
             evaluateJsSafely(webView, script)
         }) {
-            if (!navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 15000L)) return false
+            if (!navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), maxWaitMs)) return false
         }
         evaluateJsSafely(
             webView,
@@ -1113,7 +1135,7 @@ class LegacyVoucherTestService : Service() {
             """.trimIndent()
         )
         val started = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - started < 8000L) {
+        while (SystemClock.elapsedRealtime() - started < maxWaitMs) {
             if (!awaitRunnable()) return false
             if (strategy.verifyFreshLoginPage(router, webView) { script ->
                 evaluateJsSafely(webView, script)
@@ -1518,7 +1540,7 @@ class LegacyVoucherTestService : Service() {
                 val view = currentPreviewWebView ?: webViews.firstOrNull()
                 if (view != null) {
                     val bytes = capturePreviewFrame(view)
-                    if (!bytes.isNullOrEmpty()) {
+                    if (bytes != null && bytes.isNotEmpty()) {
                         screenshotFrameSequence.incrementAndGet()
                         publish(
                             if (paused.get()) "paused" else if (isWifiConnected()) "running" else "waiting_wifi",
