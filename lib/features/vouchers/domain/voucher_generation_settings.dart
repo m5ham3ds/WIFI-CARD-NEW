@@ -37,7 +37,7 @@ class VoucherGenerationSettings {
       throw const FormatException('Code length must be between 1 and 32.');
     }
     if (count < 1 || count > 9999) {
-      throw const FormatException('Batch size must be between 1 and 5000.');
+      throw const FormatException('Batch size must be between 1 and 9999.');
     }
     final characters = charset.runes.toList(growable: false);
     if (characters.isEmpty ||
@@ -45,7 +45,7 @@ class VoucherGenerationSettings {
         characters.toSet().length != characters.length ||
         characters.any((rune) => rune <= 32 || rune == 127)) {
       throw const FormatException(
-        'Use 2 to 128 unique visible characters for the character set.',
+        'Use 1 to 128 unique visible characters for the character set.',
       );
     }
   }
