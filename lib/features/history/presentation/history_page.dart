@@ -904,7 +904,7 @@ class _PortalHero extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _StatusPill(s.historyLegacyStatus(session.status), _legacyColor(context, session.status)),
+              _StatusPill(label: s.historyLegacyStatus(session.status), color: _legacyColor(context, session.status)),
             ],
           ),
           const SizedBox(height: 14),
@@ -918,13 +918,13 @@ class _PortalHero extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _CountTile(s.verificationValid, valid, AppPalette.successDark)),
+              Expanded(child: _CountTile(label: s.verificationValid, value: valid, color: AppPalette.successDark)),
               const SizedBox(width: 7),
-              Expanded(child: _CountTile(s.historyTwoDevices, session.twoDevicesCount, AppPalette.warningDark)),
+              Expanded(child: _CountTile(label: s.historyTwoDevices, value: session.twoDevicesCount, color: AppPalette.warningDark)),
               const SizedBox(width: 7),
-              Expanded(child: _CountTile(s.verificationInvalid, session.failureCount, AppPalette.failure)),
+              Expanded(child: _CountTile(label: s.verificationInvalid, value: session.failureCount, color: AppPalette.failure)),
               const SizedBox(width: 7),
-              Expanded(child: _CountTile(s.historyTechnical, session.technicalCount, c.onSurfaceVariant)),
+              Expanded(child: _CountTile(label: s.historyTechnical, value: session.technicalCount, color: c.onSurfaceVariant)),
             ],
           ),
           const SizedBox(height: 12),
@@ -932,9 +932,9 @@ class _PortalHero extends StatelessWidget {
             spacing: 7,
             runSpacing: 7,
             children: [
-              _StatusPill(s.historyRequestedCards + ': ' + session.requestedCount.toString(), c.onSurfaceVariant, subtle: true),
-              _StatusPill(s.historyTestedCards + ': ' + session.completedCount.toString(), c.primary, subtle: true),
-              _StatusPill(s.historyPendingCards + ': ' + pending.toString(), AppPalette.warningDark, subtle: true),
+              _StatusPill(label: s.historyRequestedCards + ': ' + session.requestedCount.toString(), color: c.onSurfaceVariant, subtle: true),
+              _StatusPill(label: s.historyTestedCards + ': ' + session.completedCount.toString(), color: c.primary, subtle: true),
+              _StatusPill(label: s.historyPendingCards + ': ' + pending.toString(), color: AppPalette.warningDark, subtle: true),
             ],
           ),
         ],
@@ -1016,7 +1016,7 @@ class _LegacyResultCard extends StatelessWidget {
                   children: [
                     Expanded(child: SelectableText(result.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
                     const SizedBox(width: 8),
-                    _StatusPill(label, color),
+                    _StatusPill(label: label, color: color),
                   ],
                 ),
                 if (result.message.trim().isNotEmpty) ...[
@@ -1144,7 +1144,7 @@ class _ApiSessionDetailState extends State<_ApiSessionDetail> {
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    _StatusPill(_apiStatus(s, session.status), _apiColor(context, session.status)),
+                                    _StatusPill(label: _apiStatus(s, session.status), color: _apiColor(context, session.status)),
                                   ],
                                 ),
                                 const SizedBox(height: 14),
@@ -1158,13 +1158,13 @@ class _ApiSessionDetailState extends State<_ApiSessionDetail> {
                                 const SizedBox(height: 14),
                                 Row(
                                   children: [
-                                    Expanded(child: _CountTile(s.verificationValid, session.validCount, AppPalette.successDark)),
+                                    Expanded(child: _CountTile(label: s.verificationValid, value: session.validCount, color: AppPalette.successDark)),
                                     const SizedBox(width: 7),
-                                    Expanded(child: _CountTile(s.verificationInvalid, session.invalidCount, AppPalette.failure)),
+                                    Expanded(child: _CountTile(label: s.verificationInvalid, value: session.invalidCount, color: AppPalette.failure)),
                                     const SizedBox(width: 7),
-                                    Expanded(child: _CountTile(s.verificationSuspended, session.suspendedCount, AppPalette.warningDark)),
+                                    Expanded(child: _CountTile(label: s.verificationSuspended, value: session.suspendedCount, color: AppPalette.warningDark)),
                                     const SizedBox(width: 7),
-                                    Expanded(child: _CountTile(s.verificationResultUnknown, session.unknownCount, c.onSurfaceVariant)),
+                                    Expanded(child: _CountTile(label: s.verificationResultUnknown, value: session.unknownCount, color: c.onSurfaceVariant)),
                                   ],
                                 ),
                               ],
@@ -1244,102 +1244,6 @@ class _ApiSessionDetailState extends State<_ApiSessionDetail> {
   }
 }
 
-class _SessionMetadata extends StatelessWidget {
-  const _SessionMetadata({required this.fields});
-  final List<_Metadata> fields;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: ExpansionTile(
-          leading: Icon(Icons.info_outline_rounded, color: Theme.of(context).colorScheme.primary),
-          title: Text(AppStrings.of(context).historySessionDetails, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
-          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          children: fields.map((f) => _DetailField(f.label, f.value)).toList(growable: false),
-        ),
-      );
-}
-
-class _Metadata {
-  const _Metadata(this.label, this.value);
-  final String label;
-  final String value;
-}
-
-class _DetailField extends StatelessWidget {
-  const _DetailField(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 3),
-          SelectableText(value, textDirection: value.contains('-') || value.contains('_') ? TextDirection.ltr : null, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-}
-
-class _LegacyResultCard extends StatelessWidget {
-  const _LegacyResultCard({required this.result, required this.label, required this.color, required this.duration});
-  final LegacyTestResultRecord result;
-  final String label;
-  final Color color;
-  final String duration;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final two = result.category == 'SUCCESS' && (result.subReason == 'TWO_DEVICES_SUCCESS' || result.successReason == 'TWO_DEVICES_ACTIVE_CARD');
-    final icon = two ? Icons.devices_other_rounded : result.category == 'SUCCESS' ? Icons.check_circle_rounded : result.category == 'FAILURE' ? Icons.cancel_rounded : Icons.error_outline_rounded;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withAlpha(90))),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(width: 36, height: 36, decoration: BoxDecoration(color: color.withAlpha(20), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: color, size: 19)),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: SelectableText(result.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
-                    const SizedBox(width: 8),
-                    _StatusPill(label, color),
-                  ],
-                ),
-                if (result.message.trim().isNotEmpty) ...[
-                  const SizedBox(height: 7),
-                  Text(result.message, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant, height: 1.4)),
-                ],
-                const SizedBox(height: 7),
-                Row(
-                  children: [
-                    Expanded(child: Text(_date(result.testedAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace'))),
-                    Text(duration, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ApiResultCard extends StatelessWidget {
   const _ApiResultCard({required this.item});
   final VerificationSessionItem item;
@@ -1365,7 +1269,7 @@ class _ApiResultCard extends StatelessWidget {
                   children: [
                     Expanded(child: SelectableText(item.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
                     const SizedBox(width: 8),
-                    _StatusPill(_itemLabel(s, item.status), color),
+                    _StatusPill(label: _itemLabel(s, item.status), color: color),
                   ],
                 ),
                 if (item.safeMessage.trim().isNotEmpty) ...[
