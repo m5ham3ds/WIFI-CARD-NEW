@@ -277,7 +277,14 @@ object AbashaTestStrategy : RouterTestStrategy {
                     )
                 }
 
-                // Injection: clear previous DOM alerts, then fill and submit
+                // Clear residual portal feedback and snapshot the login page before submitting this card.
+                evaluateJsSafely(InjectionManager.buildClearStaleMessagesJs())
+                val baselineBodyText = evaluateJsSafely(
+                    InjectionManager.buildVisibleBodyTextJs()
+                ).lowercase()
+                val baselineTextJson = InjectionManager.quote(baselineBodyText)
+
+                // Injection: fill and submit
                 val injectionJs = """
                 (function() {
                     try {
@@ -374,37 +381,35 @@ object AbashaTestStrategy : RouterTestStrategy {
 
                 val checkJs = """
                 (function() {
-                    var html = document.documentElement.innerHTML.toLowerCase();
-                    var bodyText = (document.body.innerText || '').toLowerCase();
-                    var title = document.title.toLowerCase();
-
-                    // 0. Primary Success Condition: Specific "cannot use card on two devices" notification
-                    if (bodyText.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                        bodyText.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                        bodyText.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                        bodyText.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                        ((bodyText.indexOf('لا يمكن') !== -1 || html.indexOf('لا يمكن') !== -1) && 
-                         (bodyText.indexOf('جهازين') !== -1 || html.indexOf('جهازين') !== -1) && 
-                         (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1 || html.indexOf('بطاق') !== -1 || html.indexOf('كرت') !== -1))) {
-                        return 'success_two_devices';
+                    var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+                    var baselineText = $baselineTextJson;
+                    var title = (document.title || '').toLowerCase();
+                    function isNewPhrase(value) {
+                        value = String(value || '').toLowerCase();
+                        return value.length > 0 && bodyText.indexOf(value) !== -1 && baselineText.indexOf(value) === -1;
                     }
-
-                    // 1. MikroTicket Status verified success check
-                    if (title.indexOf('mikroticket status') !== -1 || html.indexOf('mikroticket status') !== -1) return 'success';
-                    if (document.getElementById('mForm') || document.getElementById('infoTable') || document.getElementById('infoData')) return 'success';
-                    if (html.indexOf('abasha.com/logout') !== -1) return 'success';
-                    if (bodyText.indexOf('عنوان ip') !== -1 || bodyText.indexOf('وقت الاتصال') !== -1 || bodyText.indexOf('البيانات المتبقية') !== -1 || bodyText.indexOf('خطة الإنترنت') !== -1) return 'success';
-
-                    // 2. Authorizing state
-                    if (bodyText.indexOf('already authorizing') !== -1 || html.indexOf('already authorizing') !== -1) return 'authorizing';
-
-                    // 3. Failure state (strictly excluding two-devices condition)
-                    if (bodyText.indexOf('خطأ') !== -1 || bodyText.indexOf('فشل') !== -1 || bodyText.indexOf('غير صحيح') !== -1 || bodyText.indexOf('invalid') !== -1 || bodyText.indexOf('not found') !== -1 || bodyText.indexOf('منتهي') !== -1) return 'failure';
-
+                    function isVisible(node) {
+                        if (!node) return false;
+                        var style = window.getComputedStyle(node);
+                        return style.display !== 'none' && style.visibility !== 'hidden' && node.getClientRects().length > 0;
+                    }
+                    var loginField = document.querySelector('form[name="login"] input[name="username"]:not([type="hidden"]), input[name="username"]:not([type="hidden"]), #username, #uname, .input-text');
+                    var hasLoginForm = isVisible(loginField);
+                    var twoDevicePhrases = ['لا يمكن استعمال البطاقة في جهازين','لا يمكن استخدام البطاقة في جهازين','لا يمكن استعمال الكرت في جهازين','لا يمكن استخدام الكرت في جهازين'];
+                    if (twoDevicePhrases.some(isNewPhrase) ||
+                        (isNewPhrase('لا يمكن') && bodyText.indexOf('جهازين') !== -1 &&
+                         (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1))) return 'success_two_devices';
+                    if (!hasLoginForm) {
+                        if (title.indexOf('mikroticket status') !== -1) return 'success';
+                        var statusNodes = [document.getElementById('mForm'),document.getElementById('infoTable'),document.getElementById('infoData')];
+                        if (statusNodes.some(isVisible)) return 'success';
+                        if (isNewPhrase('عنوان ip') || isNewPhrase('وقت الاتصال') ||
+                            isNewPhrase('البيانات المتبقية') || isNewPhrase('خطة الإنترنت')) return 'success';
+                    }
+                    if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
+                        isNewPhrase('يرجى الانتظار')) return 'authorizing';
+                    var failures = ['خطأ','فشل','غير صحيح','غير صالح','invalid','not found','incorrect','منتهي','expired','نفذ الرصيد','رفض'];
+                    if (failures.some(isNewPhrase)) return 'failure';
                     return 'unknown';
                 })();
                 """.trimIndent()
@@ -428,6 +433,10 @@ object AbashaTestStrategy : RouterTestStrategy {
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         resultStr = "success_two_devices"
                         onCardSuccessDetected?.invoke()
+                        break
+                    }
+                    if (ResultChecker.isFailure("", alertText, router)) {
+                        resultStr = "failure"
                         break
                     }
 
