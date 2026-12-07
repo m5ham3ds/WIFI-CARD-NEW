@@ -39,12 +39,14 @@ class AppLockService extends ChangeNotifier {
   bool _ready = false;
   bool _available = true;
   bool _enabled = false;
+  bool _pinEnabled = false;
   bool _locked = false;
   bool _biometricEnabled = false;
   int _biometricFailureCount = 0;
 
   bool get isAvailable => _available;
   bool get isEnabled => _enabled;
+  bool get hasPin => _pinEnabled;
   bool get isLocked => _locked;
   bool get isBiometricEnabled => _biometricEnabled;
   int get biometricFailureCount => _biometricFailureCount;
@@ -54,12 +56,13 @@ class AppLockService extends ChangeNotifier {
       final r = await _read();
       _ready = true;
       _available = true;
-      _enabled = r != null;
+      _pinEnabled = r != null;
       final biometricValue = await _storage.read(key: _biometricKey);
       final failureValue = await _storage.read(key: _biometricFailuresKey);
+      _biometricEnabled = biometricValue == 'true';
+      _enabled = _pinEnabled || _biometricEnabled;
       _biometricFailureCount =
           (int.tryParse(failureValue ?? '') ?? 0).clamp(0, 3).toInt();
-      _biometricEnabled = _enabled && biometricValue == 'true';
       if (!_enabled) {
         await _storage.delete(key: _biometricKey);
         await _storage.delete(key: _biometricFailuresKey);
@@ -84,11 +87,12 @@ class AppLockService extends ChangeNotifier {
   Future<void> setPin(String pin) async {
     _validate(pin);
     _ensureAvailable();
-    if (_enabled) throw StateError('PIN is already enabled.');
+    if (_pinEnabled) throw StateError('PIN is already configured.');
     final salt = _random(16);
     try {
       final hash = await _derive(pin, salt);
       await _write(_PinRecord(salt, hash, 0, null));
+      _pinEnabled = true;
       _enabled = true;
       _locked = false;
       notifyListeners();
@@ -117,12 +121,13 @@ class AppLockService extends ChangeNotifier {
     required String localizedReason,
   }) async {
     _ensureAvailable();
-    if (!_enabled) throw StateError('Configure the app PIN before biometrics.');
     if (!enabled) {
       await _storage.delete(key: _biometricKey);
       await _storage.delete(key: _biometricFailuresKey);
       _biometricFailureCount = 0;
       _biometricEnabled = false;
+      _enabled = _pinEnabled;
+      if (!_enabled) _locked = false;
       notifyListeners();
       return true;
     }
@@ -136,6 +141,8 @@ class AppLockService extends ChangeNotifier {
     await _storage.write(key: _biometricFailuresKey, value: '0');
     _biometricFailureCount = 0;
     _biometricEnabled = true;
+    _enabled = true;
+    _locked = false;
     notifyListeners();
     return true;
   }
@@ -147,7 +154,7 @@ class AppLockService extends ChangeNotifier {
     if (!_ready || !_available || !_enabled || !_biometricEnabled) {
       return BiometricUnlockResult.unavailable;
     }
-    if (_biometricFailureCount >= 3) {
+    if (_pinEnabled && _biometricFailureCount >= 3) {
       return BiometricUnlockResult.pinRequired;
     }
 
@@ -157,6 +164,7 @@ class AppLockService extends ChangeNotifier {
         {
           'localizedReason': localizedReason,
           'fallbackLabel': fallbackLabel,
+          'hasPin': _pinEnabled,
           'failedAttempts': _biometricFailureCount,
         },
       );
@@ -178,14 +186,24 @@ class AppLockService extends ChangeNotifier {
             key: _biometricFailuresKey,
             value: _biometricFailureCount.toString(),
           );
-          if (_biometricFailureCount >= 3) return _switchToPin();
+          if (_biometricFailureCount >= 3) {
+            if (_pinEnabled) return _switchToPin();
+            _biometricFailureCount = 0;
+            await _storage.write(key: _biometricFailuresKey, value: '0');
+          }
           notifyListeners();
           return status == 'cancelled'
               ? BiometricUnlockResult.cancelled
               : BiometricUnlockResult.failed;
         case 'pin_required':
-          _biometricFailureCount = 3;
-          return _switchToPin();
+          if (_pinEnabled) {
+            _biometricFailureCount = 3;
+            return _switchToPin();
+          }
+          _biometricFailureCount = 0;
+          await _storage.write(key: _biometricFailuresKey, value: '0');
+          notifyListeners();
+          return BiometricUnlockResult.failed;
         default:
           return BiometricUnlockResult.unavailable;
       }
@@ -226,6 +244,7 @@ class AppLockService extends ChangeNotifier {
 
   Future<void> disable(String current) async {
     _ensureAvailable();
+    if (!_pinEnabled) throw StateError('No app PIN is configured.');
     final result = await _verify(current, unlock: false);
     if (result != PinResult.success) throw PinActionException(result);
     try {
@@ -233,6 +252,7 @@ class AppLockService extends ChangeNotifier {
       await _storage.delete(key: _biometricKey);
       await _storage.delete(key: _biometricFailuresKey);
       _biometricFailureCount = 0;
+      _pinEnabled = false;
       _enabled = false;
       _biometricEnabled = false;
       _locked = false;
@@ -244,8 +264,7 @@ class AppLockService extends ChangeNotifier {
   }
 
   Future<PinResult> _verify(String pin, {required bool unlock}) async {
-    if (!_ready || !_available) return PinResult.unavailable;
-    if (!_enabled) return PinResult.success;
+    if (!_ready || !_available || !_pinEnabled) return PinResult.unavailable;
 
     try {
       final r = await _read();
@@ -365,6 +384,7 @@ class AppLockService extends ChangeNotifier {
     _ready = true;
     _available = false;
     _enabled = true;
+    _pinEnabled = true;
     _biometricEnabled = false;
     _locked = true;
     notifyListeners();

@@ -16,7 +16,7 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
   static const Map<String, String> defaults = {
     'locale': 'ar',
     'theme_mode': 'system',
-    'accent_color': 'red',
+    'accent_color': 'blue',
     // Legacy router test engine defaults copied from WIFI-CARD-TEST AppPreferences.
     'legacy_preload_enabled': 'true',
     'legacy_worker_count': '1',
@@ -87,6 +87,26 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
             where: 'setting_key = ?',
             whereArgs: ['theme_mode'],
           );
+        }
+        final accentRows = await txn.query(
+          'app_settings',
+          columns: ['setting_value', 'updated_at'],
+          where: 'setting_key = ?',
+          whereArgs: ['accent_color'],
+          limit: 1,
+        );
+        if (accentRows.isNotEmpty) {
+          final accent = accentRows.single;
+          final accentUpdatedAt = accent['updated_at'] as int? ?? now;
+          if (accent['setting_value'] == 'red' &&
+              accentUpdatedAt <= oldestOriginalSetting) {
+            await txn.update(
+              'app_settings',
+              {'setting_value': 'blue', 'updated_at': now},
+              where: 'setting_key = ?',
+              whereArgs: ['accent_color'],
+            );
+          }
         }
       }
     });

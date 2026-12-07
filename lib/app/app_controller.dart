@@ -12,7 +12,7 @@ class AppController extends ChangeNotifier {
 
   Locale _locale = const Locale('ar');
   ThemeMode _themeMode = ThemeMode.system;
-  AppAccent _accent = AppAccent.red;
+  AppAccent _accent = AppAccent.blue;
   bool _settingsSaveFailed = false;
 
   Locale get locale => _locale;
@@ -36,7 +36,7 @@ class AppController extends ChangeNotifier {
 
     _accent = AppAccent.values.firstWhere(
       (item) => item.name == stored['accent_color'],
-      orElse: () => AppAccent.red,
+      orElse: () => AppAccent.blue,
     );
     notifyListeners();
   }

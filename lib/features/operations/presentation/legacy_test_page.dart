@@ -363,12 +363,18 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                 ? Icons.play_arrow_rounded
                                 : Icons.home_rounded,
                       ),
-                      label: Text(
-                        active
-                            ? (_progress.status == 'paused' || _progress.status == 'waiting_wifi'
-                                ? strings.legacyTestResume
-                                : strings.legacyTestPause)
-                            : strings.testReturnHome,
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          active
+                              ? (_progress.status == 'paused' || _progress.status == 'waiting_wifi'
+                                  ? strings.legacyTestResume
+                                  : strings.legacyTestPause)
+                              : strings.testReturnHome,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       ),
                     ),
                   ),

@@ -370,7 +370,7 @@ class AppStrings {
   String get typeProfileMaintenance => _value('Profile maintenance', 'صيانة الملفات');
 
   String get appLockTitle => _value('App lock', 'قفل التطبيق');
-  String get appLockEnable => _value('Enable PIN lock', 'تفعيل قفل PIN');
+  String get appLockEnable => _value('Set up PIN', 'إعداد رمز PIN');
   String get appLockChange => _value('Change PIN', 'تغيير رمز PIN');
   String get appLockDisable => _value('Disable lock', 'تعطيل القفل');
   String get appLockCurrent => _value('Current PIN', 'رمز PIN الحالي');
@@ -384,13 +384,18 @@ class AppStrings {
   String get appLockLocked => _value('Too many attempts. Wait before trying again.', 'محاولات كثيرة. انتظر قبل المحاولة مجدداً.');
   String get appLockUnavailable => _value('Secure lock storage is unavailable. The app remains locked.', 'التخزين الآمن للقفل غير متاح. سيبقى التطبيق مقفلاً.');
   String get appLockRetry => _value('Retry', 'إعادة المحاولة');
-  String get appLockEnabled => _value('PIN lock enabled', 'قفل PIN مفعّل');
-  String get appLockDisabled => _value('PIN lock disabled', 'قفل PIN غير مفعّل');
+  String get appLockEnabled => _value('App lock enabled', 'قفل التطبيق مفعّل');
+  String get appLockDisabled => _value('App lock disabled', 'قفل التطبيق غير مفعّل');
   String get appLockSaved => _value('PIN saved.', 'تم حفظ رمز PIN.');
-  String get appLockRemoved => _value('PIN lock disabled.', 'تم تعطيل قفل PIN.');
+  String get appLockRemoved => _value('App lock disabled.', 'تم تعطيل قفل التطبيق.');
   String get appLockBiometric => _value('Use fingerprint or face recognition', 'استخدام البصمة أو التعرّف على الوجه');
   String get appLockBiometricSubtitle => _value('Unlock with a biometric enrolled on this device.', 'فتح القفل باستخدام بصمة أو وجه مسجل على هذا الجهاز.');
   String get appLockBiometricReason => _value('Authenticate to unlock WiFi Card.', 'تحقق من هويتك لفتح تطبيق واي فاي كارد.');
+  String get appLockBiometricCancel => _value('Cancel', 'إلغاء');
+  String get appLockBiometricTryAgain => _value(
+        'Biometric verification failed. Unlock your device screen if needed, then try again.',
+        'تعذر التحقق بالبصمة. افتح قفل شاشة الجهاز عند الحاجة ثم أعد المحاولة.',
+      );
   String get appLockBiometricPrompt => _value('Use your fingerprint or face to continue.', 'استخدم بصمتك أو وجهك للمتابعة.');
   String get appLockBiometricUsePin => _value('Use app PIN', 'استخدام رمز PIN');
   String appLockBiometricFailed(int remaining) => _value(
@@ -406,7 +411,6 @@ class AppStrings {
   String get appLockBiometricDisabled => _value('Biometric unlock disabled.', 'تم تعطيل الفتح بالبصمة أو الوجه.');
   String get appLockBiometricCancelled => _value('Biometric authentication was cancelled or not completed.', 'تم إلغاء التحقق البيومتري أو لم يكتمل.');
   String get appLockBiometricUnavailable => _value('No enrolled fingerprint or face is available on this device.', 'لا توجد بصمة أو بيانات وجه مسجلة ومتاحة على هذا الجهاز.');
-  String get appLockBiometricNeedsPin => _value('Enable the app PIN before using biometrics.', 'فعّل رمز PIN للتطبيق قبل استخدام البصمة أو الوجه.');
 
   String get historySessions => _value('Test sessions', 'جلسات الفحص');
   String get historyActivity => _value('Activity log', 'سجل النشاط');
@@ -638,7 +642,7 @@ class AppStrings {
   String get homeLatestBatch => _value('Latest saved draft batch', 'آخر دفعة مسودات محفوظة');
   String get homeVerificationStatistics => _value('Recorded verification results', 'إحصاءات نتائج التحقق المسجلة');
   String get homeTotalResults => _value('Total results', 'إجمالي النتائج');
-  String get homeRejectedResults => _value('Invalid / suspended', 'غير صالحة / موقوفة');
+  String get homeInvalidResults => _value('Invalid', 'غير صالحة');
   String get homeLiveActivity => _value('Recent activity log', 'سجل النشاط الأخير');
   String get homeTestEngineNotice => _value('The legacy live WebView test engine is not part of this build yet. Draft generation is local only; it does not submit codes to a router.', 'محرك الاختبار الحي القديم المعتمد على WebView لم يُعد بناؤه في هذه النسخة بعد. إنشاء المسودات محلي فقط ولا يرسل الرموز إلى الراوتر.');
   String get homeUnknownResults => _value('Unknown results', 'نتائج غير محسومة');

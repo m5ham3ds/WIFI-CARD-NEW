@@ -15,7 +15,6 @@ import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
 import '../../vouchers/data/voucher_generation_settings_repository.dart';
 import '../../vouchers/data/voucher_repository.dart';
-import '../../vouchers/domain/voucher_draft.dart';
 import '../../vouchers/domain/voucher_generation_settings.dart';
 import '../data/dashboard_summary_repository.dart';
 
@@ -59,7 +58,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
   final _charset = TextEditingController(text: '0123456789');
 
   List<RouterProfile> _routers = const [];
-  List<VoucherDraftBatch> _batches = const [];
   DashboardSummary? _summary;
   String? _routerId;
   bool? _wifiConnected;
@@ -158,14 +156,9 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       selected ??= active.isEmpty ? null : active.first;
 
       VoucherGenerationSettings? settings;
-      List<VoucherDraftBatch> batches = const [];
       if (selected != null) {
         settings =
             await widget.generationSettingsRepository.getForRouter(selected.id);
-        batches = await widget.voucherRepository.getDraftBatches(
-          routerProfileId: selected.id,
-          limit: 50,
-        );
       }
 
       if (!mounted) return;
@@ -173,7 +166,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         _routers = routers;
         _routerId = selected?.id;
         _summary = summary;
-        _batches = batches;
         _loading = false;
         _loadFailed = false;
         _message = null;
@@ -309,7 +301,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
 
     setState(() {
       _routerId = id;
-      _batches = const [];
       _message = null;
       _busy = true;
     });
@@ -317,16 +308,11 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     try {
       await widget.routerRepository.save(selected.copyWith(isDefault: true));
       final settings = await widget.generationSettingsRepository.getForRouter(id);
-      final batches = await widget.voucherRepository.getDraftBatches(
-        routerProfileId: id,
-        limit: 50,
-      );
       final routers = await widget.routerRepository.getAll();
       if (!mounted) return;
       _applySettings(settings);
       setState(() {
         _routers = routers;
-        _batches = batches;
         _busy = false;
       });
     } catch (_) {
@@ -551,14 +537,9 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       widget.onOpenTest();
       _showMessage(strings.legacyTestStarted(batch.requestedCount));
       final summary = await widget.summaryRepository.load();
-      final batches = await widget.voucherRepository.getDraftBatches(
-        routerProfileId: router.id,
-        limit: 50,
-      );
       if (mounted) {
         setState(() {
           _summary = summary;
-          _batches = batches;
         });
       }
     } catch (error) {
@@ -902,32 +883,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                   ),
           ),
           const SizedBox(height: 12),
-          if (router != null && _batches.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _HomePanel(
-              title: strings.homeLatestBatch,
-              icon: Icons.inventory_2_outlined,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.generationCodes + ': ' +
-                        _batches.first.requestedCount.toString(),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                        ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    _batches.first.createdAt.toLocal().toString().split('.').first,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           const SizedBox(height: 12),
           _HomePanel(
             title: strings.homeVerificationStatistics,
@@ -938,10 +893,8 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                   children: [
                     Expanded(
                       child: _HomeMetric(
-                        label: strings.homeRejectedResults,
-                        value: ((summary?.invalidVerificationCount ?? 0) +
-                                (summary?.suspendedVerificationCount ?? 0))
-                            .toString(),
+                        label: strings.homeInvalidResults,
+                        value: (summary?.invalidVerificationCount ?? 0).toString(),
                         color: colors.error,
                         icon: Icons.close_rounded,
                       ),
@@ -966,23 +919,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _HomeStatusChip(
-                      icon: Icons.help_outline_rounded,
-                      label: strings.homeUnknownResults,
-                      value: (summary?.unknownVerificationCount ?? 0).toString(),
-                    ),
-                    _HomeStatusChip(
-                      icon: Icons.inventory_2_outlined,
-                      label: strings.homeSavedDrafts,
-                      value: (summary?.draftCodeCount ?? 0).toString(),
-                    ),
-                  ],
-                ),
+
               ],
             ),
           ),
@@ -1024,7 +961,15 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                             ? null
                             : _startVerificationFromHome,
                         icon: const Icon(Icons.play_circle_outline_rounded),
-                        label: Text(strings.homeStartTest),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            strings.homeStartTest,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
                       ),
                     ),
                   ],

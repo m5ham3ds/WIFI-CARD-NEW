@@ -25,7 +25,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
         if (mounted) _unlockBiometric();
       });
     } else {
-      _pinVisible = true;
+      _pinVisible = widget.service.hasPin;
     }
   }
 
@@ -36,7 +36,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
   }
 
   Future<void> _unlock() async {
-    if (_busy) return;
+    if (_busy || !widget.service.hasPin) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -58,7 +58,9 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
 
   Future<void> _unlockBiometric() async {
     if (_busy || !widget.service.isBiometricEnabled) {
-      if (mounted) setState(() => _pinVisible = true);
+      if (mounted) {
+        setState(() => _pinVisible = widget.service.hasPin);
+      }
       return;
     }
     setState(() {
@@ -68,7 +70,9 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
     final strings = AppStrings.of(context);
     final result = await widget.service.unlockWithBiometrics(
       localizedReason: strings.appLockBiometricReason,
-      fallbackLabel: strings.appLockBiometricUsePin,
+      fallbackLabel: widget.service.hasPin
+          ? strings.appLockBiometricUsePin
+          : strings.appLockBiometricCancel,
     );
     if (!mounted) return;
 
@@ -76,11 +80,13 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
         (3 - widget.service.biometricFailureCount).clamp(0, 3).toInt();
     setState(() {
       _busy = false;
-      _pinVisible = result != BiometricUnlockResult.success;
+      _pinVisible = widget.service.hasPin &&
+          result != BiometricUnlockResult.success;
       _message = switch (result) {
         BiometricUnlockResult.success => null,
-        BiometricUnlockResult.failed =>
-          strings.appLockBiometricFailed(remaining),
+        BiometricUnlockResult.failed => widget.service.hasPin
+            ? strings.appLockBiometricFailed(remaining)
+            : strings.appLockBiometricTryAgain,
         BiometricUnlockResult.cancelled =>
           strings.appLockBiometricCancelled,
         BiometricUnlockResult.pinRequired =>
@@ -125,7 +131,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                       textAlign: TextAlign.center,
                     ),
                   ],
-                  if (_pinVisible)
+                  if (_pinVisible && widget.service.hasPin)
                     TextField(
                       controller: _pin,
                       obscureText: true,
@@ -145,9 +151,9 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  if (_pinVisible &&
-                      widget.service.isBiometricEnabled &&
-                      widget.service.biometricFailureCount < 3) ...[
+                  if (widget.service.isBiometricEnabled &&
+                      (!widget.service.hasPin ||
+                          widget.service.biometricFailureCount < 3)) ...[
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
@@ -158,7 +164,7 @@ class _AppLockUnlockPageState extends State<AppLockUnlockPage> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (_pinVisible)
+                  if (_pinVisible && widget.service.hasPin)
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton(

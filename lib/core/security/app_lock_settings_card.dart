@@ -39,8 +39,6 @@ class _AppLockSettingsCardState extends State<AppLockSettingsCard> {
       } else {
         _show(enabled ? strings.appLockBiometricEnabled : strings.appLockBiometricDisabled);
       }
-    } on StateError {
-      _show(strings.appLockBiometricNeedsPin, error: true);
     } catch (_) {
       _show(strings.appLockBiometricUnavailable, error: true);
     } finally {
@@ -103,7 +101,7 @@ class _AppLockSettingsCardState extends State<AppLockSettingsCard> {
   Future<void> _configure() async {
     if (_busy) return;
     final s = AppStrings.of(context);
-    final changing = widget.service.isEnabled;
+    final changing = widget.service.hasPin;
     final data = await _prompt(current: changing, fresh: true);
     if (data == null) return;
     if (data['new'] != data['confirm']) {
@@ -169,15 +167,12 @@ class _AppLockSettingsCardState extends State<AppLockSettingsCard> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.appLockBiometric),
                 subtitle: Text(
-                  !widget.service.isEnabled
-                      ? s.appLockBiometricNeedsPin
-                      : _biometricAvailable
-                          ? s.appLockBiometricSubtitle
-                          : s.appLockBiometricUnavailable,
+                  _biometricAvailable
+                      ? s.appLockBiometricSubtitle
+                      : s.appLockBiometricUnavailable,
                 ),
                 value: widget.service.isBiometricEnabled,
                 onChanged: _busy || !widget.service.isAvailable ||
-                        !widget.service.isEnabled ||
                         (!_biometricAvailable && !widget.service.isBiometricEnabled)
                     ? null
                     : _toggleBiometric,
@@ -188,9 +183,9 @@ class _AppLockSettingsCardState extends State<AppLockSettingsCard> {
                 children: [
                   FilledButton(
                     onPressed: _busy || !widget.service.isAvailable ? null : _configure,
-                    child: Text(widget.service.isEnabled ? s.appLockChange : s.appLockEnable),
+                    child: Text(widget.service.hasPin ? s.appLockChange : s.appLockEnable),
                   ),
-                  if (widget.service.isEnabled)
+                  if (widget.service.hasPin)
                     OutlinedButton(
                       onPressed: _busy || !widget.service.isAvailable ? null : _disable,
                       child: Text(s.appLockDisable),

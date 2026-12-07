@@ -255,8 +255,18 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
 
-        val availability = BiometricManager.from(this).canAuthenticate(
+        val values = arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+        val hasPin = values["hasPin"] as? Boolean ?: true
+        val supportsDeviceCredential =
+            !hasPin && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val allowedAuthenticators = if (supportsDeviceCredential) {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
             BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+        val availability = BiometricManager.from(this).canAuthenticate(
+            allowedAuthenticators
         )
         if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
             result.success(
@@ -268,7 +278,6 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
 
-        val values = arguments as? Map<*, *> ?: emptyMap<Any, Any>()
         val reason = (values["localizedReason"] as? String)
             ?.takeIf { it.isNotBlank() }
             ?: "Authenticate to unlock WiFi Card."
@@ -292,7 +301,7 @@ class MainActivity : FlutterFragmentActivity() {
 
             override fun onAuthenticationFailed() {
                 appLockBiometricFailures += 1
-                if (appLockBiometricFailures >= 3) {
+                if (hasPin && appLockBiometricFailures >= 3) {
                     val prompt = appLockBiometricPrompt
                     finishAppLockBiometric("pin_required", 3)
                     prompt?.cancelAuthentication()
@@ -314,7 +323,10 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     BiometricPrompt.ERROR_LOCKOUT,
                     BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> {
-                        finishAppLockBiometric("pin_required", 3)
+                        finishAppLockBiometric(
+                            if (hasPin) "pin_required" else "failed",
+                            appLockBiometricFailures
+                        )
                     }
                     BiometricPrompt.ERROR_HW_NOT_PRESENT,
                     BiometricPrompt.ERROR_HW_UNAVAILABLE,
@@ -343,15 +355,20 @@ class MainActivity : FlutterFragmentActivity() {
         appLockBiometricPrompt = prompt
 
         try {
-            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("WiFi Card")
                 .setSubtitle(reason)
-                .setNegativeButtonText(fallbackLabel)
-                .setAllowedAuthenticators(
-                    BiometricManager.Authenticators.BIOMETRIC_WEAK
-                )
-                .build()
-            prompt.authenticate(promptInfo)
+            if (supportsDeviceCredential) {
+                promptInfoBuilder.setAllowedAuthenticators(allowedAuthenticators)
+            } else if (!hasPin) {
+                @Suppress("DEPRECATION")
+                promptInfoBuilder.setDeviceCredentialAllowed(true)
+            } else {
+                promptInfoBuilder
+                    .setAllowedAuthenticators(allowedAuthenticators)
+                    .setNegativeButtonText(fallbackLabel)
+            }
+            prompt.authenticate(promptInfoBuilder.build())
         } catch (_: Exception) {
             finishAppLockBiometric(
                 "unavailable",
