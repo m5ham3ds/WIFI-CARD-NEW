@@ -361,6 +361,13 @@ object MotasemTestStrategy : RouterTestStrategy {
                     )
                 }
 
+                // Clear stale portal feedback and snapshot the visible login page before CHAP submission.
+                evaluateJsSafely(InjectionManager.buildClearStaleMessagesJs())
+                val baselineBodyText = evaluateJsSafely(
+                    InjectionManager.buildVisibleBodyTextJs()
+                ).lowercase()
+                val baselineTextJson = InjectionManager.quote(baselineBodyText)
+
                 // Card Normalization: Trim surrounding whitespace without changing valid internal characters
                 val normalizedCard = card.trim()
                 val safeCardJson = InjectionManager.quote(normalizedCard)
@@ -462,76 +469,47 @@ object MotasemTestStrategy : RouterTestStrategy {
                 val checkJs = """
                 (function() {
                     try {
-                        var html = (document.documentElement.innerHTML || '').toLowerCase();
-                        var bodyText = (document.body.innerText || '').toLowerCase();
+                        var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+                        var baselineText = $baselineTextJson;
                         var title = (document.title || '').toLowerCase();
+                        function isNewPhrase(value) {
+                            value = String(value || '').toLowerCase();
+                            return value.length > 0 && bodyText.indexOf(value) !== -1 && baselineText.indexOf(value) === -1;
+                        }
+                        function isVisible(node) {
+                            if (!node) return false;
+                            var style = window.getComputedStyle(node);
+                            return style.display !== 'none' && style.visibility !== 'hidden' && node.getClientRects().length > 0;
+                        }
+                        var loginField = document.querySelector('#username, form[name="login"] input[name="username"]:not([type="hidden"]), input[name="username"]:not([type="hidden"])');
+                        var hasLoginForm = isVisible(loginField);
+                        var twoDevicePhrases = ['لا يمكن استعمال البطاقة في جهازين','لا يمكن استخدام البطاقة في جهازين','لا يمكن استعمال الكرت في جهازين','لا يمكن استخدام الكرت في جهازين'];
+                        if (twoDevicePhrases.some(isNewPhrase) ||
+                            (isNewPhrase('لا يمكن') && bodyText.indexOf('جهازين') !== -1 &&
+                             (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1))) return 'success_two_devices';
 
-                        // 1. Priority 1: Explicit Two Devices Notification
-                        if (bodyText.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                            bodyText.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                            bodyText.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                            bodyText.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                            html.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                            html.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                            html.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                            html.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                            ((bodyText.indexOf('لا يمكن') !== -1 || html.indexOf('لا يمكن') !== -1) && 
-                             (bodyText.indexOf('جهازين') !== -1 || html.indexOf('جهازين') !== -1) && 
-                             (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1 || html.indexOf('بطاق') !== -1 || html.indexOf('كرت') !== -1))) {
-                            return 'success_two_devices';
-                        }
-
-                        // 2. Priority 2: Authoritative Motasem Status Page (Normal Login Success)
-                        var hasTimeLeft = document.getElementById('timeLeft') !== null;
-                        var hasUsernameSection = document.querySelector('.section.username') !== null;
-                        var hasUsageDetails = bodyText.indexOf('تفاصيل الأستخدام') !== -1 || bodyText.indexOf('تفاصيل الاستخدام') !== -1;
-                        var hasLogoutLink = html.indexOf('wifi.sd.net/logout') !== -1 || html.indexOf('r.com/logout') !== -1 || document.querySelector('form[action*="logout"]') !== null;
-
-                        if (hasTimeLeft && (hasUsernameSection || hasUsageDetails || hasLogoutLink)) {
-                            return 'status_success';
-                        }
-                        if (hasUsageDetails && (bodyText.indexOf('الوقت المتبقي') !== -1 || bodyText.indexOf('الرصيد المتبقي') !== -1)) {
-                            return 'status_success';
-                        }
-                        if (title.indexOf('شبكة معتصم نت') !== -1 && (hasTimeLeft || hasUsageDetails)) {
-                            return 'status_success';
-                        }
-                        if (document.querySelector('.section.remain') && html.indexOf('readablizebytes') !== -1) {
-                            return 'status_success';
+                        if (!hasLoginForm) {
+                            var timeLeft = document.getElementById('timeLeft');
+                            var usernameSection = document.querySelector('.section.username');
+                            var remainSection = document.querySelector('.section.remain');
+                            var logoutNode = document.querySelector('a[href*="logout"], form[action*="logout"]');
+                            var usage = bodyText.indexOf('تفاصيل الأستخدام') !== -1 || bodyText.indexOf('تفاصيل الاستخدام') !== -1;
+                            if (isVisible(timeLeft) && (isVisible(usernameSection) || usage || isVisible(logoutNode))) return 'status_success';
+                            if (usage && (bodyText.indexOf('الوقت المتبقي') !== -1 || bodyText.indexOf('الرصيد المتبقي') !== -1)) return 'status_success';
+                            if (title.indexOf('شبكة معتصم نت') !== -1 && (isVisible(timeLeft) || usage)) return 'status_success';
+                            if (isVisible(remainSection) && bodyText.indexOf('المتبقي') !== -1) return 'status_success';
                         }
 
-                        // 3. Priority 3: Confirmed Portal Failure / Rejection
-                        var failureKeywords = ['خطأ', 'فشل', 'غير صحيح', 'invalid', 'not found', 'incorrect', 'expired', 'منتهي', 'نفذ الرصيد', 'رفض'];
-                        for (var i = 0; i < failureKeywords.length; i++) {
-                            if (bodyText.indexOf(failureKeywords[i]) !== -1 || html.indexOf(failureKeywords[i]) !== -1) {
-                                return 'failure';
-                            }
-                        }
-                        if ((bodyText.indexOf('لا يمكن') !== -1 || html.indexOf('لا يمكن') !== -1) && 
-                            bodyText.indexOf('جهازين') === -1 && html.indexOf('جهازين') === -1) {
-                            return 'failure';
-                        }
-
-                        // 4. Priority 4: Authorizing Intermediate State
-                        if (bodyText.indexOf('already authorizing') !== -1 || html.indexOf('already authorizing') !== -1 ||
-                            bodyText.indexOf('جاري التحقق') !== -1 || bodyText.indexOf('يرجى الانتظار') !== -1) {
-                            return 'authorizing';
-                        }
-
-                        // 5. Priority 5: Intermediate Redirect Page (4s delay navigating to status.html)
-                        if (bodyText.indexOf('سيتم الآن تحويلك') !== -1 || 
-                            bodyText.indexOf('سيتم الان تحويلك') !== -1 ||
-                            html.indexOf('سيتم الآن تحويلك') !== -1 ||
-                            html.indexOf('سيتم الان تحويلك') !== -1 ||
-                            html.indexOf('تحويلك الى الموقع المطلوب') !== -1 ||
-                            html.indexOf('تحويلك إلى الموقع المطلوب') !== -1 ||
-                            html.indexOf('content="4;url=status.html"') !== -1 ||
-                            (html.indexOf('status.html') !== -1 && html.indexOf('refresh') !== -1)) {
-                            return 'redirecting';
-                        }
-
+                        var failures = ['خطأ','فشل','غير صحيح','غير صالح','invalid','not found','incorrect','expired','منتهي','نفذ الرصيد','رفض'];
+                        for (var i = 0; i < failures.length; i++) if (isNewPhrase(failures[i])) return 'failure';
+                        if (isNewPhrase('لا يمكن') && bodyText.indexOf('جهازين') === -1) return 'failure';
+                        if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
+                            isNewPhrase('يرجى الانتظار')) return 'authorizing';
+                        if (isNewPhrase('سيتم الآن تحويلك') || isNewPhrase('سيتم الان تحويلك') ||
+                            isNewPhrase('تحويلك إلى الموقع المطلوب') || isNewPhrase('تحويلك الى الموقع المطلوب') ||
+                            document.querySelector('meta[http-equiv="refresh" i]')) return 'redirecting';
                         return 'unknown';
-                    } catch(e) {
+                    } catch (e) {
                         return 'error: ' + (e.message || e);
                     }
                 })();
@@ -565,6 +543,10 @@ object MotasemTestStrategy : RouterTestStrategy {
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         finalState = "success_two_devices"
                         onCardSuccessDetected?.invoke()
+                        break
+                    }
+                    if (ResultChecker.isFailure("", alertText, router)) {
+                        finalState = "failure"
                         break
                     }
 
