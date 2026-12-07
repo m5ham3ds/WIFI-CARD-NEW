@@ -156,7 +156,7 @@ class VoucherRepository {
     }
     final random = math.Random.secure();
     final prepared = <ProtectedVoucherCode>[];
-    final generatedCodes = <String>{};
+    final attemptedCodes = <String>{};
     final uniqueTarget = codeSpace < BigInt.from(settings.count)
         ? codeSpace.toInt()
         : settings.count;
@@ -176,7 +176,7 @@ class VoucherRepository {
         ),
       );
       final code = settings.prefix + suffix;
-      if (!generatedCodes.add(code)) continue;
+      if (!attemptedCodes.add(code)) continue;
 
       final protected = await _codeProtector.protect(
         code,
@@ -184,8 +184,6 @@ class VoucherRepository {
       );
       if (knownFingerprints.add(protected.fingerprint)) {
         prepared.add(protected);
-      } else {
-        generatedCodes.remove(code);
       }
     }
 
@@ -486,7 +484,7 @@ class VoucherRepository {
       where: 'batch_id = ?',
       whereArgs: [batchId],
       orderBy: 'created_at ASC, id ASC',
-      limit: 5000,
+      limit: 9999,
     );
     return rows.map(VoucherDraft.fromDatabaseMap).toList(growable: false);
   }
