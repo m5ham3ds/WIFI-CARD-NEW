@@ -26,6 +26,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : FlutterFragmentActivity() {
@@ -62,6 +63,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val LEGACY_TEST_NAVIGATION_CONTROL = "wifi_card/legacy_test_navigation_control"
         const val ACTION_OPEN_LEGACY_TEST_NOTIFICATION = "com.m5ham3d.wificard.OPEN_LEGACY_TEST_NOTIFICATION"
         private const val APP_LOCK_BIOMETRIC_CHANNEL = "wifi_card/app_lock_biometrics"
+        private const val CRASH_SUPPORT_CHANNEL = "wifi_card/crash_support"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
     }
 
@@ -129,6 +131,61 @@ class MainActivity : FlutterFragmentActivity() {
     private fun configureAppChannels(flutterEngine: FlutterEngine) {
         if (configuredChannelsEngine === flutterEngine) return
         configuredChannelsEngine = flutterEngine
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            CRASH_SUPPORT_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "readCrashReport" -> {
+                    result.success(crashReportFile().takeIf { it.isFile }?.readText(Charsets.UTF_8))
+                }
+                "writeCrashReport" -> {
+                    try {
+                        val report = call.arguments as? String
+                            ?: throw IllegalArgumentException("Missing crash report.")
+                        crashReportFile().writeText(report.take(256 * 1024), Charsets.UTF_8)
+                        result.success(true)
+                    } catch (error: Exception) {
+                        result.error("crash_report_write_failed", error.message, null)
+                    }
+                }
+                "readUiPreferences" -> {
+                    val preferences = getSharedPreferences(
+                        WifiCardApplication.CRASH_PREFERENCES_FILE,
+                        Context.MODE_PRIVATE
+                    )
+                    result.success(
+                        mapOf(
+                            "locale" to (preferences.getString("locale", "system") ?: "system"),
+                            "theme" to (preferences.getString("theme", "system") ?: "system"),
+                            "accent" to (preferences.getString("accent", "blue") ?: "blue")
+                        )
+                    )
+                }
+                "saveUiPreferences" -> {
+                    val values = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+                    val locale = (values["locale"] as? String)
+                        ?.takeIf { it in setOf("system", "ar", "en") } ?: "system"
+                    val theme = (values["theme"] as? String)
+                        ?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
+                    val accent = (values["accent"] as? String)
+                        ?.takeIf { it in setOf("red", "blue", "purple", "yellow", "green") } ?: "blue"
+                    getSharedPreferences(
+                        WifiCardApplication.CRASH_PREFERENCES_FILE,
+                        Context.MODE_PRIVATE
+                    ).edit()
+                        .putString("locale", locale)
+                        .putString("theme", theme)
+                        .putString("accent", accent)
+                        .apply()
+                    result.success(true)
+                }
+                "collectLogcat" -> collectCrashLogs(result)
+                "restartApp" -> restartApplication(result)
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -302,6 +359,64 @@ class MainActivity : FlutterFragmentActivity() {
 
     }
 
+
+    private fun crashReportFile(): File =
+        File(filesDir, WifiCardApplication.CRASH_REPORT_FILE)
+
+    private fun collectCrashLogs(result: MethodChannel.Result) {
+        Thread {
+            val report = try {
+                crashReportFile().takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            val logcat = try {
+                val process = ProcessBuilder(
+                    "logcat", "-d", "-v", "threadtime", "-t", "1500"
+                ).redirectErrorStream(true).start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                process.waitFor(6, TimeUnit.SECONDS)
+                output.takeLast(500 * 1024)
+            } catch (error: Exception) {
+                "Logcat collection unavailable: ${error.javaClass.simpleName}: ${error.message}"
+            }
+            val combined = buildString {
+                appendLine("========== WIFI CARD CRASH REPORT ==========")
+                appendLine(report.ifBlank { "No persisted crash report was available." })
+                appendLine()
+                appendLine("========== ANDROID LOGCAT (last 1500 lines) ==========")
+                append(logcat.ifBlank { "No Logcat output was returned by Android." })
+            }.takeLast(600 * 1024)
+            mainHandler.post { result.success(combined) }
+        }.start()
+    }
+
+    private fun restartApplication(result: MethodChannel.Result) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent == null) {
+            result.error("restart_intent_unavailable", "The app launch activity is unavailable.", null)
+            return
+        }
+
+        try {
+            crashReportFile().delete()
+            result.success(true)
+            mainHandler.postDelayed({
+                try {
+                    FlutterEngineCache.getInstance().remove(ENGINE_ID)?.destroy()
+                    launchIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    )
+                    startActivity(launchIntent)
+                    finish()
+                } catch (error: Exception) {
+                    android.util.Log.e("WiFiCardCrash", "App restart failed", error)
+                }
+            }, 250L)
+        } catch (error: Exception) {
+            result.error("restart_failed", error.message, null)
+        }
+    }
 
     /**
      * Android reports each rejected fingerprint/face scan through

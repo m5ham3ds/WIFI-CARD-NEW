@@ -1,17 +1,32 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_controller.dart';
 import 'app/app_services.dart';
 import 'app/wifi_card_app.dart';
+import 'features/crash/presentation/crash_recovery_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _installCrashHandlers();
+
+  final savedPreferences = await _readCrashPreferences();
+  final previousCrash = await _readCrashReport();
+  if (previousCrash != null && previousCrash.trim().isNotEmpty) {
+    _crashRecoveryPresented = true;
+    runApp(_buildCrashRecoveryApp(previousCrash, savedPreferences));
+    return;
+  }
 
   try {
     final services = await AppServices.initialize();
     final controller = AppController(settingsRepository: services.settings);
     await controller.initialize();
+    _activeController = controller;
 
     runApp(
       WifiCardApp(
@@ -32,38 +47,101 @@ Future<void> main() async {
         legacyTestEngine: services.legacyTestEngine,
       ),
     );
-  } catch (_) {
-    runApp(const StartupFailureApp());
+  } catch (error, stackTrace) {
+    await _presentCrashRecovery(error, stackTrace);
   }
 }
 
-class StartupFailureApp extends StatelessWidget {
-  const StartupFailureApp({super.key});
+const _crashSupportChannel = MethodChannel('wifi_card/crash_support');
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Icon(Icons.storage_rounded, size: 48),
-                  SizedBox(height: 16),
-                  Text(
-                    'تعذر فتح مساحة البيانات المحلية. لم يتم تعديل أو حذف أي بيانات.',
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+AppController? _activeController;
+bool _crashRecoveryPresented = false;
+
+void _installCrashHandlers() {
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    unawaited(
+      _presentCrashRecovery(
+        details.exception,
+        details.stack ?? StackTrace.current,
       ),
     );
+  };
+
+  PlatformDispatcher.instance.onError = (error, stackTrace) {
+    unawaited(_presentCrashRecovery(error, stackTrace));
+    return true;
+  };
+}
+
+Future<void> _presentCrashRecovery(Object error, StackTrace stackTrace) async {
+  if (_crashRecoveryPresented) return;
+  _crashRecoveryPresented = true;
+  final report = [
+    'WiFi Card crash report',
+    'Captured: ${DateTime.now().toIso8601String()}',
+    'Error: $error',
+    '',
+    stackTrace.toString(),
+  ].join('\n');
+
+  try {
+    await _crashSupportChannel.invokeMethod<bool>('writeCrashReport', report);
+  } catch (_) {
+    // The current process can still display the in-memory report.
   }
+
+  final preferences = await _readCrashPreferences();
+  runApp(_buildCrashRecoveryApp(report, preferences));
+}
+
+Future<String?> _readCrashReport() async {
+  try {
+    return await _crashSupportChannel.invokeMethod<String>('readCrashReport');
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<Map<String, String>> _readCrashPreferences() async {
+  try {
+    final values = await _crashSupportChannel.invokeMapMethod<String, dynamic>(
+      'readUiPreferences',
+    );
+    if (values == null) return const {};
+    return {
+      'locale': values['locale'] is String ? values['locale'] as String : 'system',
+      'theme': values['theme'] is String ? values['theme'] as String : 'system',
+      'accent': values['accent'] is String ? values['accent'] as String : 'blue',
+    };
+  } catch (_) {
+    return const {};
+  }
+}
+
+Widget _buildCrashRecoveryApp(
+  String report,
+  Map<String, String> preferences,
+) {
+  final themeMode = switch (preferences['theme']) {
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+  final accent = AppAccent.values.firstWhere(
+    (value) => value.name == preferences['accent'],
+    orElse: () => AppAccent.blue,
+  );
+  final localePreference = switch (preferences['locale']) {
+    'ar' => 'ar',
+    'en' => 'en',
+    _ => 'system',
+  };
+
+  return CrashRecoveryApp(
+    report: report,
+    localePreference: localePreference,
+    themeMode: themeMode,
+    accent: accent,
+  );
 }

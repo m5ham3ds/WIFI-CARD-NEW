@@ -190,6 +190,11 @@ class SettingsPage extends StatelessWidget {
                   showSelectedIcon: false,
                   segments: [
                     ButtonSegment<String>(
+                      value: 'system',
+                      label: Text(strings.system),
+                      icon: const Icon(Icons.language_rounded),
+                    ),
+                    ButtonSegment<String>(
                       value: 'ar',
                       label: Text(strings.arabic),
                     ),
@@ -198,10 +203,10 @@ class SettingsPage extends StatelessWidget {
                       label: Text(strings.english),
                     ),
                   ],
-                  selected: {controller.locale.languageCode},
+                  selected: {controller.localePreference},
                   onSelectionChanged: (selection) {
                     if (selection.isNotEmpty) {
-                      unawaited(controller.setLocale(Locale(selection.first)));
+                      unawaited(controller.setLocalePreference(selection.first));
                     }
                   },
                 ),

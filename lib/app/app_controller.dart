@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/storage/app_settings_repository.dart';
@@ -10,12 +11,19 @@ class AppController extends ChangeNotifier {
 
   final AppSettingsRepository _settingsRepository;
 
-  Locale _locale = const Locale('ar');
+  static const MethodChannel _crashSupport = MethodChannel('wifi_card/crash_support');
+
+  String _localePreference = 'system';
   ThemeMode _themeMode = ThemeMode.system;
   AppAccent _accent = AppAccent.blue;
   bool _settingsSaveFailed = false;
 
-  Locale get locale => _locale;
+  String get localePreference => _localePreference;
+  Locale? get locale => switch (_localePreference) {
+        'ar' => const Locale('ar'),
+        'en' => const Locale('en'),
+        _ => null,
+      };
   ThemeMode get themeMode => _themeMode;
   AppAccent get accent => _accent;
   bool get settingsSaveFailed => _settingsSaveFailed;
@@ -25,7 +33,7 @@ class AppController extends ChangeNotifier {
     final stored = await _settingsRepository.loadAll();
 
     final language = stored['locale'];
-    _locale = language == 'en' ? const Locale('en') : const Locale('ar');
+    _localePreference = language == 'ar' || language == 'en' ? language! : 'system';
 
     _themeMode = switch (stored['theme_mode']) {
       'light' => ThemeMode.light,
@@ -38,16 +46,20 @@ class AppController extends ChangeNotifier {
       (item) => item.name == stored['accent_color'],
       orElse: () => AppAccent.blue,
     );
+    await _syncCrashPreferences();
     notifyListeners();
   }
 
-  Future<void> setLocale(Locale locale) async {
-    if (_locale.languageCode == locale.languageCode) return;
-    _locale = locale.languageCode == 'en'
-        ? const Locale('en')
-        : const Locale('ar');
+  Future<void> setLocale(Locale locale) => setLocalePreference(locale.languageCode);
+
+  Future<void> setLocalePreference(String preference) async {
+    if (!{'system', 'ar', 'en'}.contains(preference) ||
+        _localePreference == preference) {
+      return;
+    }
+    _localePreference = preference;
     notifyListeners();
-    await _persist('locale', _locale.languageCode);
+    await _persist('locale', preference);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -71,6 +83,19 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       _settingsSaveFailed = true;
     }
+    await _syncCrashPreferences();
     notifyListeners();
+  }
+
+  Future<void> _syncCrashPreferences() async {
+    try {
+      await _crashSupport.invokeMethod<void>('saveUiPreferences', {
+        'locale': _localePreference,
+        'theme': _themeMode.name,
+        'accent': _accent.name,
+      });
+    } catch (_) {
+      // The SQLite preferences remain authoritative; this is a crash-screen mirror.
+    }
   }
 }

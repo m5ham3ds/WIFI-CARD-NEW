@@ -14,7 +14,7 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
   final AppDatabase _database;
 
   static const Map<String, String> defaults = {
-    'locale': 'ar',
+    'locale': 'system',
     'theme_mode': 'system',
     'accent_color': 'blue',
     // Legacy router test engine defaults copied from WIFI-CARD-TEST AppPreferences.
@@ -101,11 +101,32 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
         where: "setting_key IN ('locale', 'accent_color', 'theme_mode')",
       );
       if (themeRows.isNotEmpty && originalRows.length == 3) {
-        final theme = themeRows.single;
-        final updatedAt = theme['updated_at'] as int? ?? now;
         final oldestOriginalSetting = originalRows
             .map((row) => row['updated_at'] as int? ?? now)
             .reduce((a, b) => a < b ? a : b);
+        final localeRows = await txn.query(
+          'app_settings',
+          columns: ['setting_value', 'updated_at'],
+          where: 'setting_key = ?',
+          whereArgs: ['locale'],
+          limit: 1,
+        );
+        if (localeRows.isNotEmpty) {
+          final locale = localeRows.single;
+          final localeUpdatedAt = locale['updated_at'] as int? ?? now;
+          if (locale['setting_value'] == 'ar' &&
+              localeUpdatedAt <= oldestOriginalSetting) {
+            await txn.update(
+              'app_settings',
+              {'setting_value': 'system', 'updated_at': now},
+              where: 'setting_key = ?',
+              whereArgs: ['locale'],
+            );
+          }
+        }
+
+        final theme = themeRows.single;
+        final updatedAt = theme['updated_at'] as int? ?? now;
         if (theme['setting_value'] == 'dark' &&
             updatedAt <= oldestOriginalSetting) {
           await txn.update(

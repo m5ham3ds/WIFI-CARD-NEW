@@ -716,6 +716,28 @@ class AppStrings {
         'The router page preview appears when the WebView is ready.',
         'ستظهر معاينة صفحة الراوتر عند جاهزية WebView.',
       );
+  String get crashTitle =>
+      _value('The app ran into a problem', 'حدث خطأ غير متوقع في التطبيق');
+  String get crashSubtitle =>
+      _value('Crash recovery', 'استعادة التطبيق بعد الانهيار');
+  String get crashDescription => _value(
+        'The app stopped unexpectedly. Your saved data has not been intentionally deleted. Copy the diagnostic logs before restarting if you need help investigating this issue.',
+        'توقف التطبيق بصورة غير متوقعة. لم نحذف بياناتك المحفوظة. انسخ سجلات التشخيص قبل إعادة التشغيل إذا كنت تريد فحص سبب المشكلة.',
+      );
+  String get crashRestart =>
+      _value('Restart application', 'إعادة فتح البرنامج');
+  String get crashCopyLogs =>
+      _value('Copy Logcat logs', 'نسخ سجلات Logcat');
+  String get crashCopyingLogs =>
+      _value('Collecting diagnostic logs…', 'جارٍ جمع سجلات التشخيص…');
+  String get crashLogsCopied =>
+      _value('Diagnostic logs copied.', 'تم نسخ سجلات التشخيص.');
+  String get crashCopyFailed =>
+      _value('Could not collect the logs. The crash report is still available below.', 'تعذر جمع السجلات. لا يزال تقرير الخطأ متاحاً أدناه.');
+  String get crashRestartFailed =>
+      _value('The app could not be restarted. Close it and open it again.', 'تعذرت إعادة فتح التطبيق. أغلقه ثم افتحه من جديد.');
+  String get crashDetails =>
+      _value('Crash details', 'تفاصيل الخطأ');
   String get legacyTestStandby => _value('Ready to test', 'جاهز للاختبار');
   String get legacyTestPause => _value('Pause', 'إيقاف مؤقت');
   String get legacyTestResume => _value('Resume', 'استئناف');
