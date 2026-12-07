@@ -65,6 +65,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -487,84 +489,88 @@ class LegacyVoucherTestService : Service() {
             }
 
             publish("running")
+            // Each WebView owns an independent worker. Card allocation is
+            // serialized only for the short generate-and-persist callback, so
+            // workers never wait for another WebView to finish its card.
+            val cardGenerationMutex = Mutex()
             var nextCardIndex = 0
-            while (nextCardIndex < session.requestedCount &&
-                !cancelled.get() && !aborted.get()
-            ) {
-                if (!awaitRunnable()) break
 
-                // Generate only one wave per active WebView. The final wave may
-                // contain fewer cards when the requested total is not divisible
-                // by the actual pool size.
-                val waveSize = minOf(
-                    webViews.size,
-                    session.requestedCount - nextCardIndex
-                )
-                val wave = ArrayList<CardTask>(waveSize)
-                for (offset in 0 until waveSize) {
-                    if (cancelled.get() || aborted.get()) break
-                    val expectedIndex = nextCardIndex + offset
-                    val task = try {
-                        requestNextCard(session, expectedIndex)
-                    } catch (error: Exception) {
-                        val message = "تعذر إنشاء مجموعة البطاقات الحالية وحفظها: " +
-                            (error.message ?: error.javaClass.simpleName)
-                        errorMessage = message
-                        abortSession(message)
-                        null
-                    }
+            coroutineScope {
+                val workers = webViews.mapIndexed { workerId, webView ->
+                    launch {
+                        while (!cancelled.get() && !aborted.get()) {
+                            if (!awaitRunnable()) break
 
-                    if (task == null) {
-                        if (!cancelled.get() && !aborted.get()) {
-                            val message = "لم يُرجع مولّد البطاقات بطاقة للصفحة رقم ${offset + 1}."
-                            errorMessage = message
-                            abortSession(message)
-                        }
-                        break
-                    }
-                    if (task.index != expectedIndex) {
-                        val message = "أعاد مولّد البطاقات ترتيباً غير متوقع؛ أوقفت الجلسة لحماية النتائج."
-                        errorMessage = message
-                        abortSession(message)
-                        break
-                    }
-                    wave.add(task)
-                }
-
-                // Never inject a partial wave into the portal.
-                if (wave.size != waveSize) break
-
-                val completedBeforeWave = processed.get()
-                coroutineScope {
-                    val workers = wave.mapIndexed { workerId, task ->
-                        launch {
-                            if (!cancelled.get() && !aborted.get()) {
-                                processCard(
-                                    task,
-                                    workerId,
-                                    webViews[workerId],
-                                    session,
-                                    strategy
-                                )
+                            val task = try {
+                                cardGenerationMutex.withLock {
+                                    if (nextCardIndex >= session.requestedCount) {
+                                        null
+                                    } else {
+                                        val expectedIndex = nextCardIndex
+                                        val generated = requestNextCard(session, expectedIndex)
+                                        when {
+                                            generated == null -> {
+                                                if (!cancelled.get() && !aborted.get()) {
+                                                    val message =
+                                                        "لم يُرجع مولّد البطاقات البطاقة رقم ${expectedIndex + 1}."
+                                                    errorMessage = message
+                                                    abortSession(message)
+                                                }
+                                                null
+                                            }
+                                            generated.index != expectedIndex -> {
+                                                val message =
+                                                    "أعاد مولّد البطاقات ترتيباً غير متوقع؛ أوقفت الجلسة لحماية النتائج."
+                                                errorMessage = message
+                                                abortSession(message)
+                                                null
+                                            }
+                                            else -> {
+                                                // Advance only after Flutter confirms that
+                                                // this exact encrypted draft was persisted.
+                                                nextCardIndex++
+                                                generated
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                if (error is kotlinx.coroutines.CancellationException &&
+                                    !currentCoroutineContext().isActive
+                                ) {
+                                    throw error
+                                }
+                                val message =
+                                    "تعذر إنشاء البطاقة التالية وحفظها قبل الاختبار: " +
+                                        (error.message ?: error.javaClass.simpleName)
+                                errorMessage = message
+                                abortSession(message)
+                                null
                             }
+
+                            if (task == null) break
+                            if (!awaitRunnable()) break
+
+                            LegacyLog.d(
+                                "WebView worker $workerId received card ${task.index + 1}; " +
+                                    "other WebView workers continue independently."
+                            )
+                            processCard(task, workerId, webView, session, strategy)
                         }
                     }
-                    workers.joinAll()
                 }
+                workers.joinAll()
+            }
 
-                if (cancelled.get() || aborted.get()) break
-                val expectedCompleted = completedBeforeWave + wave.size
-                if (processed.get() != expectedCompleted) {
-                    val message =
-                        "لم تُحفظ نتائج جميع بطاقات المجموعة الحالية؛ لم يتم إنشاء المجموعة التالية."
-                    errorMessage = message
-                    abortSession(message)
-                    break
-                }
-
-                // Each processCard returns only after saving its result and
-                // verifying its own page is ready for the next wave.
-                nextCardIndex += wave.size
+            // A worker may stop only after cancellation, an abort, or exhausting
+            // the shared card sequence. Never report a clean finish with a gap.
+            if (!cancelled.get() && !aborted.get() &&
+                processed.get() != session.requestedCount
+            ) {
+                val message =
+                    "انتهت عمال WebView قبل حفظ نتائج جميع البطاقات المطلوبة؛ أوقفت الجلسة لحماية ترتيب النتائج."
+                errorMessage = message
+                abortSession(message)
             }
 
             finalStatus = when {
