@@ -231,7 +231,8 @@ object MotasemTestStrategy : RouterTestStrategy {
         isPreloaded: Boolean,
         onRequiresGlobalRelogin: (suspend () -> Unit)?,
         isBlockedBySuccess: () -> Boolean,
-        capturedAlert: () -> String
+        capturedAlert: () -> String,
+        onCardSuccessDetected: (() -> Unit)?
     ): CardTestOutcome {
         val wv = webView ?: return CardTestOutcome.engineError("WebView null")
         val context = wv.context ?: return CardTestOutcome.engineError("Context null")
@@ -563,6 +564,7 @@ object MotasemTestStrategy : RouterTestStrategy {
                     val alertText = capturedAlert()
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         finalState = "success_two_devices"
+                        onCardSuccessDetected?.invoke()
                         break
                     }
 
@@ -572,10 +574,12 @@ object MotasemTestStrategy : RouterTestStrategy {
                     when (domState) {
                         "success_two_devices" -> {
                             finalState = "success_two_devices"
+                            onCardSuccessDetected?.invoke()
                             break
                         }
                         "status_success" -> {
                             finalState = "status_success"
+                            onCardSuccessDetected?.invoke()
                             break
                         }
                         "failure" -> {

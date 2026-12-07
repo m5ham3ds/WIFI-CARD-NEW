@@ -50,7 +50,8 @@ interface RouterTestStrategy {
         isPreloaded: Boolean = false,
         onRequiresGlobalRelogin: (suspend () -> Unit)? = null,
         isBlockedBySuccess: () -> Boolean = { false },
-        capturedAlert: () -> String = { "" }
+        capturedAlert: () -> String = { "" },
+        onCardSuccessDetected: (() -> Unit)? = null
     ): CardTestOutcome {
         val res = testCard(
             card = card,

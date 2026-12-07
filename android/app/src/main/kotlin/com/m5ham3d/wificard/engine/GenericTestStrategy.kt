@@ -134,7 +134,8 @@ object GenericTestStrategy : RouterTestStrategy {
         isPreloaded: Boolean,
         onRequiresGlobalRelogin: (suspend () -> Unit)?,
         isBlockedBySuccess: () -> Boolean,
-        capturedAlert: () -> String
+        capturedAlert: () -> String,
+        onCardSuccessDetected: (() -> Unit)?
     ): CardTestOutcome {
         val wv = webView ?: return CardTestOutcome.engineError("WebView null")
         val context = wv.context ?: return CardTestOutcome.engineError("Context null")
@@ -303,6 +304,7 @@ object GenericTestStrategy : RouterTestStrategy {
                     val alertText = capturedAlert()
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         resolvedState = "success_two_devices"
+                        onCardSuccessDetected?.invoke()
                         break
                     }
 
@@ -310,6 +312,9 @@ object GenericTestStrategy : RouterTestStrategy {
 
                     if (currentState == "success_two_devices" || currentState == "success" || currentState == "failure") {
                         resolvedState = currentState
+                        if (currentState == "success_two_devices" || currentState == "success") {
+                            onCardSuccessDetected?.invoke()
+                        }
                         break
                     } else if (currentState == "authorizing") {
                         // Once the portal acknowledges submission, grant a full bounded window

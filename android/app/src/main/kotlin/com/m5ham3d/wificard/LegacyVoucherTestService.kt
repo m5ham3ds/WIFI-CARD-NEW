@@ -549,6 +549,7 @@ class LegacyVoucherTestService : Service() {
 
             lifecycleState = CardLifecycleState.SUBMITTING
             lifecycleState = CardLifecycleState.WAITING_RESULT
+            val successClaimedByThisAttempt = AtomicBoolean(false)
             var outcome = try {
                 strategy.testCardWithDetails(
                     card = task.code,
@@ -565,7 +566,14 @@ class LegacyVoucherTestService : Service() {
                         }
                     },
                     isBlockedBySuccess = { successBarrier.get() },
-                    capturedAlert = { capturedAlerts.remove(webView) ?: "" }
+                    capturedAlert = { capturedAlerts.remove(webView) ?: "" },
+                    onCardSuccessDetected = {
+                        if (successBarrier.compareAndSet(false, true)) {
+                            successClaimedByThisAttempt.set(true)
+                            successBarrierGeneration.incrementAndGet()
+                            LegacyLog.d("A WebView confirmed success; pausing other workers for result persistence and portal reset.")
+                        }
+                    }
                 )
             } catch (error: kotlinx.coroutines.CancellationException) {
                 // Cancellation has three distinct meanings in the old engine:
@@ -594,6 +602,11 @@ class LegacyVoucherTestService : Service() {
 
             if (aborted.get()) return
             outcome = outcome.copy(durationMs = SystemClock.elapsedRealtime() - startedAt)
+            if (successClaimedByThisAttempt.get() && !outcome.isSuccess) {
+                successBarrier.set(false)
+                abortSession("رصدت صفحة WebView إشارة نجاح لكن تعذر تثبيت نتيجة نجاح مؤكدة؛ أوقفت الجلسة لمنع متابعة العمال بنتيجة غير موثوقة.")
+                return
+            }
             val successWasCommittedDuringAttempt =
                 successBarrierGeneration.get() != successGenerationAtStart
             if (successWasCommittedDuringAttempt && !outcome.isSuccess) {
@@ -664,10 +677,12 @@ class LegacyVoucherTestService : Service() {
             // A success claims the shared portal lifecycle barrier atomically. Other workers
             // that were interrupted by this success must retry their SAME card, not record
             // the strategy's interruption response as a card failure.
-            var ownsSuccessBarrier = false
+            var ownsSuccessBarrier = successClaimedByThisAttempt.get()
             if (outcome.isSuccess) {
-                ownsSuccessBarrier = successBarrier.compareAndSet(false, true)
-                if (ownsSuccessBarrier) successBarrierGeneration.incrementAndGet()
+                if (!ownsSuccessBarrier) {
+                    ownsSuccessBarrier = successBarrier.compareAndSet(false, true)
+                    if (ownsSuccessBarrier) successBarrierGeneration.incrementAndGet()
+                }
                 if (!ownsSuccessBarrier) {
                     if (!awaitBarrierRelease()) return
                     if (!ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)) {

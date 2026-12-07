@@ -146,7 +146,8 @@ object AbashaTestStrategy : RouterTestStrategy {
         isPreloaded: Boolean,
         onRequiresGlobalRelogin: (suspend () -> Unit)?,
         isBlockedBySuccess: () -> Boolean,
-        capturedAlert: () -> String
+        capturedAlert: () -> String,
+        onCardSuccessDetected: (() -> Unit)?
     ): CardTestOutcome {
         val wv = webView ?: return CardTestOutcome.engineError("WebView null")
         val context = wv.context ?: return CardTestOutcome.engineError("Context null")
@@ -426,11 +427,15 @@ object AbashaTestStrategy : RouterTestStrategy {
                     val alertText = capturedAlert()
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         resultStr = "success_two_devices"
+                        onCardSuccessDetected?.invoke()
                         break
                     }
 
                     resultStr = evaluateJsSafely(checkJs)
                     if (resultStr == "success" || resultStr == "success_two_devices" || resultStr == "failure") {
+                        if (resultStr == "success" || resultStr == "success_two_devices") {
+                            onCardSuccessDetected?.invoke()
+                        }
                         break
                     }
                     if (resultStr == "authorizing") {
