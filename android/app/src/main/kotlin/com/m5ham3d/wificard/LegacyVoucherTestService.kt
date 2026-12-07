@@ -175,6 +175,7 @@ class LegacyVoucherTestService : Service() {
     private var config: SessionConfig? = null
     private var callbackChannel: MethodChannel? = null
     private var currentLabel: String? = null
+    @Volatile private var currentCardCode: String? = null
     @Volatile private var currentPreviewWebView: WebView? = null
     private var lastMessage: String? = null
     private var finalState: String = "standby"
@@ -258,6 +259,7 @@ class LegacyVoucherTestService : Service() {
                 failures.set(0)
                 technical.set(0)
                 currentLabel = null
+                currentCardCode = null
                 lastMessage = null
                 finalState = "running"
                 screenshotFrameSequence.set(0L)
@@ -545,7 +547,9 @@ class LegacyVoucherTestService : Service() {
             capturedAlerts.remove(webView)
             currentPreviewWebView = webView
             currentLabel = "Card " + (task.index + 1) + " / " + session.cards.size
+            currentCardCode = task.code
             publish("running")
+            updateNotification("running")
 
             lifecycleState = CardLifecycleState.SUBMITTING
             lifecycleState = CardLifecycleState.WAITING_RESULT
@@ -736,6 +740,7 @@ class LegacyVoucherTestService : Service() {
                 ResultCategory.ENGINE_ERROR -> technical.incrementAndGet()
             }
             publish("running")
+            updateNotification("running")
             if (outcome.isSuccess) playSuccessFeedback(session)
 
             if (outcome.isSuccess && !outcome.isTwoDevicesSuccess) {
@@ -1793,13 +1798,18 @@ class LegacyVoucherTestService : Service() {
 
     private fun buildNotification(state: String): Notification {
         val session = config
-        val label = when (state) {
-            "paused" -> session?.labels?.get("paused") ?: "Paused"
-            "waiting" -> session?.labels?.get("waiting") ?: "Waiting for Wi-Fi"
-            "cancelling", "cancelled" -> session?.labels?.get("cancelling") ?: "Stopping"
-            "completed" -> session?.labels?.get("completed") ?: "Completed"
-            else -> session?.labels?.get("running") ?: "Testing"
-        }
+        val selectedCount = session?.cards?.size ?: 0
+        val completedCount = processed.get().coerceIn(0, selectedCount)
+        val successCount = successes.get()
+        val failureCount = failures.get()
+        val percentage = if (selectedCount > 0) completedCount * 100 / selectedCount else 0
+        val cardCode = currentCardCode
+            ?.replace('\n', ' ')
+            ?.replace('\r', ' ')
+            ?.takeIf { it.isNotBlank() }
+            ?: "—"
+        val summary = "CC: $cardCode | P: $selectedCount/$completedCount | S: $successCount | F: $failureCount"
+        val progressLine = "━━━━━━━━━━━━━━━━━━━━ $percentage%"
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -1809,20 +1819,26 @@ class LegacyVoucherTestService : Service() {
         builder
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setContentTitle(session?.labels?.get("title") ?: "WiFi Card")
-            .setContentText(
-                label + " • " + processed.get() + "/" + (session?.cards?.size ?: 0)
-            )
-            .setOngoing(state != "completed" && state != "cancelled" && state != "failed")
+            .setContentText(summary)
+            .setStyle(Notification.BigTextStyle().bigText("$summary\n$progressLine"))
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setOngoing(state != "completed" && state != "cancelled" && state != "failed" && state != "partial")
             .setOnlyAlertOnce(true)
-            .setProgress(session?.cards?.size ?: 0, processed.get(), false)
-        val pauseAction = if (state == "paused" || state == "waiting") ACTION_RESUME else ACTION_PAUSE
-        val pauseLabel = if (pauseAction == ACTION_RESUME) {
+        if (selectedCount > 0) {
+            builder.setProgress(selectedCount, completedCount, false)
+        }
+        val paused = state == "paused" || state == "waiting" || state == "waiting_wifi"
+        val pauseAction = if (paused) ACTION_RESUME else ACTION_PAUSE
+        val pauseLabel = if (paused) {
             session?.labels?.get("resumeAction") ?: "Resume"
         } else {
             session?.labels?.get("pauseAction") ?: "Pause"
         }
+        val pauseIcon = if (paused) android.R.drawable.ic_media_play
+            else android.R.drawable.ic_media_pause
         builder.addAction(
-            android.R.drawable.ic_media_pause,
+            pauseIcon,
             pauseLabel,
             servicePendingIntent(pauseAction, 7359)
         )
