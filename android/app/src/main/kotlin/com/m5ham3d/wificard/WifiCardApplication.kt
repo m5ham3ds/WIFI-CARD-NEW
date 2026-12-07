@@ -78,11 +78,7 @@ class WifiCardApplication : Application() {
     }
 
     private fun persistCrashReport(report: String) {
-        val file = File(filesDir, CRASH_REPORT_FILE)
-        FileOutputStream(file, false).use { output ->
-            output.write(report.toByteArray(Charsets.UTF_8))
-            output.fd.sync()
-        }
+        persistCrashReport(this, report)
     }
 
     private fun recoverPreviousProcessCrash() {
@@ -98,7 +94,8 @@ class WifiCardApplication : Application() {
                         info.reason in setOf(
                             ApplicationExitInfo.REASON_CRASH,
                             ApplicationExitInfo.REASON_CRASH_NATIVE,
-                            ApplicationExitInfo.REASON_ANR
+                            ApplicationExitInfo.REASON_ANR,
+                            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE
                         )
                 }
                 .maxByOrNull { it.timestamp }
@@ -135,16 +132,18 @@ class WifiCardApplication : Application() {
                 persistCrashReport(report)
             }
 
-            preferences.edit()
-                .putLong(KEY_LAST_REPORTED_EXIT, previousCrash.timestamp)
-                .apply()
+            if (previousCrash.timestamp > lastReportedTimestamp) {
+                preferences.edit()
+                    .putLong(KEY_LAST_REPORTED_EXIT, previousCrash.timestamp)
+                    .commit()
+            }
         } catch (_: Exception) {
             // Crash detection must never prevent Android from launching the app.
         }
     }
 
     private fun currentProcessName(): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return getProcessName()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return Application.getProcessName()
         val pid = Process.myPid()
         val manager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         return manager?.runningAppProcesses
@@ -183,5 +182,45 @@ class WifiCardApplication : Application() {
         const val CRASH_PREFERENCES_FILE = "wifi_card_crash_preferences"
         private const val KEY_LAST_REPORTED_EXIT = "last_reported_exit_timestamp"
         private val handlingCrash = AtomicBoolean(false)
+
+        /**
+         * Shared synchronous persistence for Java/Kotlin and Flutter failures.
+         * The small timestamp guard prevents the just-handled process exit from
+         * being rediscovered as a second crash after the user restarts the app.
+         */
+        fun persistCrashReport(context: Context, report: String) {
+            val safeReport = sanitizeCrashReport(report).take(256 * 1024)
+            val file = File(context.filesDir, CRASH_REPORT_FILE)
+            FileOutputStream(file, false).use { output ->
+                output.write(safeReport.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            context.getSharedPreferences(CRASH_PREFERENCES_FILE, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_LAST_REPORTED_EXIT, System.currentTimeMillis() + 5_000L)
+                .commit()
+        }
+
+        fun sanitizeCrashReport(value: String): String {
+            var safe = value
+            val secret = Regex(
+                """(?i)\\b(password|passwd|pwd|pass|secret|token|salt|md5_salt|api[_-]?key|authorization)\\b\\s*[:=]\\s*([^\\s,;'"&>]+)"""
+            )
+            safe = secret.replace(safe) { "${it.groupValues[1]}=***" }
+
+            val identity = Regex(
+                """(?i)\\b(card|cardcode|card_code|cardval|card_val|user|username|uname|pin)\\b\\s*[:=]\\s*([^\\s,;'"&>]+)"""
+            )
+            safe = identity.replace(safe) { "${it.groupValues[1]}=***" }
+
+            val urlValues = Regex(
+                """(?i)([?&](?:username|uname|password|passwd|pwd|pin|card|cardcode|card_code|token)=)([^&\\s]+)"""
+            )
+            safe = urlValues.replace(safe) { "${it.groupValues[1]}***" }
+
+            safe = Regex("""(?i)hexMD5\\s*\\([^)]*\\)""")
+                .replace(safe, "hexMD5(***)")
+            return safe
+        }
     }
 }
