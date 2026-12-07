@@ -875,6 +875,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                           icon: Icons.confirmation_number_outlined,
                           enabled: !_busy,
                           keyboardType: TextInputType.number,
+                          maxLength: 4,
                           validator: (value) => _integerValidator(value, 1, 9999),
                           onChanged: _scheduleGenerationSettingsSave,
                         ),
@@ -1318,6 +1319,7 @@ class _LegacyGenerationField extends StatelessWidget {
     required this.icon,
     required this.enabled,
     this.keyboardType,
+    this.maxLength,
     this.validator,
     this.onChanged,
   });
@@ -1327,6 +1329,7 @@ class _LegacyGenerationField extends StatelessWidget {
   final IconData icon;
   final bool enabled;
   final TextInputType? keyboardType;
+  final int? maxLength;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
 
@@ -1341,6 +1344,7 @@ class _LegacyGenerationField extends StatelessWidget {
             controller: controller,
             enabled: enabled,
             keyboardType: keyboardType,
+            maxLength: maxLength,
             validator: validator,
             onChanged: onChanged,
             textAlign: TextAlign.center,
@@ -1350,6 +1354,7 @@ class _LegacyGenerationField extends StatelessWidget {
                 ),
             decoration: InputDecoration(
               isDense: true,
+              counterText: maxLength == null ? null : '',
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 10,
                 vertical: 10,
