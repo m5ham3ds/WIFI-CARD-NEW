@@ -9,48 +9,27 @@ import com.m5ham3d.wificard.engine.LegacyRouterProfile
 object ResultChecker {
 
     fun isTwoDevicesSuccess(html: String, bodyText: String): Boolean {
-        val lowerHtml = html.lowercase()
-        val lowerText = bodyText.lowercase()
-
-        fun matchesPhrase(str: String): Boolean {
-            if (str.contains("لا يمكن استعمال البطاقة في جهازين") ||
-                str.contains("لا يمكن استخدام البطاقة في جهازين") ||
-                str.contains("لا يمكن استعمال الكرت في جهازين") ||
-                str.contains("لا يمكن استخدام الكرت في جهازين") ||
-                str.contains("لا يمكن استعمال هذا الكرت في جهازين") ||
-                str.contains("لا يمكن استخدام هذا الكرت في جهازين") ||
-                str.contains("لا يمكن استعمال هذه البطاقة في جهازين") ||
-                str.contains("لا يمكن استخدام هذه البطاقة في جهازين") ||
-                str.contains("لا يمكن استعمال الكارت في جهازين") ||
-                str.contains("لا يمكن استخدام الكارت في جهازين")
-            ) {
-                return true
-            }
-
-            // Semantic fallback: contains "لا يمكن" + "جهازين" + ("بطاق" or "كرت" or "كارت")
-            val hasCannot = str.contains("لا يمكن") || str.contains("لايمكن")
-            val hasTwoDevices = str.contains("جهازين") || str.contains("جهازان")
-            val hasCardWord = str.contains("بطاق") || str.contains("كرت") || str.contains("كارت")
-            return hasCannot && hasTwoDevices && hasCardWord
-        }
-
-        return matchesPhrase(lowerText) || matchesPhrase(lowerHtml)
+        val text = bodyText.lowercase()
+        val phrases = listOf(
+            "لا يمكن استعمال البطاقة في جهازين", "لا يمكن استخدام البطاقة في جهازين",
+            "لا يمكن استعمال الكرت في جهازين", "لا يمكن استخدام الكرت في جهازين",
+            "لا يمكن استعمال هذا الكرت في جهازين", "لا يمكن استخدام هذا الكرت في جهازين",
+            "لا يمكن استعمال هذه البطاقة في جهازين", "لا يمكن استخدام هذه البطاقة في جهازين",
+            "لا يمكن استعمال الكارت في جهازين", "لا يمكن استخدام الكارت في جهازين"
+        )
+        return phrases.any(text::contains) ||
+            ((text.contains("لا يمكن") || text.contains("لايمكن")) &&
+             (text.contains("جهازين") || text.contains("جهازان")) &&
+             (text.contains("بطاق") || text.contains("كرت") || text.contains("كارت")))
     }
 
     /**
      * Detects intermediate captive portal redirect pages (e.g. Motasem redirect page with 4s delay).
      */
     fun isRedirecting(html: String, bodyText: String): Boolean {
-        val lowerHtml = html.lowercase()
-        val lowerText = bodyText.lowercase()
-        return lowerText.contains("سيتم الآن تحويلك") ||
-                lowerText.contains("سيتم الان تحويلك") ||
-                lowerHtml.contains("سيتم الآن تحويلك") ||
-                lowerHtml.contains("سيتم الان تحويلك") ||
-                lowerHtml.contains("تحويلك الى الموقع المطلوب") ||
-                lowerHtml.contains("تحويلك إلى الموقع المطلوب") ||
-                lowerHtml.contains("content=\"4;url=status.html\"") ||
-                (lowerHtml.contains("status.html") && lowerHtml.contains("refresh"))
+        val text = bodyText.lowercase()
+        return text.contains("سيتم الآن تحويلك") || text.contains("سيتم الان تحويلك") ||
+            text.contains("تحويلك الى الموقع المطلوب") || text.contains("تحويلك إلى الموقع المطلوب")
     }
 
     fun isSuccess(html: String, bodyText: String, router: LegacyRouterProfile): Boolean {
@@ -112,49 +91,20 @@ object ResultChecker {
     }
 
     fun isFailure(html: String, bodyText: String, router: LegacyRouterProfile): Boolean {
-        // Critical: The "two devices" condition is a SUCCESS condition, never a failure!
-        if (isTwoDevicesSuccess(html, bodyText)) {
-            return false
-        }
-
-        // Intermediate redirect page is not a failure!
-        if (isRedirecting(html, bodyText)) {
-            return false
-        }
-
-        val lowerHtml = html.lowercase()
-        val lowerText = bodyText.lowercase()
-
-        // 1. Explicit profile indicator match
-        if (router.failureIndicator.isNotBlank() && router.failureIndicator != "null") {
-            if (lowerHtml.contains(router.failureIndicator.lowercase())) {
-                return true
-            }
-        }
-
-        // 2. Standard captive portal error keywords
-        val failureKeywords = listOf(
-            "خطأ", "فشل", "غير صحيح", "invalid",
-            "not found", "incorrect", "expired", "منتهي", "نفذ الرصيد"
-        )
-        if (failureKeywords.any { lowerText.contains(it) || lowerHtml.contains(it) }) {
-            return true
-        }
-
-        // Check "لا يمكن" only if not related to two devices
-        if ((lowerText.contains("لا يمكن") || lowerHtml.contains("لا يمكن")) && !lowerText.contains("جهازين") && !lowerHtml.contains("جهازين")) {
-            return true
-        }
-
-        return false
+        if (isTwoDevicesSuccess("", bodyText) || isRedirecting("", bodyText)) return false
+        val text = bodyText.lowercase()
+        val indicator = router.failureIndicator.trim().lowercase()
+        if (indicator.isNotBlank() && indicator != "null" && text.contains(indicator)) return true
+        val keywords = listOf("خطأ","فشل","غير صحيح","غير صالح","invalid","not found",
+            "incorrect","expired","منتهي","نفذ الرصيد","رفض")
+        if (keywords.any(text::contains)) return true
+        return text.contains("لا يمكن") && !text.contains("جهازين") && !text.contains("جهازان")
     }
 
     fun isAuthorizing(html: String, bodyText: String): Boolean {
-        val lower = (html + " " + bodyText).lowercase()
-        return lower.contains("already authorizing") ||
-                lower.contains("جاري التحقق") ||
-                lower.contains("يرجى الانتظار") ||
-                lower.contains("authorizing...")
+        val text = bodyText.lowercase()
+        return text.contains("already authorizing") || text.contains("جاري التحقق") ||
+            text.contains("يرجى الانتظار") || text.contains("authorizing...")
     }
 
     fun isLoggedIn(html: String, bodyText: String, router: LegacyRouterProfile): Boolean {
@@ -174,7 +124,7 @@ object ResultChecker {
     }
 
     fun classifyFailureSubReason(html: String, bodyText: String): ResultSubReason {
-        val lower = (html + " " + bodyText).lowercase()
+        val lower = bodyText.lowercase()
         return when {
             lower.contains("منتهي") || lower.contains("expired") || lower.contains("انتهت صلاحية") -> ResultSubReason.EXPIRED_CARD
             lower.contains("نفذ الرصيد") || lower.contains("رصيد غير كاف") || lower.contains("insufficient") || lower.contains("no quota") || lower.contains("لا يوجد رصيد") -> ResultSubReason.INSUFFICIENT_BALANCE
