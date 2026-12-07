@@ -251,6 +251,7 @@ class LegacyVoucherTestService : Service() {
                     return START_NOT_STICKY
                 }
                 config = parsed
+                applyStrategyPreferences(parsed)
                 cancelled.set(false)
                 paused.set(false)
                 aborted.set(false)
@@ -289,6 +290,19 @@ class LegacyVoucherTestService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun applyStrategyPreferences(session: SessionConfig) {
+        val saved = getSharedPreferences("wifi_card_legacy_engine", Context.MODE_PRIVATE)
+            .edit()
+            .putString("page_load_delay", session.pageLoadDelayMs.toString())
+            .putString("card_test_delay", session.cardTestDelayMs.toString())
+            .putBoolean("page_load_wait_for_result", session.pageLoadWaitForResult)
+            .putBoolean("card_result_wait_for_result", session.cardResultWaitForResult)
+            .commit()
+        if (!saved) {
+            LegacyLog.w("Could not synchronize active session timing options with the portal strategies.")
+        }
+    }
 
     private fun parseConfig(raw: String): SessionConfig {
         val root = JSONObject(raw)
@@ -1217,8 +1231,12 @@ class LegacyVoucherTestService : Service() {
                   'input[type="text"], input[type="password"], #username, #uname, #password'
                 );
                 for (var i = 0; i < fields.length; i++) fields[i].value = '';
-                var notices = document.querySelectorAll('.alert, .error, .alert-back, #danger');
-                for (var j = 0; j < notices.length; j++) notices[j].style.display = 'none';
+                var notices = document.querySelectorAll('.alert, .alert-danger, .alert-error, .alert-back, .alert1, .alert2, .alert3, #danger, #error, .error-message, .error-msg, [role="alert"]');
+                for (var j = 0; j < notices.length; j++) {
+                    notices[j].textContent = '';
+                    notices[j].style.display = 'none';
+                    notices[j].setAttribute('aria-hidden', 'true');
+                }
                 return 'cleaned';
               } catch (error) { return 'cleanup_error'; }
             })();
