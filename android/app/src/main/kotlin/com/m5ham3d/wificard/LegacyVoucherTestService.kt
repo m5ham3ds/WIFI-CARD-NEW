@@ -523,6 +523,10 @@ class LegacyVoucherTestService : Service() {
             val successGenerationAtStart = successBarrierGeneration.get()
             val wifiGenerationAtStart = wifiLossGeneration.get()
             val startedAt = SystemClock.elapsedRealtime()
+            // The legacy TestService cleared each WebView's captured alert
+            // before beginning a new card attempt so a delayed dialog from the
+            // preceding card could not influence this card's result classification.
+            capturedAlerts.remove(webView)
             currentPreviewWebView = webView
             currentLabel = "Card " + (task.index + 1) + " / " + session.cards.size
             publish("running")
@@ -1150,19 +1154,31 @@ class LegacyVoucherTestService : Service() {
     private suspend fun awaitRunnable(): Boolean {
         while (!cancelled.get() && !aborted.get()) {
             if (paused.get()) {
-                publish("paused")
-                updateNotification("paused")
+                if (finalState != "paused") {
+                    publish("paused")
+                    updateNotification("paused")
+                }
                 delay(250L)
                 continue
             }
             if (!isWifiConnected()) {
-                publish("waiting_wifi", "اتصال Wi-Fi غير متاح؛ ستبقى البطاقة الحالية محفوظة لإعادة المحاولة.")
-                updateNotification("waiting")
+                val waitingMessage =
+                    "اتصال Wi-Fi غير متاح؛ ستبقى البطاقة الحالية محفوظة لإعادة المحاولة."
+                if (finalState != "waiting_wifi" || lastMessage != waitingMessage) {
+                    publish("waiting_wifi", waitingMessage)
+                    updateNotification("waiting")
+                }
                 delay(500L)
                 continue
             }
-            publish("running")
-            updateNotification("running")
+            if (finalState != "running" || lastMessage != null) {
+                // Emit recovery only on a real transition. Strategies poll this
+                // gate frequently; repeated duplicate events/notification updates
+                // must not compete with the live WebView frame stream.
+                lastMessage = null
+                publish("running")
+                updateNotification("running")
+            }
             return true
         }
         return false

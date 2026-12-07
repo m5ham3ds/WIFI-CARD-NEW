@@ -242,23 +242,9 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                   child: SizedBox.expand(
                                     child: Image.memory(
                                       image,
-                                      key: ValueKey<int>(
-                                        _progress.screenshotFrameSequence,
-                                      ),
                                       fit: BoxFit.contain,
                                       gaplessPlayback: true,
                                       filterQuality: FilterQuality.low,
-                                      frameBuilder: (context, child, frame, synchronous) {
-                                        if (frame != null || synchronous) return child;
-                                        return Center(
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            valueColor: AlwaysStoppedAnimation<Color>(
-                                              colors.primary,
-                                            ),
-                                          ),
-                                        );
-                                      },
                                       errorBuilder: (_, __, ___) => Center(
                                         child: Text(strings.legacyTestPreviewWaiting),
                                       ),
