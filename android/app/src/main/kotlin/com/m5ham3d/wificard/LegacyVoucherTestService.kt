@@ -91,7 +91,8 @@ class LegacyVoucherTestService : Service() {
         const val ACTION_PAUSE = "com.m5ham3d.wificard.LEGACY_TEST_PAUSE"
         const val ACTION_RESUME = "com.m5ham3d.wificard.LEGACY_TEST_RESUME"
         const val ACTION_CANCEL = "com.m5ham3d.wificard.LEGACY_TEST_CANCEL"
-        const val EXTRA_CONFIG = "legacy_test_config"
+        const val EXTRA_CONFIG = "legacy_test_config" // Backward compatibility for older callers.
+        const val EXTRA_CONFIG_FILE_NAME = "legacy_test_config_file_name"
         const val EXTRA_START_REQUEST_ID = "legacy_test_start_request_id"
         private const val CHANNEL_ID = "wifi_card_verification"
         private const val NOTIFICATION_ID = 7358
@@ -231,10 +232,30 @@ class LegacyVoucherTestService : Service() {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
-                val raw = intent.getStringExtra(EXTRA_CONFIG) ?: run {
+                val raw = try {
+                    val configFileName = intent.getStringExtra(EXTRA_CONFIG_FILE_NAME)
+                    if (configFileName != null) {
+                        val expectedFileName = "legacy_test_config_$requestId.json"
+                        require(configFileName == expectedFileName) {
+                            "Invalid WebView session configuration reference."
+                        }
+                        try {
+                            openFileInput(configFileName).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        } finally {
+                            deleteFile(configFileName)
+                        }
+                    } else {
+                        // Retain compatibility for callers that still pass the
+                        // complete JSON in the original Intent extra.
+                        intent.getStringExtra(EXTRA_CONFIG)
+                    }
+                } catch (error: Exception) {
+                    LegacyLog.e(error, "Unable to read the WebView session configuration file")
+                    null
+                } ?: run {
                     MainActivity.completeLegacyTestStart(
                         requestId,
-                        "وصل طلب تشغيل محرك WebView من دون إعدادات العملية."
+                        "وصل طلب تشغيل محرك WebView من دون إعدادات العملية أو تعذر قراءة ملفها."
                     )
                     stopSelf(startId)
                     return START_NOT_STICKY
