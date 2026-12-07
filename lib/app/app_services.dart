@@ -130,7 +130,10 @@ class AppServices {
       foregroundService: foregroundSessionService,
     );
     await voucherVerification.recoverInterruptedSessions();
-    final legacyTestRepository = LegacyTestRepository(database);
+    final legacyTestRepository = LegacyTestRepository(
+      database,
+      codeProtector: codeProtector,
+    );
     await legacyTestRepository.recoverInterruptedSessions();
     final legacyTestEngine = LegacyVoucherTestEngine(
       legacyTestRepository,

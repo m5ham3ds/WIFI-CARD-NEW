@@ -76,8 +76,6 @@ class MainActivity : FlutterFragmentActivity() {
     private var appLockBiometricFailures = 0
     private var legacyTestNavigationSink: EventChannel.EventSink? = null
     private var pendingLegacyTestNavigation = false
-    // An externally cached engine must outlive the host Activity's surface detach.
-    private var engineToDestroyAfterHostDetach: FlutterEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -194,14 +192,16 @@ class MainActivity : FlutterFragmentActivity() {
                                 "Android could not start the isolated recovery Activity."
                             )
                         }
-                        // Move to the isolated recovery task and finish this host Activity
-                        // normally. Its Flutter surface detaches in super.onDestroy(); only
-                        // then is the cached engine destroyed by the onDestroy cleanup below.
-                        val cache = FlutterEngineCache.getInstance()
-                        engineToDestroyAfterHostDetach = cache.get(ENGINE_ID)
-                        cache.remove(ENGINE_ID)
+                        // Keep the old engine alive: the foreground test service may
+                        // still hold MethodChannels to its Dart messenger, and Android can
+                        // deliver a final FlutterView size callback after host detachment.
+                        // Remove it from the cache so an explicit restart gets a fresh UI
+                        // engine, but never destroy its JNI while the service may use it.
+                        FlutterEngineCache.getInstance().remove(ENGINE_ID)
                         result.success(true)
-                        finish()
+                        // Preserve the app task in Recents while the isolated recovery
+                        // Activity is shown in its own excluded task.
+                        moveTaskToBack(true)
                     } catch (error: Exception) {
                         result.error("crash_recovery_launch_failed", error.message, null)
                     }
@@ -431,14 +431,11 @@ class MainActivity : FlutterFragmentActivity() {
         val previousEngine = cache.get(ENGINE_ID)
 
         try {
-            // The restart is now acknowledged. The launcher gate must not reopen
-            // the recovery screen, so remove the pending report before relaunching.
+            // The restart is now acknowledged. Keep the old messenger alive for
+            // any foreground service callbacks, but remove it from the cache so
+            // the newly launched Activity can create a clean UI engine.
             crashReportFile().delete()
-
-            // Force the next MainActivity to create a clean engine, but keep the
-            // old one alive until FlutterFragmentActivity has detached its surface.
             cache.remove(ENGINE_ID)
-            engineToDestroyAfterHostDetach = previousEngine
 
             launchIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -449,7 +446,6 @@ class MainActivity : FlutterFragmentActivity() {
             result.success(true)
             finish()
         } catch (error: Exception) {
-            engineToDestroyAfterHostDetach = null
             if (previousEngine != null) {
                 try {
                     cache.put(ENGINE_ID, previousEngine)
@@ -819,31 +815,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         stopWifiMonitoring()
-
-        // FlutterFragmentActivity must detach its surface while FlutterJNI is
-        // still attached. Destroy the cached engine only after super.onDestroy()
-        // has completed that lifecycle step; never race it with a fixed timer.
-        var hostDetached = false
-        try {
-            super.onDestroy()
-            hostDetached = true
-        } finally {
-            if (hostDetached) {
-                val engine = engineToDestroyAfterHostDetach
-                engineToDestroyAfterHostDetach = null
-                if (engine != null) {
-                    try {
-                        engine.destroy()
-                    } catch (error: Exception) {
-                        android.util.Log.w(
-                            "WiFiCardRestart",
-                            "Old Flutter engine cleanup failed after host detach",
-                            error
-                        )
-                    }
-                }
-            }
-        }
+        // Do not destroy the cached FlutterEngine here. A foreground service
+        // may still use its binary messenger, and late ViewRoot layout callbacks
+        // must never reach a FlutterJNI that has already been detached.
+        super.onDestroy()
     }
 
 

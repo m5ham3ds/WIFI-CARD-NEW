@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/storage/app_database.dart';
 import '../../../core/security/sensitive_data_redactor.dart';
+import '../../../core/security/voucher_code_protector.dart';
 
 class LegacyTestSessionRecord {
   const LegacyTestSessionRecord({
@@ -77,7 +78,7 @@ class LegacyTestResultRecord {
     required this.id,
     required this.sessionId,
     required this.draftId,
-    required this.maskedCode,
+    required this.code,
     required this.state,
     required this.category,
     required this.subReason,
@@ -90,7 +91,7 @@ class LegacyTestResultRecord {
   final String id;
   final String sessionId;
   final String draftId;
-  final String maskedCode;
+  final String code;
   final String state;
   final String category;
   final String subReason;
@@ -104,7 +105,7 @@ class LegacyTestResultRecord {
         id: row['id']! as String,
         sessionId: row['session_id']! as String,
         draftId: row['draft_id']! as String,
-        maskedCode: row['code_hint']! as String,
+        code: row['code'] as String? ?? row['code_hint'] as String? ?? '',
         state: row['state']! as String,
         category: row['category']! as String,
         subReason: row['sub_reason']! as String,
@@ -118,9 +119,13 @@ class LegacyTestResultRecord {
 /// Persists WebView test sessions and acknowledged per-card outcomes.
 /// Plaintext voucher codes never enter this repository.
 class LegacyTestRepository {
-  LegacyTestRepository(this._database);
+  LegacyTestRepository(
+    this._database, {
+    required VoucherCodeProtector codeProtector,
+  }) : _codeProtector = codeProtector;
 
   final AppDatabase _database;
+  final VoucherCodeProtector _codeProtector;
 
   static const _terminal = {
     'completed',
@@ -370,12 +375,36 @@ class LegacyTestRepository {
   Future<List<LegacyTestResultRecord>> getResults(String sessionId) async {
     final db = await _database.database;
     final rows = await db.rawQuery(
-      'SELECT r.*, d.code_hint FROM legacy_test_results r '
+      'SELECT r.*, d.code_hint, d.code_ciphertext, d.code_nonce, d.code_mac '
+      'FROM legacy_test_results r '
       'INNER JOIN voucher_drafts d ON d.id = r.draft_id '
       'WHERE r.session_id = ? ORDER BY r.tested_at ASC, r.id ASC',
       [sessionId],
     );
-    return rows.map(LegacyTestResultRecord.fromMap).toList(growable: false);
+
+    final results = <LegacyTestResultRecord>[];
+    for (final row in rows) {
+      var displayCode = row['code_hint'] as String? ?? '';
+      final ciphertext = row['code_ciphertext'] as String?;
+      final nonce = row['code_nonce'] as String?;
+      final mac = row['code_mac'] as String?;
+      if (ciphertext != null && nonce != null && mac != null) {
+        try {
+          displayCode = await _codeProtector.reveal(
+            ciphertext: ciphertext,
+            nonce: nonce,
+            mac: mac,
+          );
+        } catch (_) {
+          // Keep legacy masked hints available if secure-storage keys are
+          // temporarily unavailable; never overwrite the encrypted record.
+        }
+      }
+      results.add(
+        LegacyTestResultRecord.fromMap({...row, 'code': displayCode}),
+      );
+    }
+    return results.toList(growable: false);
   }
 
   Future<void> recoverInterruptedSessions() async {

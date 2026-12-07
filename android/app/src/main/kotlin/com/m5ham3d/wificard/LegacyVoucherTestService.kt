@@ -322,6 +322,16 @@ class LegacyVoucherTestService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (runJob?.isActive == true) {
+            LegacyLog.i(
+                "The app task was removed from Recents; the foreground WebView session remains active."
+            )
+            updateNotification(finalState)
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     private fun discardStartConfigFile(intent: Intent, requestId: String?) {
         val fileName = intent.getStringExtra(EXTRA_CONFIG_FILE_NAME) ?: return
         if (requestId != null && fileName == "legacy_test_config_$requestId.json") {

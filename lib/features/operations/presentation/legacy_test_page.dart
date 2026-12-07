@@ -333,7 +333,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                 size: 18,
                               ),
                               title: Text(
-                                item.maskedCode,
+                                item.code,
                                 textDirection: TextDirection.ltr,
                                 style: TextStyle(
                                   color: color,

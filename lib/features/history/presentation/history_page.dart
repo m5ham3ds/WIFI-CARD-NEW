@@ -677,7 +677,7 @@ class _LegacySessionDetailState extends State<_LegacySessionDetail> {
   List<LegacyTestResultRecord> get _visible {
     final q = _query.trim().toLowerCase();
     return _results.where((item) => _match(item) &&
-      (q.isEmpty || item.maskedCode.toLowerCase().contains(q) ||
+      (q.isEmpty || item.code.toLowerCase().contains(q) ||
        item.message.toLowerCase().contains(q) || item.subReason.toLowerCase().contains(q)))
       .toList(growable: false);
   }
@@ -976,7 +976,7 @@ class _LegacyResultCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: SelectableText(result.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
+                    Expanded(child: SelectableText(result.code, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
                     const SizedBox(width: 8),
                     _StatusPill(label: label, color: color),
                   ],

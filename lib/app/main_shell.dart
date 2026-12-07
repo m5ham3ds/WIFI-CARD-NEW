@@ -75,11 +75,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       MethodChannel('wifi_card/legacy_test_navigation_control');
 
   StreamSubscription<dynamic>? _legacyTestNavigationSubscription;
+  StreamSubscription<LegacyTestProgress>? _legacyTestProgressSubscription;
+  String _observedLegacySessionId = '';
+  String _observedLegacyStatus = 'standby';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final initialProgress = widget.legacyTestEngine.snapshot;
+    _observedLegacySessionId = initialProgress.sessionId;
+    _observedLegacyStatus = initialProgress.status;
+    _legacyTestProgressSubscription =
+        widget.legacyTestEngine.progress.listen(_handleLegacyTestProgress);
     _legacyTestNavigationSubscription =
         _legacyTestNavigationChannel.receiveBroadcastStream().listen(
       (event) {
@@ -103,10 +111,30 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
+  void _handleLegacyTestProgress(LegacyTestProgress progress) {
+    final newlyCancelled = progress.status == 'cancelled' &&
+        progress.sessionId.isNotEmpty &&
+        (progress.sessionId != _observedLegacySessionId ||
+            _observedLegacyStatus != 'cancelled');
+
+    _observedLegacySessionId = progress.sessionId;
+    _observedLegacyStatus = progress.status;
+
+    if (newlyCancelled &&
+        mounted &&
+        _selectedIndex == 1 &&
+        !_showRoutersPage) {
+      _selectTab(0);
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _consumePendingLegacyTestNavigation();
+      // The service may have completed cancellation while the app was in
+      // the background. Reconcile the latest snapshot before the user resumes.
+      _handleLegacyTestProgress(widget.legacyTestEngine.snapshot);
     }
   }
 
@@ -114,6 +142,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _legacyTestNavigationSubscription?.cancel();
+    _legacyTestProgressSubscription?.cancel();
     super.dispose();
   }
 
