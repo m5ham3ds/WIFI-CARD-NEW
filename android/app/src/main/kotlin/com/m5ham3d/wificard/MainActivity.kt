@@ -79,6 +79,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (crashReportFile().let { it.isFile && it.length() > 0L }) {
+            // Also recover crashes detected by ApplicationExitInfo on the next launch.
+            // The recovery Activity is isolated from this Flutter process.
+            CrashRecoveryActivity.launch(this)
+            finish()
+            return
+        }
         dispatchLegacyTestNotificationIntent(intent)
     }
 
@@ -182,6 +189,26 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(true)
                 }
                 "collectLogcat" -> collectCrashLogs(result)
+                "showCrashRecovery" -> {
+                    try {
+                        val report = call.arguments as? String
+                            ?: throw IllegalArgumentException("Missing crash report.")
+                        java.io.FileOutputStream(crashReportFile(), false).use { output ->
+                            output.write(report.take(256 * 1024).toByteArray(Charsets.UTF_8))
+                            output.fd.sync()
+                        }
+                        CrashRecoveryActivity.launch(this)
+                        result.success(true)
+                        // A handled Flutter failure can leave corrupted engine state.
+                        // Terminate this process after the isolated recovery screen opens.
+                        mainHandler.postDelayed({
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                            kotlin.system.exitProcess(10)
+                        }, 350L)
+                    } catch (error: Exception) {
+                        result.error("crash_recovery_launch_failed", error.message, null)
+                    }
+                }
                 "restartApp" -> restartApplication(result)
                 else -> result.notImplemented()
             }
