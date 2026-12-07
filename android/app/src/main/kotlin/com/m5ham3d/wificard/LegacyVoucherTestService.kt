@@ -1,6 +1,5 @@
 package com.m5ham3d.wificard
 
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -382,13 +381,14 @@ class LegacyVoucherTestService : Service() {
                 return
             }
 
-            val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
-                ?.isLowRamDevice == true
+            // A captive portal represents one shared router login session. Running
+            // multiple WebViews against it races login/logout and can consume another
+            // card before the current card has a stable result. Enforce FIFO serial
+            // execution for every strategy; user-selected timeouts remain configurable.
             val requestedPool = if (session.preloadEnabled) session.requestedWorkers else 1
-            val poolLimit = if (lowRam) 1 else 3
-            val poolSize = if (strategy === MotasemTestStrategy) 1 else requestedPool.coerceAtMost(poolLimit)
-            if (strategy === MotasemTestStrategy && requestedPool > 1) {
-                LegacyLog.w("Motasem portal requires a single worker; reducing the requested worker pool to one.")
+            val poolSize = 1
+            if (requestedPool > 1) {
+                LegacyLog.w("Serial card lifecycle enforced: requested worker pool=$requestedPool; using one worker.")
             }
 
             // The primary WebView performs the one mandatory central preflight.
@@ -511,17 +511,11 @@ class LegacyVoucherTestService : Service() {
                     continue
                 }
 
-                val technicalOutcome = CardTestOutcome.networkError(
-                    message = "صفحة الدخول غير جاهزة بعد محاولات الاستعادة؛ أُوقف الاختبار قبل تجربة بطاقات أخرى",
-                    durationMs = 0L
-                )
-                if (!persistResult(task, technicalOutcome, session)) {
-                    abortSession("تعذر حفظ خطأ تجهيز صفحة الدخول.")
-                    return
-                }
-                processed.incrementAndGet()
-                technical.incrementAndGet()
-                abortSession("تعذر تأكيد جاهزية صفحة الدخول؛ أُوقف الاختبار لمنع تجربة بطاقات أخرى.")
+                // The current card has not reached the portal form yet. This is
+                // not a card test result and must never be counted or persisted as
+                // a completed attempt. Stop with this exact card still pending.
+                LegacyLog.w("Card ${task.index + 1} was not injected because the login page was not ready; preserving it as pending.")
+                abortSession("تعذر تأكيد جاهزية صفحة الدخول؛ البطاقة الحالية لم تُحقن ولم تُسجل كمجرّبة، وتوقفت الجلسة عندها.")
                 return
             }
 
@@ -633,18 +627,20 @@ class LegacyVoucherTestService : Service() {
                 }
             }
 
-            // In result-driven mode, a timeout/network/engine response is not a
-            // terminal card result. Keep the current card unrecorded and stop the
-            // session safely instead of counting it as failure or consuming the next card.
-            if (session.cardResultWaitForResult &&
-                outcome.category in setOf(
+            // A timeout, network error, or engine error is never an authoritative
+            // card result, regardless of the user's selected wait mode. In timed
+            // mode this means stopping at the current card when its configured
+            // observation window expires; do not persist it as tested, increment
+            // progress, or let the worker request the next card.
+            if (outcome.category in setOf(
                     ResultCategory.TIMEOUT,
                     ResultCategory.NETWORK_ERROR,
                     ResultCategory.ENGINE_ERROR
                 )
             ) {
+                LegacyLog.w("Card ${task.index + 1} has no confirmed terminal portal result; it remains pending.")
                 abortSession(
-                    "لم تظهر نتيجة نهائية مؤكدة للبطاقة الحالية؛ أوقفت الجلسة دون تسجيلها كفشل أو تخطيها."
+                    "لم تظهر نتيجة نهائية مؤكدة للبطاقة الحالية؛ بقيت غير محسومة ولم تُحتسب كمجرّبة. توقفت الجلسة عندها دون الانتقال للبطاقة التالية."
                 )
                 return
             }
