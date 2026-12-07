@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
 import '../../operations/data/verification_session_repository.dart';
+import '../../operations/data/legacy_test_repository.dart';
 import '../../operations/domain/verification_session.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
@@ -16,10 +17,12 @@ class HistoryPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.sessionsRepository,
+    required this.legacyTestRepository,
     required this.routerRepository,
   });
   final HistoryRepository repository;
   final VerificationSessionRepository sessionsRepository;
+  final LegacyTestRepository legacyTestRepository;
   final RouterProfileRepository routerRepository;
 
   @override
@@ -30,12 +33,14 @@ class _HistoryPageState extends State<HistoryPage> {
   final _search = TextEditingController();
   List<HistoryEntry> _events = const [];
   List<VerificationSession> _sessions = const [];
+  List<LegacyTestSessionRecord> _legacySessions = const [];
   List<RouterProfile> _routers = const [];
   bool _loading = true;
   bool _failed = false;
   String _view = 'sessions';
   String _sourceFilter = 'all';
   String _routerFilter = 'all';
+  String _sessionCategoryFilter = 'all';
   String _query = '';
 
   @override
@@ -47,12 +52,22 @@ class _HistoryPageState extends State<HistoryPage> {
     if (!mounted) return;
     setState(() { _loading = true; _failed = false; });
     try {
-      final events = await widget.repository.getRecent(limit: 500);
-      final sessions = await widget.sessionsRepository.getRecent(limit: 500);
-      final routers = await widget.routerRepository.getAll();
+      final eventsFuture = widget.repository.getRecent(limit: 500);
+      final sessionsFuture = widget.sessionsRepository.getRecent(limit: 500);
+      final legacySessionsFuture =
+          widget.legacyTestRepository.getRecentSessions(limit: 5000);
+      final routersFuture = widget.routerRepository.getAll();
+      final events = await eventsFuture;
+      final sessions = await sessionsFuture;
+      final legacySessions = await legacySessionsFuture;
+      final routers = await routersFuture;
       if (!mounted) return;
       setState(() {
-        _events = events; _sessions = sessions; _routers = routers; _loading = false;
+        _events = events;
+        _sessions = sessions;
+        _legacySessions = legacySessions;
+        _routers = routers;
+        _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
@@ -66,12 +81,28 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   List<VerificationSession> get _sessionsFiltered {
+    if (_sessionCategoryFilter == 'portal') return const [];
     final q = _query.trim().toLowerCase();
     return _sessions.where((session) {
       if (_routerFilter != 'all' && session.routerProfileId != _routerFilter) return false;
       return q.isEmpty || session.id.toLowerCase().contains(q) ||
           session.verifierId.toLowerCase().contains(q) ||
           _routerName(session.routerProfileId).toLowerCase().contains(q);
+    }).toList(growable: false);
+  }
+
+  List<LegacyTestSessionRecord> get _legacySessionsFiltered {
+    if (_sessionCategoryFilter == 'api') return const [];
+    final q = _query.trim().toLowerCase();
+    return _legacySessions.where((session) {
+      if (_routerFilter != 'all' && session.routerProfileId != _routerFilter) {
+        return false;
+      }
+      return q.isEmpty ||
+          session.id.toLowerCase().contains(q) ||
+          session.routerName.toLowerCase().contains(q) ||
+          session.status.toLowerCase().contains(q) ||
+          session.message.toLowerCase().contains(q);
     }).toList(growable: false);
   }
 
@@ -98,6 +129,15 @@ class _HistoryPageState extends State<HistoryPage> {
         session: session,
         routerName: _routerName(session.routerProfileId),
         repository: widget.sessionsRepository,
+      ),
+    ));
+  }
+
+  void _openLegacySession(LegacyTestSessionRecord session) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _LegacyTestSessionDetail(
+        session: session,
+        repository: widget.legacyTestRepository,
       ),
     ));
   }
@@ -136,7 +176,20 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
           ),
           const SizedBox(height: 9),
-          if (_view == 'sessions')
+          if (_view == 'sessions') ...[
+            DropdownButtonFormField<String>(
+              initialValue: _sessionCategoryFilter,
+              decoration: InputDecoration(labelText: s.historySessionType, prefixIcon: const Icon(Icons.category_outlined)),
+              items: [
+                DropdownMenuItem(value: 'all', child: Text(s.historyAllSessionTypes)),
+                DropdownMenuItem(value: 'portal', child: Text(s.historyPortalSessions)),
+                DropdownMenuItem(value: 'api', child: Text(s.historyApiSessions)),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _sessionCategoryFilter = value);
+              },
+            ),
+            const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _routerFilter,
               decoration: InputDecoration(labelText: s.historyRouterFilter, prefixIcon: const Icon(Icons.router_outlined)),
@@ -145,8 +198,8 @@ class _HistoryPageState extends State<HistoryPage> {
                 ..._routers.map((router) => DropdownMenuItem(value: router.id, child: Text(router.name, overflow: TextOverflow.ellipsis))),
               ],
               onChanged: (value) { if (value != null) setState(() => _routerFilter = value); },
-            )
-          else
+            ),
+          ] else
             DropdownButtonFormField<String>(
               initialValue: _sourceFilter,
               decoration: InputDecoration(labelText: s.historySource, prefixIcon: const Icon(Icons.filter_list_rounded)),
@@ -182,10 +235,32 @@ class _HistoryPageState extends State<HistoryPage> {
 
   Widget _sessionsBody(BuildContext context) {
     final s = AppStrings.of(context);
-    final sessions = _sessionsFiltered;
-    final valid = _sessions.fold<int>(0, (sum, item) => sum + item.validCount);
-    final invalid = _sessions.fold<int>(0, (sum, item) => sum + item.invalidCount);
-    if (sessions.isEmpty) return RefreshIndicator(
+    final apiSessions = _sessionsFiltered;
+    final portalSessions = _legacySessionsFiltered;
+    final rows = <_HistorySessionListItem>[
+      ...portalSessions.map(_HistorySessionListItem.portal),
+      ...apiSessions.map(_HistorySessionListItem.api),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    final portalSuccess = portalSessions.fold<int>(
+      0,
+      (sum, item) => sum + item.successCount,
+    );
+    final apiSuccess = apiSessions.fold<int>(
+      0,
+      (sum, item) => sum + item.validCount,
+    );
+    final portalFailure = portalSessions.fold<int>(
+      0,
+      (sum, item) => sum + item.failureCount,
+    );
+    final apiFailure = apiSessions.fold<int>(
+      0,
+      (sum, item) => sum + item.invalidCount,
+    );
+    final latest = rows.isEmpty ? null : rows.first.createdAt;
+
+    if (rows.isEmpty) return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -193,29 +268,76 @@ class _HistoryPageState extends State<HistoryPage> {
         children: [
           Icon(Icons.history_rounded, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
           const SizedBox(height: 15),
-          Text(_sessions.isEmpty ? s.historyNoSessions : s.historyNoMatches, textAlign: TextAlign.center),
+          Text(
+            _sessions.isEmpty && _legacySessions.isEmpty
+                ? s.historyNoSessions
+                : s.historyNoMatches,
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
+
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
-        children: [
-          Wrap(spacing: 7, runSpacing: 7, children: [
-            _HistoryStatCard(s.historyTotalSessions, _sessions.length.toString(), Icons.timer_outlined, Theme.of(context).colorScheme.primary),
-            _HistoryStatCard(s.verificationValid, valid.toString(), Icons.check_circle_outline_rounded, AppPalette.successDark),
-            _HistoryStatCard(s.verificationInvalid, invalid.toString(), Icons.cancel_outlined, AppPalette.failure),
-            _HistoryStatCard(s.historyLastSession, _dateLabel(_sessions.first.createdAt).split(' ').first, Icons.event_outlined, Theme.of(context).colorScheme.onSurfaceVariant),
-          ]),
-          const SizedBox(height: 13),
-          for (final session in sessions)
-            Padding(
+        itemCount: rows.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 13),
+              child: Wrap(spacing: 7, runSpacing: 7, children: [
+                _HistoryStatCard(
+                  s.historyTotalSessions,
+                  rows.length.toString(),
+                  Icons.timer_outlined,
+                  Theme.of(context).colorScheme.primary,
+                ),
+                _HistoryStatCard(
+                  s.verificationValid,
+                  (portalSuccess + apiSuccess).toString(),
+                  Icons.check_circle_outline_rounded,
+                  AppPalette.successDark,
+                ),
+                _HistoryStatCard(
+                  s.verificationInvalid,
+                  (portalFailure + apiFailure).toString(),
+                  Icons.cancel_outlined,
+                  AppPalette.failure,
+                ),
+                _HistoryStatCard(
+                  s.historyLastSession,
+                  latest == null ? '—' : _dateLabel(latest).split(' ').first,
+                  Icons.event_outlined,
+                  Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ]),
+            );
+          }
+
+          final item = rows[index - 1];
+          final portal = item.portalSession;
+          if (portal != null) {
+            return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: _SessionHistoryCard(session: session, routerName: _routerName(session.routerProfileId), onTap: () => _openSession(session)),
+              child: _LegacyTestSessionCard(
+                session: portal,
+                onTap: () => _openLegacySession(portal),
+              ),
+            );
+          }
+          final api = item.apiSession!;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _SessionHistoryCard(
+              session: api,
+              routerName: _routerName(api.routerProfileId),
+              onTap: () => _openSession(api),
             ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -250,6 +372,22 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
     );
   }
+}
+
+class _HistorySessionListItem {
+  const _HistorySessionListItem.portal(LegacyTestSessionRecord session)
+      : portalSession = session,
+        apiSession = null,
+        createdAt = session.createdAt;
+
+  const _HistorySessionListItem.api(VerificationSession session)
+      : portalSession = null,
+        apiSession = session,
+        createdAt = session.createdAt;
+
+  final LegacyTestSessionRecord? portalSession;
+  final VerificationSession? apiSession;
+  final DateTime createdAt;
 }
 
 class _HistoryStatCard extends StatelessWidget {
@@ -338,6 +476,626 @@ class _SessionCount extends StatelessWidget {
     const SizedBox(width: 4),
     Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 9)),
   ]);
+}
+
+class _LegacyTestSessionCard extends StatelessWidget {
+  const _LegacyTestSessionCard({
+    required this.session,
+    required this.onTap,
+  });
+
+  final LegacyTestSessionRecord session;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final isRunning = !{
+      'completed', 'partial', 'failed', 'cancelled', 'indeterminate',
+    }.contains(session.status);
+    final statusColor = switch (session.status) {
+      'completed' => AppPalette.successDark,
+      'partial' || 'indeterminate' || 'paused' || 'waiting_wifi' => AppPalette.warningDark,
+      'failed' => colors.error,
+      'cancelled' => colors.onSurfaceVariant,
+      _ => colors.primary,
+    };
+    final id = session.id.length > 8 ? session.id.substring(0, 8) : session.id;
+    final pending = (session.requestedCount - session.completedCount)
+        .clamp(0, session.requestedCount)
+        .toInt();
+
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isRunning ? colors.primary : colors.outlineVariant,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                _HistoryChip(label: s.historyLegacyStatus(session.status), color: statusColor),
+                const SizedBox(width: 6),
+                _HistoryChip(label: s.historyPortalSessions, color: colors.primary),
+                const Spacer(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'Session #$id',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _dateLabel(session.createdAt),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                Icon(Icons.router_rounded, size: 16, color: colors.primary),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    session.routerName,
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 11),
+              Wrap(spacing: 12, runSpacing: 8, children: [
+                _SessionCount(
+                  s.verificationValid,
+                  (session.successCount - session.twoDevicesCount).clamp(0, session.successCount).toInt(),
+                  AppPalette.successDark,
+                ),
+                _SessionCount(s.historyTwoDevices, session.twoDevicesCount, AppPalette.warningDark),
+                _SessionCount(s.verificationInvalid, session.failureCount, AppPalette.failure),
+                _SessionCount(s.historyTechnical, session.technicalCount, colors.onSurfaceVariant),
+                _SessionCount(s.historyPendingCards, pending, AppPalette.warningDark),
+                _SessionCount(s.historyTestedCards, session.completedCount, colors.onSurfaceVariant),
+              ]),
+              if (session.message.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  session.message,
+                  textAlign: TextAlign.end,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LegacyTestSessionDetail extends StatefulWidget {
+  const _LegacyTestSessionDetail({
+    required this.session,
+    required this.repository,
+  });
+
+  final LegacyTestSessionRecord session;
+  final LegacyTestRepository repository;
+
+  @override
+  State<_LegacyTestSessionDetail> createState() =>
+      _LegacyTestSessionDetailState();
+}
+
+class _LegacyTestSessionDetailState extends State<_LegacyTestSessionDetail> {
+  final _search = TextEditingController();
+  late LegacyTestSessionRecord _session = widget.session;
+  List<LegacyTestResultRecord> _results = const [];
+  bool _loading = true;
+  bool _failed = false;
+  String _filter = 'all';
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final sessionFuture = widget.repository.getSession(widget.session.id);
+      final resultsFuture = widget.repository.getResults(widget.session.id);
+      final session = await sessionFuture;
+      final results = await resultsFuture;
+      if (!mounted) return;
+      setState(() {
+        _session = session ?? widget.session;
+        _results = results;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
+    }
+  }
+
+  List<LegacyTestResultRecord> get _visibleResults {
+    final q = _query.trim().toLowerCase();
+    return _results.where((item) {
+      final twoDevices = item.category == 'SUCCESS' &&
+          (item.subReason == 'TWO_DEVICES_SUCCESS' ||
+              item.successReason == 'TWO_DEVICES_ACTIVE_CARD');
+      final matchesFilter = switch (_filter) {
+        'success' => item.category == 'SUCCESS',
+        'failure' => item.category == 'FAILURE',
+        'two_devices' => twoDevices,
+        'technical' => const {
+            'TIMEOUT',
+            'NETWORK_ERROR',
+            'ENGINE_ERROR',
+          }.contains(item.category),
+        _ => true,
+      };
+      if (!matchesFilter) return false;
+      return q.isEmpty ||
+          item.maskedCode.toLowerCase().contains(q) ||
+          item.message.toLowerCase().contains(q) ||
+          item.subReason.toLowerCase().contains(q);
+    }).toList(growable: false);
+  }
+
+  String _durationLabel(int milliseconds, AppStrings strings) {
+    if (milliseconds <= 0) return '—';
+    final seconds = milliseconds / 1000;
+    return '${seconds.toStringAsFixed(seconds >= 10 ? 1 : 2)} ${strings.legacySecondsSuffix}';
+  }
+
+  String _resultLabel(LegacyTestResultRecord result, AppStrings strings) {
+    if (result.category == 'SUCCESS') {
+      if (result.subReason == 'TWO_DEVICES_SUCCESS' ||
+          result.successReason == 'TWO_DEVICES_ACTIVE_CARD') {
+        return strings.historyTwoDevices;
+      }
+      return strings.verificationValid;
+    }
+    if (result.category == 'FAILURE') return strings.verificationInvalid;
+    return strings.historyTechnical;
+  }
+
+  Color _resultColor(BuildContext context, LegacyTestResultRecord result) {
+    if (result.category == 'SUCCESS') {
+      if (result.subReason == 'TWO_DEVICES_SUCCESS' ||
+          result.successReason == 'TWO_DEVICES_ACTIVE_CARD') {
+        return AppPalette.warningDark;
+      }
+      return AppPalette.successDark;
+    }
+    if (result.category == 'FAILURE') return Theme.of(context).colorScheme.error;
+    return AppPalette.warningDark;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final id = _session.id.length > 8
+        ? _session.id.substring(0, 8)
+        : _session.id;
+    final pending = (_session.requestedCount - _session.completedCount)
+        .clamp(0, _session.requestedCount)
+        .toInt();
+    final visible = _visibleResults;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.historySessionDetails)),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _failed
+              ? Center(
+                  child: OutlinedButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(strings.retry),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: colors.outlineVariant),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Session #$id',
+                                  textAlign: TextAlign.end,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.w900),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  _session.routerName,
+                                  textAlign: TextAlign.end,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colors.onSurfaceVariant),
+                                ),
+                                const SizedBox(height: 9),
+                                Row(
+                                  children: [
+                                    _HistoryChip(
+                                      label: strings.historyLegacyStatus(_session.status),
+                                      color: switch (_session.status) {
+                                        'completed' => AppPalette.successDark,
+                                        'partial' || 'indeterminate' ||
+                                        'paused' || 'waiting_wifi' =>
+                                          AppPalette.warningDark,
+                                        'failed' => colors.error,
+                                        'cancelled' => colors.onSurfaceVariant,
+                                        _ => colors.primary,
+                                      },
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      _dateLabel(_session.createdAt),
+                                      style: Theme.of(context).textTheme.labelSmall
+                                          ?.copyWith(color: colors.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 22),
+                                Wrap(spacing: 8, runSpacing: 8, children: [
+                                  _HistorySummaryChip(
+                                    strings.historyRequestedCards,
+                                    _session.requestedCount,
+                                    colors.onSurfaceVariant,
+                                  ),
+                                  _HistorySummaryChip(
+                                    strings.historyTestedCards,
+                                    _session.completedCount,
+                                    colors.primary,
+                                  ),
+                                  _HistorySummaryChip(
+                                    strings.historyPendingCards,
+                                    pending,
+                                    AppPalette.warningDark,
+                                  ),
+                                  _HistorySummaryChip(
+                                    strings.verificationValid,
+                                    (_session.successCount - _session.twoDevicesCount).clamp(0, _session.successCount).toInt(),
+                                    AppPalette.successDark,
+                                  ),
+                                  _HistorySummaryChip(
+                                    strings.historyTwoDevices,
+                                    _session.twoDevicesCount,
+                                    AppPalette.warningDark,
+                                  ),
+                                  _HistorySummaryChip(
+                                    strings.verificationInvalid,
+                                    _session.failureCount,
+                                    AppPalette.failure,
+                                  ),
+                                  _HistorySummaryChip(
+                                    strings.historyTechnical,
+                                    _session.technicalCount,
+                                    colors.onSurfaceVariant,
+                                  ),
+                                ]),
+                                const Divider(height: 22),
+                                _DetailRow(
+                                  label: strings.historyRouterId,
+                                  value: _session.routerProfileId,
+                                ),
+                                _DetailRow(
+                                  label: strings.historyBatchId,
+                                  value: _session.batchId,
+                                ),
+                                _DetailRow(
+                                  label: strings.historySessionCreated,
+                                  value: _dateLabel(_session.createdAt),
+                                ),
+                                _DetailRow(
+                                  label: strings.historySessionStarted,
+                                  value: _session.startedAt == null
+                                      ? '—'
+                                      : _dateLabel(_session.startedAt!),
+                                ),
+                                _DetailRow(
+                                  label: strings.historySessionFinished,
+                                  value: _session.finishedAt == null
+                                      ? '—'
+                                      : _dateLabel(_session.finishedAt!),
+                                ),
+                                _DetailRow(
+                                  label: strings.historySessionDuration,
+                                  value: _session.startedAt == null
+                                      ? '—'
+                                      : _durationLabel(
+                                          (_session.finishedAt ?? DateTime.now())
+                                              .difference(_session.startedAt!)
+                                              .inMilliseconds
+                                              .clamp(0, 86400000)
+                                              .toInt(),
+                                          strings,
+                                        ),
+                                ),
+                                _DetailRow(
+                                  label: strings.historyBatchPrefix,
+                                  value: _session.batchPrefix.isEmpty
+                                      ? '—'
+                                      : _session.batchPrefix,
+                                ),
+                                _DetailRow(
+                                  label: strings.historyBatchLength,
+                                  value: _session.batchCodeLength == 0
+                                      ? '—'
+                                      : _session.batchCodeLength.toString(),
+                                ),
+                                _DetailRow(
+                                  label: strings.historyBatchCharset,
+                                  value: _session.batchCharset.isEmpty
+                                      ? '—'
+                                      : _session.batchCharset,
+                                ),
+                                if (_session.message.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    strings.historySessionMessage,
+                                    style: Theme.of(context).textTheme.labelMedium
+                                        ?.copyWith(color: colors.onSurfaceVariant),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SelectableText(_session.message),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: TextField(
+                            controller: _search,
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              hintText: strings.searchHistoryResults,
+                              suffixIcon: _query.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      onPressed: () {
+                                        _search.clear();
+                                        setState(() => _query = '');
+                                      },
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                        sliver: SliverToBoxAdapter(
+                          child: Wrap(
+                            spacing: 7,
+                            runSpacing: 7,
+                            children: [
+                              _resultFilterChip('all', strings.historyAllResults),
+                              _resultFilterChip('success', strings.verificationValid),
+                              _resultFilterChip('failure', strings.verificationInvalid),
+                              _resultFilterChip('two_devices', strings.historyTwoDevices),
+                              _resultFilterChip('technical', strings.historyTechnical),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 5, 14, 10),
+                        sliver: SliverToBoxAdapter(
+                          child: Text(
+                            strings.historyResultCount(visible.length, _results.length),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ),
+                      ),
+                      if (visible.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                _results.isEmpty
+                                    ? strings.historyNoLegacyResults
+                                    : strings.historyNoMatches,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) => Padding(
+                                padding: const EdgeInsets.only(bottom: 9),
+                                child: _LegacyTestResultCard(
+                                  result: visible[index],
+                                  label: _resultLabel(visible[index], strings),
+                                  color: _resultColor(context, visible[index]),
+                                  durationLabel: _durationLabel(
+                                    visible[index].durationMs,
+                                    strings,
+                                  ),
+                                ),
+                              ),
+                              childCount: visible.length,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+    );
+  }
+
+  Widget _resultFilterChip(String value, String label) => ChoiceChip(
+        label: Text(label),
+        selected: _filter == value,
+        onSelected: (_) => setState(() => _filter = value),
+      );
+}
+
+class _LegacyTestResultCard extends StatelessWidget {
+  const _LegacyTestResultCard({
+    required this.result,
+    required this.label,
+    required this.color,
+    required this.durationLabel,
+  });
+
+  final LegacyTestResultRecord result;
+  final String label;
+  final Color color;
+  final String durationLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isTwoDevices = result.category == 'SUCCESS' &&
+        (result.subReason == 'TWO_DEVICES_SUCCESS' ||
+            result.successReason == 'TWO_DEVICES_ACTIVE_CARD');
+    final icon = result.category == 'SUCCESS'
+        ? (isTwoDevices ? Icons.devices_other_rounded : Icons.check_circle_rounded)
+        : result.category == 'FAILURE'
+            ? Icons.cancel_rounded
+            : Icons.error_outline_rounded;
+
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withAlpha(100)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: color, fontWeight: FontWeight.w800),
+              ),
+            ),
+            Text(
+              durationLabel,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: SelectableText(
+                result.maskedCode,
+                textAlign: TextAlign.end,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w900,
+                    ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _HistoryChip(label: result.state, color: color),
+          ]),
+          if (result.message.trim().isNotEmpty) ...[
+            const SizedBox(height: 7),
+            Text(
+              result.message,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  result.subReason,
+                  textAlign: TextAlign.start,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                ),
+              ),
+              Text(
+                _dateLabel(result.testedAt),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SessionHistoryDetail extends StatefulWidget {

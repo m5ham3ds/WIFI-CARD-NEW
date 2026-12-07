@@ -128,6 +128,8 @@ class LegacyVoucherTestService : Service() {
         val interCardDelayMs: Long,
         val pageLoadDelayMs: Long,
         val cardTestDelayMs: Long,
+        val pageLoadWaitForResult: Boolean,
+        val cardResultWaitForResult: Boolean,
         val screenshotDelayMs: Long,
         val vibrateOnSuccess: Boolean,
         val soundOnSuccess: Boolean,
@@ -353,6 +355,8 @@ class LegacyVoucherTestService : Service() {
             interCardDelayMs = root.optLong("interCardDelayMs", 500L).coerceAtLeast(0L),
             pageLoadDelayMs = root.optLong("pageLoadDelayMs", 2000L).coerceIn(1000L, 10000L),
             cardTestDelayMs = root.optLong("cardTestDelayMs", 3000L).coerceIn(2000L, 15000L),
+            pageLoadWaitForResult = root.optBoolean("pageLoadWaitForResult", true),
+            cardResultWaitForResult = root.optBoolean("cardResultWaitForResult", true),
             screenshotDelayMs = root.optLong("screenshotDelayMs", 500L).coerceIn(250L, 5000L),
             vibrateOnSuccess = root.optBoolean("vibrateOnSuccess", true),
             soundOnSuccess = root.optBoolean("soundOnSuccess", false),
@@ -364,6 +368,8 @@ class LegacyVoucherTestService : Service() {
         getSharedPreferences("wifi_card_legacy_engine", MODE_PRIVATE).edit()
             .putLong("page_load_delay", session.pageLoadDelayMs)
             .putLong("card_test_delay", session.cardTestDelayMs)
+            .putBoolean("page_load_wait_for_result", session.pageLoadWaitForResult)
+            .putBoolean("card_result_wait_for_result", session.cardResultWaitForResult)
             .putLong("screenshot_delay", session.screenshotDelayMs)
             .apply()
         val strategy = RouterStrategyFactory.getStrategy(session.router)
@@ -627,6 +633,22 @@ class LegacyVoucherTestService : Service() {
                 }
             }
 
+            // In result-driven mode, a timeout/network/engine response is not a
+            // terminal card result. Keep the current card unrecorded and stop the
+            // session safely instead of counting it as failure or consuming the next card.
+            if (session.cardResultWaitForResult &&
+                outcome.category in setOf(
+                    ResultCategory.TIMEOUT,
+                    ResultCategory.NETWORK_ERROR,
+                    ResultCategory.ENGINE_ERROR
+                )
+            ) {
+                abortSession(
+                    "لم تظهر نتيجة نهائية مؤكدة للبطاقة الحالية؛ أوقفت الجلسة دون تسجيلها كفشل أو تخطيها."
+                )
+                return
+            }
+
             // A success claims the shared portal lifecycle barrier atomically. Other workers
             // that were interrupted by this success must retry their SAME card, not record
             // the strategy's interruption response as a card failure.
@@ -869,6 +891,12 @@ class LegacyVoucherTestService : Service() {
             if (preflight(webView, router, strategy)) return true
             val interrupted = wasDisconnected ||
                 wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted && config?.pageLoadWaitForResult == true) {
+                publish("running", "ينتظر المحرك تأكيد جاهزية صفحة الراوتر قبل بدء البطاقات.")
+                if (!awaitRunnable()) return false
+                delay(500L)
+                continue
+            }
             if (!interrupted) return false
             publish("waiting_wifi", "انقطع Wi-Fi أثناء التحقق الأولي؛ ستُستأنف تهيئة البوابة قبل بدء البطاقات.")
             if (!awaitRunnable()) return false
@@ -883,7 +911,9 @@ class LegacyVoucherTestService : Service() {
         strategy: RouterTestStrategy
     ): Boolean {
         var lastState = PreflightSessionState.UNKNOWN_PAGE
-        for (attempt in 1..3) {
+        var attempt = 0
+        while (config?.pageLoadWaitForResult == true || attempt < 3) {
+            attempt++
             if (!awaitRunnable()) return false
             if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
                 if (!navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 15000L)) {
@@ -912,7 +942,9 @@ class LegacyVoucherTestService : Service() {
                 }
                 PreflightSessionState.REDIRECTING -> {
                     val redirectStart = SystemClock.elapsedRealtime()
-                    while (SystemClock.elapsedRealtime() - redirectStart < 7000L) {
+                    while (config?.pageLoadWaitForResult == true ||
+                        SystemClock.elapsedRealtime() - redirectStart < 7000L
+                    ) {
                         if (!awaitRunnable()) return false
                         delay(300L)
                         lastState = strategy.detectPreflightState(router, webView) { script ->
@@ -969,6 +1001,12 @@ class LegacyVoucherTestService : Service() {
             if (performLogoutAndWait(webView, router, strategy)) return true
             val interrupted = wasDisconnected ||
                 wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted && config?.pageLoadWaitForResult == true) {
+                publish("running", "ينتظر المحرك تأكيد تسجيل الخروج وإعادة صفحة الدخول.")
+                if (!awaitRunnable()) return false
+                delay(400L)
+                continue
+            }
             if (!interrupted) return false
             publish("waiting_wifi", "انقطع Wi-Fi أثناء تسجيل الخروج؛ ستُستأنف خطوة إنهاء الجلسة الحالية.")
             if (!awaitRunnable()) return false
@@ -993,7 +1031,9 @@ class LegacyVoucherTestService : Service() {
             return false
         }
         val started = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - started < 12000L) {
+        while (config?.pageLoadWaitForResult == true ||
+            SystemClock.elapsedRealtime() - started < 12000L
+        ) {
             if (!awaitRunnable()) return false
             val state = strategy.detectPreflightState(router, webView) { script ->
                 evaluateJsSafely(webView, script)
@@ -1047,7 +1087,9 @@ class LegacyVoucherTestService : Service() {
         )
         if (result != "submitted") return false
         val started = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - started < 8000L) {
+        while (config?.pageLoadWaitForResult == true ||
+            SystemClock.elapsedRealtime() - started < 8000L
+        ) {
             if (!awaitRunnable()) return false
             if (strategy.detectPreflightState(router, webView) { script ->
                 evaluateJsSafely(webView, script)
@@ -1066,11 +1108,16 @@ class LegacyVoucherTestService : Service() {
             val generationBefore = wifiLossGeneration.get()
             val wasDisconnected = !isWifiConnected()
             if (!awaitRunnable()) return false
-            if (navigateAndWait(webView, url, timeoutMs)) return true
+            val effectiveTimeout = if (config?.pageLoadWaitForResult == true) null else timeoutMs
+            if (navigateAndWait(webView, url, effectiveTimeout)) return true
             val interrupted = wasDisconnected ||
                 wifiLossGeneration.get() != generationBefore || !isWifiConnected()
-            if (!interrupted) return false
-            publish("waiting_wifi", "انقطع Wi-Fi أثناء تحميل صفحة الراوتر؛ ستُعاد محاولة التحميل بعد استعادة الاتصال.")
+            if (!interrupted && config?.pageLoadWaitForResult != true) return false
+            if (!interrupted) {
+                publish("running", "ينتظر المحرك اكتمال تحميل صفحة الراوتر دون حقن البطاقة.")
+            } else {
+                publish("waiting_wifi", "انقطع Wi-Fi أثناء تحميل صفحة الراوتر؛ ستُعاد محاولة التحميل بعد استعادة الاتصال.")
+            }
             if (!awaitRunnable()) return false
             delay(350L)
         }
@@ -1089,6 +1136,12 @@ class LegacyVoucherTestService : Service() {
             if (ensureFreshLoginPage(webView, router, strategy)) return true
             val interrupted = wasDisconnected ||
                 wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted && config?.pageLoadWaitForResult == true) {
+                publish("running", "ينتظر المحرك تأكيد صفحة الدخول الجديدة قبل بدء البطاقة التالية.")
+                if (!awaitRunnable()) return false
+                delay(400L)
+                continue
+            }
             if (!interrupted) return false
             publish("waiting_wifi", "انقطع Wi-Fi أثناء تجهيز صفحة الدخول؛ ستبقى البطاقة الحالية بانتظار الاستعادة.")
             if (!awaitRunnable()) return false
@@ -1105,6 +1158,7 @@ class LegacyVoucherTestService : Service() {
         if (!awaitRunnable()) return false
         val configuredPageWaitMs = config?.pageLoadDelayMs ?: 2000L
         val maxWaitMs = maxOf(4000L, PortalTiming.pageReadyTimeout(configuredPageWaitMs))
+        val resultDriven = config?.pageLoadWaitForResult == true
         val state = strategy.detectPreflightState(router, webView) { script ->
             evaluateJsSafely(webView, script)
         }
@@ -1139,14 +1193,14 @@ class LegacyVoucherTestService : Service() {
             """.trimIndent()
         )
         val started = SystemClock.elapsedRealtime()
-        while (SystemClock.elapsedRealtime() - started < maxWaitMs) {
+        while (resultDriven || SystemClock.elapsedRealtime() - started < maxWaitMs) {
             if (!awaitRunnable()) return false
             if (strategy.verifyFreshLoginPage(router, webView) { script ->
                 evaluateJsSafely(webView, script)
             }) return true
             delay(150L)
         }
-        return strategy.verifyFreshLoginPage(router, webView) { script ->
+        return !resultDriven && strategy.verifyFreshLoginPage(router, webView) { script ->
             evaluateJsSafely(webView, script)
         }
     }
@@ -1498,7 +1552,7 @@ class LegacyVoucherTestService : Service() {
         return view
     }
 
-    private suspend fun navigateAndWait(webView: WebView, url: String, timeoutMs: Long): Boolean {
+    private suspend fun navigateAndWait(webView: WebView, url: String, timeoutMs: Long?): Boolean {
         return withContext(Dispatchers.Main.immediate) {
             val token = NavigationToken(
                 generation = navigationGeneration.incrementAndGet(),
@@ -1510,7 +1564,15 @@ class LegacyVoucherTestService : Service() {
             try {
                 webView.stopLoading()
                 webView.loadUrl(url)
-                withTimeout(timeoutMs) { token.completion.await() }
+                if (timeoutMs == null) {
+                    while (!token.completion.isCompleted) {
+                        if (!awaitRunnable()) return@withContext false
+                        delay(100L)
+                    }
+                    token.completion.await()
+                } else {
+                    withTimeout(timeoutMs) { token.completion.await() }
+                }
             } catch (_: TimeoutCancellationException) {
                 false
             } catch (_: Exception) {

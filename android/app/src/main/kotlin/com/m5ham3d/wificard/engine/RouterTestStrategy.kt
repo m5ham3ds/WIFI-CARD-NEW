@@ -72,7 +72,7 @@ interface RouterTestStrategy {
     ): Boolean {
         val checkJs = """
         (function() {
-            if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+            if (document.readyState !== 'complete') return 'not_ready';
             var html = (document.documentElement.innerHTML || '').toLowerCase();
             var title = (document.title || '').toLowerCase();
             if (title.indexOf('status') !== -1 || html.indexOf('logout') !== -1 || html.indexOf('تسجيل الخروج') !== -1) {

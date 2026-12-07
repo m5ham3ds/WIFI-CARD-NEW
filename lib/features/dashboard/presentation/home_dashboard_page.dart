@@ -466,6 +466,10 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           engineInt('legacy_card_test_delay_ms', 3000)
               .clamp(2000, 15000)
               .toInt();
+      final pageLoadWaitForResult =
+          (engineSettings['legacy_page_load_wait_mode'] ?? 'result') == 'result';
+      final cardResultWaitForResult =
+          (engineSettings['legacy_card_result_wait_mode'] ?? 'result') == 'result';
       final screenshotDelayMs =
           engineInt('legacy_screenshot_delay_ms', 500)
               .clamp(250, 5000)
@@ -536,6 +540,8 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         interCardDelayMs: interCardDelayMs,
         pageLoadDelayMs: pageLoadDelayMs,
         cardTestDelayMs: cardTestDelayMs,
+        pageLoadWaitForResult: pageLoadWaitForResult,
+        cardResultWaitForResult: cardResultWaitForResult,
         screenshotDelayMs: screenshotDelayMs,
         vibrateOnSuccess: vibrateOnSuccess,
         soundOnSuccess: soundOnSuccess,

@@ -490,6 +490,7 @@ class _MainShellState extends State<MainShell> {
       HistoryPage(
         repository: widget.historyRepository,
         sessionsRepository: widget.verificationSessions,
+        legacyTestRepository: widget.legacyTestRepository,
         routerRepository: widget.routerProfileRepository,
       ),
       _buildSettingsPage(),

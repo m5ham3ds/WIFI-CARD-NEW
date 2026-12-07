@@ -20,7 +20,7 @@ object GenericTestStrategy : RouterTestStrategy {
         val uSelJson = InjectionManager.quote(router.usernameSelector)
         val checkJs = """
         (function() {
-            if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+            if (document.readyState !== 'complete') return 'not_ready';
             var html = (document.documentElement.innerHTML || '').toLowerCase();
             var bodyText = (document.body.innerText || '').toLowerCase();
             if (html.indexOf('logout') !== -1 || html.indexOf('تسجيل الخروج') !== -1 || bodyText.indexOf('تسجيل الخروج') !== -1) {
@@ -49,7 +49,7 @@ object GenericTestStrategy : RouterTestStrategy {
         val lSelJson = InjectionManager.quote(router.logoutSelector)
         val checkJs = """
         (function() {
-            if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+            if (document.readyState !== 'complete') return 'not_ready';
             var html = (document.documentElement.innerHTML || '').toLowerCase();
             var bodyText = (document.body.innerText || '').toLowerCase();
             var title = (document.title || '').toLowerCase();
@@ -153,6 +153,10 @@ object GenericTestStrategy : RouterTestStrategy {
                 } catch (e: Exception) {
                     try { prefs.getLong("card_test_delay", 3000L) } catch (_: Exception) { 3000L }
                 }
+                val pageLoadWaitForResult =
+                    prefs.getBoolean("page_load_wait_for_result", true)
+                val cardResultWaitForResult =
+                    prefs.getBoolean("card_result_wait_for_result", true)
 
                 pauseCondition()
                 if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("تم مقاطعة الفحص بنجاح بطاقة أخرى")
@@ -168,7 +172,10 @@ object GenericTestStrategy : RouterTestStrategy {
                     wv.loadUrl(url)
                     val maxWait = PortalTiming.pageReadyTimeout(pageLoadDelay)
                     val waitStart = SystemClock.elapsedRealtime()
-                    while (SystemClock.elapsedRealtime() - waitStart < maxWait) {
+                    while (pageLoadWaitForResult ||
+                        SystemClock.elapsedRealtime() - waitStart < maxWait
+                    ) {
+                        pauseCondition()
                         if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
                         delay(PortalTiming.POLL_INTERVAL_MS)
                         if (verifyFreshLoginPage(router, wv, evaluateJsSafely)) {
@@ -191,7 +198,7 @@ object GenericTestStrategy : RouterTestStrategy {
                 // Pre-flight check
                 val ensureFormJs = """
                 (function() {
-                    if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+                    if (document.readyState !== 'complete') return 'not_ready';
                     
                     var html = (document.documentElement.innerHTML || '').toLowerCase();
                     var bodyText = (document.body.innerText || '').toLowerCase();
@@ -223,7 +230,10 @@ object GenericTestStrategy : RouterTestStrategy {
                 val maxFormWaitMs = PortalTiming.formReadyTimeout(pageLoadDelay)
                 val formStartTime = SystemClock.elapsedRealtime()
                 var isFormReady = false
-                while (SystemClock.elapsedRealtime() - formStartTime < maxFormWaitMs) {
+                while (pageLoadWaitForResult ||
+                    SystemClock.elapsedRealtime() - formStartTime < maxFormWaitMs
+                ) {
+                    pauseCondition()
                     if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
                     val formState = evaluateJsSafely(ensureFormJs)
                     if (formState == "form_ready") {
@@ -284,7 +294,10 @@ object GenericTestStrategy : RouterTestStrategy {
 
                 delay(150L) // Initial short yield for form dispatch
 
-                while (SystemClock.elapsedRealtime() - checkStartTime < maxResultWaitMs) {
+                while (cardResultWaitForResult ||
+                    SystemClock.elapsedRealtime() - checkStartTime < maxResultWaitMs
+                ) {
+                    pauseCondition()
                     if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
 
                     val alertText = capturedAlert()

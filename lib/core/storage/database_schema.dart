@@ -145,7 +145,7 @@ abstract final class DatabaseSchema {
     final now = DateTime.now().millisecondsSinceEpoch;
     const defaults = <String, String>{
       'locale': 'ar',
-      'theme_mode': 'dark',
+      'theme_mode': 'system',
       'accent_color': 'red',
     };
 

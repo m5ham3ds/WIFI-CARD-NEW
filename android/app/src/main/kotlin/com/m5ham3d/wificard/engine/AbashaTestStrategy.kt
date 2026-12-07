@@ -45,7 +45,7 @@ object AbashaTestStrategy : RouterTestStrategy {
     ): PreflightSessionState {
         val checkJs = """
         (function() {
-            if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+            if (document.readyState !== 'complete') return 'not_ready';
             var html = (document.documentElement.innerHTML || '').toLowerCase();
             var bodyText = (document.body.innerText || '').toLowerCase();
             var title = (document.title || '').toLowerCase();
@@ -165,6 +165,10 @@ object AbashaTestStrategy : RouterTestStrategy {
                 } catch (e: Exception) {
                     try { prefs.getLong("card_test_delay", 3000L) } catch (_: Exception) { 3000L }
                 }
+                val pageLoadWaitForResult =
+                    prefs.getBoolean("page_load_wait_for_result", true)
+                val cardResultWaitForResult =
+                    prefs.getBoolean("card_result_wait_for_result", true)
 
                 pauseCondition()
                 if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("تم مقاطعة الفحص بنجاح بطاقة أخرى")
@@ -179,7 +183,10 @@ object AbashaTestStrategy : RouterTestStrategy {
                     wv.loadUrl(url)
                     val maxWait = PortalTiming.pageReadyTimeout(pageLoadDelay)
                     val waitStart = SystemClock.elapsedRealtime()
-                    while (SystemClock.elapsedRealtime() - waitStart < maxWait) {
+                    while (pageLoadWaitForResult ||
+                        SystemClock.elapsedRealtime() - waitStart < maxWait
+                    ) {
+                        pauseCondition()
                         if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
                         delay(PortalTiming.POLL_INTERVAL_MS)
                         if (verifyFreshLoginPage(router, wv, evaluateJsSafely)) {
@@ -239,7 +246,7 @@ object AbashaTestStrategy : RouterTestStrategy {
                 // Wait for the real username field and a portal submit path before injecting.
                 val abashaFormReadyJs = """
                 (function() {
-                    if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+                    if (document.readyState !== 'complete') return 'not_ready';
                     var u = document.querySelector('form[name="login"] input[name="username"]') ||
                             document.querySelector('input[name="username"]:not([type="hidden"])') ||
                             document.querySelector('.input-text');
@@ -251,7 +258,10 @@ object AbashaTestStrategy : RouterTestStrategy {
                 var abashaFormReady = false
                 val abashaFormStart = SystemClock.elapsedRealtime()
                 val abashaFormDeadlineMs = PortalTiming.formReadyTimeout(pageLoadDelay)
-                while (SystemClock.elapsedRealtime() - abashaFormStart < abashaFormDeadlineMs) {
+                while (pageLoadWaitForResult ||
+                    SystemClock.elapsedRealtime() - abashaFormStart < abashaFormDeadlineMs
+                ) {
+                    pauseCondition()
                     if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
                     if (evaluateJsSafely(abashaFormReadyJs) == "ready") {
                         abashaFormReady = true
@@ -406,7 +416,10 @@ object AbashaTestStrategy : RouterTestStrategy {
 
                 delay(150L) // Initial dispatch yield
 
-                while (SystemClock.elapsedRealtime() - checkStartTime < maxResultWaitMs) {
+                while (cardResultWaitForResult ||
+                    SystemClock.elapsedRealtime() - checkStartTime < maxResultWaitMs
+                ) {
+                    pauseCondition()
                     if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
 
                     // First check captured JS Alert

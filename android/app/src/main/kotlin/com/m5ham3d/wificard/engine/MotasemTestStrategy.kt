@@ -36,7 +36,7 @@ object MotasemTestStrategy : RouterTestStrategy {
     ): Boolean {
         val checkJs = """
         (function() {
-            if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+            if (document.readyState !== 'complete') return 'not_ready';
             var html = (document.documentElement.innerHTML || '').toLowerCase();
             var bodyText = (document.body.innerText || '').toLowerCase();
 
@@ -84,7 +84,7 @@ object MotasemTestStrategy : RouterTestStrategy {
     ): PreflightSessionState {
         val checkJs = """
         (function() {
-            if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+            if (document.readyState !== 'complete') return 'not_ready';
             var html = (document.documentElement.innerHTML || '').toLowerCase();
             var bodyText = (document.body.innerText || '').toLowerCase();
             var title = (document.title || '').toLowerCase();
@@ -250,6 +250,10 @@ object MotasemTestStrategy : RouterTestStrategy {
                 } catch (e: Exception) {
                     try { prefs.getLong("card_test_delay", 3000L) } catch (_: Exception) { 3000L }
                 }
+                val pageLoadWaitForResult =
+                    prefs.getBoolean("page_load_wait_for_result", true)
+                val cardResultWaitForResult =
+                    prefs.getBoolean("card_result_wait_for_result", true)
 
                 pauseCondition()
                 if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("تم مقاطعة الفحص بنجاح بطاقة أخرى")
@@ -264,7 +268,10 @@ object MotasemTestStrategy : RouterTestStrategy {
                     wv.loadUrl(url)
                     val maxWait = PortalTiming.pageReadyTimeout(pageLoadDelay)
                     val waitStart = SystemClock.elapsedRealtime()
-                    while (SystemClock.elapsedRealtime() - waitStart < maxWait) {
+                    while (pageLoadWaitForResult ||
+                        SystemClock.elapsedRealtime() - waitStart < maxWait
+                    ) {
+                        pauseCondition()
                         if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
                         delay(PortalTiming.POLL_INTERVAL_MS)
                         if (verifyFreshLoginPage(router, wv, evaluateJsSafely)) {
@@ -318,7 +325,7 @@ object MotasemTestStrategy : RouterTestStrategy {
                 // Wait for login form and required CHAP functions to be fully ready
                 val checkReadyJs = """
                 (function() {
-                    if (document.readyState !== 'complete' && document.readyState !== 'interactive') return 'not_ready';
+                    if (document.readyState !== 'complete') return 'not_ready';
                     var u = document.querySelector('#username') || 
                             document.querySelector('form[name="login"] input[name="username"]') || 
                             document.querySelector('input[name="username"]') || 
@@ -332,7 +339,10 @@ object MotasemTestStrategy : RouterTestStrategy {
                 val maxFormWaitMs = PortalTiming.formReadyTimeout(pageLoadDelay)
                 val formStartTime = SystemClock.elapsedRealtime()
                 var isFormReady = false
-                while (SystemClock.elapsedRealtime() - formStartTime < maxFormWaitMs) {
+                while (pageLoadWaitForResult ||
+                    SystemClock.elapsedRealtime() - formStartTime < maxFormWaitMs
+                ) {
+                    pauseCondition()
                     if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
                     val readyState = evaluateJsSafely(checkReadyJs)
                     if (readyState == "ready") {
@@ -543,6 +553,7 @@ object MotasemTestStrategy : RouterTestStrategy {
                 delay(150L) // Initial yield for form dispatch
 
                 while (true) {
+                    pauseCondition()
                     if (isBlockedBySuccess()) return@withContext CardTestOutcome.failure("مقاطعة بنجاح بطاقة أخرى")
 
                     val now = SystemClock.elapsedRealtime()
@@ -595,7 +606,9 @@ object MotasemTestStrategy : RouterTestStrategy {
                     }
 
                     // Check timeout condition
-                    val isExpired = if (redirectDetectedAt != null) {
+                    val isExpired = if (cardResultWaitForResult) {
+                        false
+                    } else if (redirectDetectedAt != null) {
                         val redirectElapsed = now - redirectDetectedAt
                         // A redirect may have started before the portal acknowledged the form.
                         // Once acknowledged, honour the result deadline instead of letting the

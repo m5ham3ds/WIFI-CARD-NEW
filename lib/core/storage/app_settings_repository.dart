@@ -15,13 +15,15 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
 
   static const Map<String, String> defaults = {
     'locale': 'ar',
-    'theme_mode': 'dark',
+    'theme_mode': 'system',
     'accent_color': 'red',
     // Legacy router test engine defaults copied from WIFI-CARD-TEST AppPreferences.
     'legacy_preload_enabled': 'true',
     'legacy_worker_count': '1',
     'legacy_page_load_delay_ms': '2000',
     'legacy_card_test_delay_ms': '3000',
+    'legacy_page_load_wait_mode': 'result',
+    'legacy_card_result_wait_mode': 'result',
     'legacy_screenshot_delay_ms': '500',
     'legacy_inter_card_delay_ms': '0',
     'legacy_vibrate_on_success': 'true',
@@ -56,6 +58,37 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
         where: "setting_key = ? AND setting_value = ?",
         whereArgs: ['legacy_inter_card_delay_ms', '500'],
       );
+
+      // Migrate the original untouched dark default to System, while keeping
+      // a theme that the user explicitly changed after installation.
+      final themeRows = await txn.query(
+        'app_settings',
+        columns: ['setting_value', 'updated_at'],
+        where: 'setting_key = ?',
+        whereArgs: ['theme_mode'],
+        limit: 1,
+      );
+      final originalRows = await txn.query(
+        'app_settings',
+        columns: ['updated_at'],
+        where: "setting_key IN ('locale', 'accent_color', 'theme_mode')",
+      );
+      if (themeRows.isNotEmpty && originalRows.length == 3) {
+        final theme = themeRows.single;
+        final updatedAt = theme['updated_at'] as int? ?? now;
+        final oldestOriginalSetting = originalRows
+            .map((row) => row['updated_at'] as int? ?? now)
+            .reduce((a, b) => a < b ? a : b);
+        if (theme['setting_value'] == 'dark' &&
+            updatedAt <= oldestOriginalSetting) {
+          await txn.update(
+            'app_settings',
+            {'setting_value': 'system', 'updated_at': now},
+            where: 'setting_key = ?',
+            whereArgs: ['theme_mode'],
+          );
+        }
+      }
     });
   }
 

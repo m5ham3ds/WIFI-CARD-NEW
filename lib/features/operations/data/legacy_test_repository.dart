@@ -16,6 +16,10 @@ class LegacyTestSessionRecord {
     required this.successCount,
     required this.failureCount,
     required this.technicalCount,
+    required this.twoDevicesCount,
+    required this.batchPrefix,
+    required this.batchCodeLength,
+    required this.batchCharset,
     required this.message,
     required this.createdAt,
     required this.startedAt,
@@ -32,6 +36,10 @@ class LegacyTestSessionRecord {
   final int successCount;
   final int failureCount;
   final int technicalCount;
+  final int twoDevicesCount;
+  final String batchPrefix;
+  final int batchCodeLength;
+  final String batchCharset;
   final String message;
   final DateTime createdAt;
   final DateTime? startedAt;
@@ -52,6 +60,10 @@ class LegacyTestSessionRecord {
       successCount: row['success_count']! as int,
       failureCount: row['failure_count']! as int,
       technicalCount: row['technical_count']! as int,
+      twoDevicesCount: row['two_devices_count'] as int? ?? 0,
+      batchPrefix: row['batch_prefix'] as String? ?? '',
+      batchCodeLength: row['batch_code_length'] as int? ?? 0,
+      batchCharset: row['batch_charset'] as String? ?? '',
       message: row['message'] as String? ?? '',
       createdAt: date(row['created_at'])!,
       startedAt: date(row['started_at']),
@@ -312,23 +324,41 @@ class LegacyTestRepository {
     });
   }
 
+  static const _sessionSelect = '''
+    SELECT
+      s.*,
+      COALESCE(b.prefix, '') AS batch_prefix,
+      COALESCE(b.code_length, 0) AS batch_code_length,
+      COALESCE(b.charset, '') AS batch_charset,
+      (
+        SELECT COUNT(*)
+        FROM legacy_test_results r
+        WHERE r.session_id = s.id
+          AND r.category = 'SUCCESS'
+          AND (
+            r.sub_reason = 'TWO_DEVICES_SUCCESS'
+            OR r.success_reason = 'TWO_DEVICES_ACTIVE_CARD'
+          )
+      ) AS two_devices_count
+    FROM legacy_test_sessions s
+    LEFT JOIN voucher_generation_batches b
+      ON b.id = s.generation_batch_id
+  ''';
+
   Future<LegacyTestSessionRecord?> getSession(String id) async {
     final db = await _database.database;
-    final rows = await db.query(
-      'legacy_test_sessions',
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
+    final rows = await db.rawQuery(
+      '$_sessionSelect WHERE s.id = ? LIMIT 1',
+      [id],
     );
     return rows.isEmpty ? null : LegacyTestSessionRecord.fromMap(rows.single);
   }
 
-  Future<List<LegacyTestSessionRecord>> getRecentSessions({int limit = 100}) async {
+  Future<List<LegacyTestSessionRecord>> getRecentSessions({int limit = 5000}) async {
     final db = await _database.database;
-    final rows = await db.query(
-      'legacy_test_sessions',
-      orderBy: 'created_at DESC',
-      limit: limit.clamp(1, 500).toInt(),
+    final rows = await db.rawQuery(
+      '$_sessionSelect ORDER BY s.created_at DESC LIMIT ?',
+      [limit.clamp(1, 5000).toInt()],
     );
     return rows.map(LegacyTestSessionRecord.fromMap).toList(growable: false);
   }

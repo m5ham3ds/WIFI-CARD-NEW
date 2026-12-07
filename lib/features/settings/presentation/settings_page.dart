@@ -591,6 +591,8 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   int _workers = 1;
   int _pageLoadMs = 2000;
   int _cardTestMs = 3000;
+  bool _pageLoadResultMode = true;
+  bool _cardResultMode = true;
   int _screenshotMs = 500;
   bool _saving = false;
 
@@ -609,6 +611,10 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
         _workers = (int.tryParse(values['legacy_worker_count'] ?? '') ?? 1).clamp(1, 3).toInt();
         _pageLoadMs = int.tryParse(values['legacy_page_load_delay_ms'] ?? '') ?? 2000;
         _cardTestMs = int.tryParse(values['legacy_card_test_delay_ms'] ?? '') ?? 3000;
+        _pageLoadResultMode =
+            (values['legacy_page_load_wait_mode'] ?? 'result') != 'timed';
+        _cardResultMode =
+            (values['legacy_card_result_wait_mode'] ?? 'result') != 'timed';
         final savedScreenshotMs =
             int.tryParse(values['legacy_screenshot_delay_ms'] ?? '') ?? 500;
         _screenshotMs = const [250, 500, 750, 1000, 1500, 2000, 3000, 5000]
@@ -667,6 +673,34 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   String _seconds(int milliseconds, AppStrings strings) =>
       '${(milliseconds / 1000).toStringAsFixed(milliseconds % 1000 == 0 ? 0 : 1)} ${strings.legacySecondsSuffix}';
 
+  Future<void> _saveWaitMode({
+    required String modeKey,
+    required String durationKey,
+    required bool resultDriven,
+    int? durationMs,
+  }) async {
+    setState(() => _saving = true);
+    try {
+      await widget.settings.save(modeKey, resultDriven ? 'result' : 'timed');
+      if (!resultDriven && durationMs != null) {
+        await widget.settings.save(durationKey, durationMs.toString());
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).settingsSaveFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _waitModeLabel(String value, AppStrings strings) {
+    if (value == 'result') return strings.legacyResultDrivenMode;
+    return _seconds(int.parse(value), strings);
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -702,27 +736,71 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
               _save('legacy_worker_count', value.toString());
             },
           ),
-        _dropdown<int>(
+        _dropdown<String>(
           title: strings.legacyPageLoadDelayLabel,
-          value: _pageLoadMs,
-          values: const [1000, 2000, 3000, 5000, 8000, 10000],
-          label: (value) => _seconds(value, strings),
+          value: _pageLoadResultMode ? 'result' : _pageLoadMs.toString(),
+          values: const ['result', '1000', '2000', '3000', '5000', '8000', '10000'],
+          label: (value) => _waitModeLabel(value, strings),
           onChanged: (value) {
             if (value == null) return;
-            setState(() => _pageLoadMs = value);
-            _save('legacy_page_load_delay_ms', value.toString());
+            final resultDriven = value == 'result';
+            final duration = resultDriven ? null : int.parse(value);
+            setState(() {
+              _pageLoadResultMode = resultDriven;
+              if (duration != null) _pageLoadMs = duration;
+            });
+            _saveWaitMode(
+              modeKey: 'legacy_page_load_wait_mode',
+              durationKey: 'legacy_page_load_delay_ms',
+              resultDriven: resultDriven,
+              durationMs: duration,
+            );
           },
         ),
-        _dropdown<int>(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            _pageLoadResultMode
+                ? strings.legacyResultDrivenDescription
+                : strings.legacyTimedModeDescription,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+          ),
+        ),
+        _dropdown<String>(
           title: strings.legacyCardTestDelayLabel,
-          value: _cardTestMs,
-          values: const [2000, 3000, 5000, 8000, 10000, 15000],
-          label: (value) => _seconds(value, strings),
+          value: _cardResultMode ? 'result' : _cardTestMs.toString(),
+          values: const ['result', '2000', '3000', '5000', '8000', '10000', '15000'],
+          label: (value) => _waitModeLabel(value, strings),
           onChanged: (value) {
             if (value == null) return;
-            setState(() => _cardTestMs = value);
-            _save('legacy_card_test_delay_ms', value.toString());
+            final resultDriven = value == 'result';
+            final duration = resultDriven ? null : int.parse(value);
+            setState(() {
+              _cardResultMode = resultDriven;
+              if (duration != null) _cardTestMs = duration;
+            });
+            _saveWaitMode(
+              modeKey: 'legacy_card_result_wait_mode',
+              durationKey: 'legacy_card_test_delay_ms',
+              resultDriven: resultDriven,
+              durationMs: duration,
+            );
           },
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            _cardResultMode
+                ? strings.legacyResultDrivenDescription
+                : strings.legacyTimedModeDescription,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
+          ),
         ),
         _dropdown<int>(
           title: strings.legacyScreenshotDelayLabel,

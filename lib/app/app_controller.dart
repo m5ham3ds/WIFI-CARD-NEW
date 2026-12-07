@@ -11,7 +11,7 @@ class AppController extends ChangeNotifier {
   final AppSettingsRepository _settingsRepository;
 
   Locale _locale = const Locale('ar');
-  ThemeMode _themeMode = ThemeMode.dark;
+  ThemeMode _themeMode = ThemeMode.system;
   AppAccent _accent = AppAccent.red;
   bool _settingsSaveFailed = false;
 
@@ -30,7 +30,7 @@ class AppController extends ChangeNotifier {
     _themeMode = switch (stored['theme_mode']) {
       'light' => ThemeMode.light,
       'system' => ThemeMode.system,
-      _ => ThemeMode.dark,
+      _ => ThemeMode.system,
     };
 
     _accent = AppAccent.values.firstWhere(

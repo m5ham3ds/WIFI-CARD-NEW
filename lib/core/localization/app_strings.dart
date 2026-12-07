@@ -426,6 +426,46 @@ class AppStrings {
   String historyUnknownCount(int count) =>
       _value('Unknown: $count', 'غير محسوم: $count');
 
+  String get historyPortalSessions => _value('Captive portal tests', 'اختبارات بوابة الدخول');
+  String get historyApiSessions => _value('API verification', 'التحقق عبر API');
+  String get historySessionType => _value('Session type', 'نوع الجلسة');
+  String get historyAllSessionTypes => _value('All sessions', 'كل الجلسات');
+  String get historyTwoDevices => _value('Valid on another device', 'صالحة ومستخدمة بجهازين');
+  String get historyTechnical => _value('Technical / unresolved', 'تقنية / غير محسومة');
+  String get historyTestedCards => _value('Tested cards', 'البطاقات التي جُرّبت');
+  String get historyPendingCards => _value('Not yet tested', 'لم تُجرّب بعد');
+  String get historyRequestedCards => _value('Requested cards', 'عدد البطاقات المطلوبة');
+  String get historyBatchId => _value('Generation batch ID', 'معرّف دفعة التوليد');
+  String get historyRouterId => _value('Router profile ID', 'معرّف ملف الراوتر');
+  String get historyBatchPrefix => _value('Card prefix', 'بادئة البطاقات');
+  String get historyBatchLength => _value('Card length', 'طول البطاقة');
+  String get historyBatchCharset => _value('Character set', 'مجموعة المحارف');
+  String get historySessionCreated => _value('Created', 'تاريخ الإنشاء');
+  String get historySessionStarted => _value('Started', 'وقت البدء');
+  String get historySessionFinished => _value('Finished', 'وقت الانتهاء');
+  String get historySessionDuration => _value('Duration', 'المدة');
+  String get historySessionMessage => _value('Operation message', 'رسالة العملية');
+  String get historyNoLegacyResults => _value('No card results have been recorded for this operation yet.', 'لم تُسجّل نتائج بطاقات لهذه العملية بعد.');
+  String get historyStatusQueued => _value('Queued', 'في الانتظار');
+  String get historyStatusRunning => _value('Running', 'قيد التشغيل');
+  String get historyStatusPaused => _value('Paused', 'متوقفة مؤقتاً');
+  String get historyStatusWaitingWifi => _value('Waiting for Wi-Fi', 'بانتظار Wi-Fi');
+  String get historyStatusCompleted => _value('Completed', 'مكتملة');
+  String get historyStatusPartial => _value('Partial', 'مكتملة جزئياً');
+  String get historyStatusFailed => _value('Failed', 'فاشلة');
+  String get historyStatusCancelled => _value('Cancelled', 'ملغاة');
+  String get historyStatusIndeterminate => _value('Indeterminate', 'غير محسومة');
+  String historyLegacyStatus(String status) => switch (status) {
+        'queued' => historyStatusQueued,
+        'running' => historyStatusRunning,
+        'paused' => historyStatusPaused,
+        'waiting_wifi' => historyStatusWaitingWifi,
+        'completed' => historyStatusCompleted,
+        'partial' => historyStatusPartial,
+        'cancelled' => historyStatusCancelled,
+        'indeterminate' => historyStatusIndeterminate,
+        _ => historyStatusFailed,
+      };
   String get historyTitle => _value('Activity history', 'سجل النشاط');
   String get historyTab => _value('History', 'السجل');
   String get searchHistory => _value('Search activity history', 'ابحث في سجل النشاط');
@@ -619,6 +659,16 @@ class AppStrings {
   String get legacyWorkerCountLabel => _value('Worker count', 'عدد العمال');
   String get legacyPageLoadDelayLabel => _value('Page load timeout', 'مهلة تحميل الصفحة');
   String get legacyCardTestDelayLabel => _value('Card result timeout', 'مهلة نتيجة البطاقة');
+  String get legacyResultDrivenMode => _value('Result-driven system', 'النظام القائم على النتيجة');
+  String get legacyTimedMode => _value('Fixed time limit', 'مهلة زمنية محددة');
+  String get legacyResultDrivenDescription => _value(
+        'Wait until the login page, form, or card result is explicitly confirmed. No card is injected into an incomplete page, and no unresolved card is skipped. Pause, resume, and cancel remain available.',
+        'ينتظر النظام تأكيد جاهزية صفحة الدخول والنموذج، ثم نتيجة نهائية للبطاقة. لن يحقن بطاقة في صفحة غير مكتملة ولن يتجاوز نتيجة غير محسومة. تبقى أوامر الإيقاف المؤقت والاستئناف والإلغاء متاحة.',
+      );
+  String get legacyTimedModeDescription => _value(
+        'Use the selected maximum wait time. If the result is still unresolved when it expires, it is recorded as a technical timeout.',
+        'استخدم المهلة الزمنية التي تحددها. إذا لم تظهر نتيجة مؤكدة عند انتهائها، تُسجّل الحالة كمهلة تقنية غير محسومة.',
+      );
   String get legacyScreenshotDelayLabel => _value('Preview refresh interval', 'فاصل تحديث المعاينة');
   String get legacyVibrateLabel => _value('Vibrate on success', 'اهتزاز عند النجاح');
   String get legacySoundLabel => _value('Sound on success', 'صوت عند النجاح');
