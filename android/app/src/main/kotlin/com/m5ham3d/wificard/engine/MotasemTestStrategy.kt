@@ -367,6 +367,7 @@ object MotasemTestStrategy : RouterTestStrategy {
                     InjectionManager.buildVisibleBodyTextJs()
                 ).lowercase()
                 val baselineTextJson = InjectionManager.quote(baselineBodyText)
+                val failureIndicatorJson = InjectionManager.quote(router.failureIndicator.lowercase())
 
                 // Card Normalization: Trim surrounding whitespace without changing valid internal characters
                 val normalizedCard = card.trim()
@@ -471,6 +472,7 @@ object MotasemTestStrategy : RouterTestStrategy {
                     try {
                         var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
                         var baselineText = $baselineTextJson;
+                        var configuredFailureIndicator = $failureIndicatorJson;
                         var title = (document.title || '').toLowerCase();
                         function isNewPhrase(value) {
                             value = String(value || '').toLowerCase();
@@ -501,6 +503,8 @@ object MotasemTestStrategy : RouterTestStrategy {
                         }
 
                         var failures = ['خطأ','فشل','غير صحيح','غير صالح','invalid','not found','incorrect','expired','منتهي','نفذ الرصيد','رفض'];
+                        if (configuredFailureIndicator && configuredFailureIndicator !== 'null' &&
+                            isNewPhrase(configuredFailureIndicator)) return 'failure';
                         for (var i = 0; i < failures.length; i++) if (isNewPhrase(failures[i])) return 'failure';
                         if (isNewPhrase('لا يمكن') && bodyText.indexOf('جهازين') === -1) return 'failure';
                         if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
@@ -527,6 +531,7 @@ object MotasemTestStrategy : RouterTestStrategy {
                 val loopStartTime = SystemClock.elapsedRealtime()
                 var redirectDetectedAt: Long? = null
                 var authorizingObserved = false
+                var failureObservedOnce = false
                 var finalState = "unknown"
 
                 delay(150L) // Initial yield for form dispatch
@@ -552,6 +557,7 @@ object MotasemTestStrategy : RouterTestStrategy {
 
                     // 2. Evaluate DOM state
                     val domState = evaluateJsSafely(checkJs)
+                    if (domState != "failure") failureObservedOnce = false
 
                     when (domState) {
                         "success_two_devices" -> {
@@ -565,8 +571,12 @@ object MotasemTestStrategy : RouterTestStrategy {
                             break
                         }
                         "failure" -> {
-                            finalState = "failure"
-                            break
+                            if (failureObservedOnce) {
+                                finalState = "failure"
+                                break
+                            }
+                            failureObservedOnce = true
+                            finalState = "unknown"
                         }
                         "authorizing" -> {
                             // Submission was received by the portal. Keep waiting for the
