@@ -123,7 +123,7 @@ object InjectionManager {
         (function() {
             try {
                 var nodes = document.querySelectorAll(
-                    '.alert, .alert-danger, .alert-error, .alert-back, .alert1, .alert2, .alert3, #danger, #error, .error-message, .error-msg, [role="alert"]'
+                    '.alert, .alert-danger, .alert-error, .alert-back, .alert1, .alert2, .alert3, #danger, #error, .error-message, .error-msg, .error:not(input):not(form):not(button), [role="alert"]'
                 );
                 for (var i = 0; i < nodes.length; i++) {
                     nodes[i].textContent = '';
