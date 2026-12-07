@@ -154,19 +154,19 @@ class VoucherRepository {
     for (var index = 0; index < settings.codeLength; index++) {
       codeSpace *= BigInt.from(alphabet.length);
     }
-    if (codeSpace < BigInt.from(settings.count)) {
-      throw StateError(
-        'The selected character set and suffix length cannot produce enough unique codes.',
-      );
-    }
-
     final random = math.Random.secure();
     final prepared = <ProtectedVoucherCode>[];
     final generatedCodes = <String>{};
-    final maxAttempts = settings.count * 50 + 50;
+    final requiresRepeatedCodes = codeSpace < BigInt.from(settings.count);
+    final maxUniqueAttempts = settings.count * 50 + 50;
     var attempts = 0;
 
-    while (prepared.length < settings.count && attempts < maxAttempts) {
+    // Preserve unique generated vouchers whenever the configured code space
+    // can satisfy the request. If it cannot, fill the requested count using
+    // the same configured prefix/alphabet and allow repeated code values.
+    while (!requiresRepeatedCodes &&
+        prepared.length < settings.count &&
+        attempts < maxUniqueAttempts) {
       attempts++;
       final suffix = String.fromCharCodes(
         List<int>.generate(
@@ -189,9 +189,22 @@ class VoucherRepository {
       }
     }
 
-    if (prepared.length != settings.count) {
-      throw StateError(
-        'Could not generate enough unique drafts. Increase the suffix length or character set.',
+    // Exhausted code space or existing inventory collisions: keep the user's
+    // requested quantity instead of rejecting their settings.
+    while (prepared.length < settings.count) {
+      final suffix = String.fromCharCodes(
+        List<int>.generate(
+          settings.codeLength,
+          (_) => alphabet[random.nextInt(alphabet.length)],
+          growable: false,
+        ),
+      );
+      final code = settings.prefix + suffix;
+      prepared.add(
+        await _codeProtector.protect(
+          code,
+          hasExistingRecords: hasExistingRecords,
+        ),
       );
     }
 
