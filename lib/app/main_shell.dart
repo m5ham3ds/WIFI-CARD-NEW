@@ -70,23 +70,28 @@ class _MainShellState extends State<MainShell> {
   // Primary destinations deliberately mirror the legacy app:
   // Home, Test, History, Settings.
   int _selectedIndex = 0;
+  bool _showRoutersPage = false;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   void _selectTab(int index) {
-    if (index < 0 || index > 3 || index == _selectedIndex) return;
-    setState(() => _selectedIndex = index);
+    if (index < 0 || index > 3) return;
+    if (index == _selectedIndex && !_showRoutersPage) return;
+    setState(() {
+      _selectedIndex = index;
+      _showRoutersPage = false;
+    });
   }
 
   void _openRoutersPage() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RouterProfilesPage(
-          repository: widget.routerProfileRepository,
-          credentialStore: widget.secureCredentialStore,
-        ),
-      ),
-    );
+    if (_showRoutersPage) return;
+    setState(() => _showRoutersPage = true);
   }
+
+  Widget _buildRoutersPage() => RouterProfilesPage(
+        repository: widget.routerProfileRepository,
+        credentialStore: widget.secureCredentialStore,
+        onOpenDrawer: () => _scaffoldKey.currentState?.openEndDrawer(),
+      );
 
   String _titleFor(AppStrings strings) => switch (_selectedIndex) {
         0 => strings.appName,
@@ -105,6 +110,7 @@ class _MainShellState extends State<MainShell> {
       };
 
   Widget _buildPageHeader(BuildContext headerContext, AppStrings strings) {
+    if (_showRoutersPage) return const SizedBox.shrink();
     return AppPageHeader(
       title: _titleFor(strings),
       subtitle: _subtitleFor(strings),
@@ -117,7 +123,6 @@ class _MainShellState extends State<MainShell> {
   Widget _buildSettingsPage() => SettingsPage(
         controller: widget.controller,
         appLockService: widget.appLockService,
-        secureCredentialStore: widget.secureCredentialStore,
         dataManagementService: widget.dataManagementService,
         routerRepository: widget.routerProfileRepository,
         integrationService: widget.integrationService,
@@ -126,6 +131,7 @@ class _MainShellState extends State<MainShell> {
         verificationSessions: widget.verificationSessions,
         verificationService: widget.verificationService,
         voucherRepository: widget.voucherRepository,
+        onOpenRoutersPage: _openRoutersPage,
         showAppBar: false,
       );
 
@@ -241,7 +247,7 @@ class _MainShellState extends State<MainShell> {
                     strings.dashboard,
                     strings.drawerHomeSubtitle,
                     Icons.home_rounded,
-                    selected: _selectedIndex == 0,
+                    selected: !_showRoutersPage && _selectedIndex == 0,
                     onTap: () {
                       Navigator.of(context).pop();
                       _selectTab(0);
@@ -251,7 +257,7 @@ class _MainShellState extends State<MainShell> {
                     strings.testTab,
                     strings.drawerTestSubtitle,
                     Icons.play_circle_fill_rounded,
-                    selected: _selectedIndex == 1,
+                    selected: !_showRoutersPage && _selectedIndex == 1,
                     onTap: () {
                       Navigator.of(context).pop();
                       _selectTab(1);
@@ -261,7 +267,7 @@ class _MainShellState extends State<MainShell> {
                     strings.historyTab,
                     strings.drawerHistorySubtitle,
                     Icons.history_rounded,
-                    selected: _selectedIndex == 2,
+                    selected: !_showRoutersPage && _selectedIndex == 2,
                     onTap: () {
                       Navigator.of(context).pop();
                       _selectTab(2);
@@ -271,6 +277,7 @@ class _MainShellState extends State<MainShell> {
                     strings.routerProfilesTitle,
                     strings.drawerRoutersSubtitle,
                     Icons.router_rounded,
+                    selected: _showRoutersPage,
                     onTap: () {
                       Navigator.of(context).pop();
                       _openRoutersPage();
@@ -280,7 +287,7 @@ class _MainShellState extends State<MainShell> {
                     strings.settings,
                     strings.drawerSettingsSubtitle,
                     Icons.settings_rounded,
-                    selected: _selectedIndex == 3,
+                    selected: !_showRoutersPage && _selectedIndex == 3,
                     onTap: () {
                       Navigator.of(context).pop();
                       _selectTab(3);
@@ -490,6 +497,7 @@ class _MainShellState extends State<MainShell> {
         routerRepository: widget.routerProfileRepository,
       ),
       _buildSettingsPage(),
+      _buildRoutersPage(),
     ];
 
     return PopScope<Object?>(
@@ -501,6 +509,10 @@ class _MainShellState extends State<MainShell> {
           scaffold?.closeEndDrawer();
           return;
         }
+        if (_showRoutersPage) {
+          setState(() => _showRoutersPage = false);
+          return;
+        }
         if (_selectedIndex != 0) {
           _selectTab(0);
           return;
@@ -510,6 +522,8 @@ class _MainShellState extends State<MainShell> {
       child: Scaffold(
       key: _scaffoldKey,
       endDrawer: _buildDrawer(strings),
+      drawerEnableOpenDragGesture: false,
+      // The end drawer's built-in drag recognizer starts only at its logical end edge.
       endDrawerEnableOpenDragGesture: true,
       body: SafeArea(
         top: true,
@@ -519,7 +533,7 @@ class _MainShellState extends State<MainShell> {
             Builder(builder: (headerContext) => _buildPageHeader(headerContext, strings)),
             Expanded(
               child: IndexedStack(
-                index: _selectedIndex,
+                index: _showRoutersPage ? 4 : _selectedIndex,
                 children: pages,
               ),
             ),
