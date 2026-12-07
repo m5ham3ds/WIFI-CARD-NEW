@@ -298,6 +298,7 @@ object GenericTestStrategy : RouterTestStrategy {
                 var resolvedState = "unknown"
                 var maxResultWaitMs = PortalTiming.resultTimeout(cardTestDelay)
                 var authorizingObserved = false
+                var failureObservedOnce = false
                 val checkStartTime = SystemClock.elapsedRealtime()
 
                 delay(150L) // Initial short yield for form dispatch
@@ -321,11 +322,19 @@ object GenericTestStrategy : RouterTestStrategy {
 
                     val currentState = evaluateJsSafely(checkJs)
 
-                    if (currentState == "success_two_devices" || currentState == "success" || currentState == "failure") {
-                        resolvedState = currentState
-                        if (currentState == "success_two_devices" || currentState == "success") {
-                            onCardSuccessDetected?.invoke()
+                    if (currentState == "failure") {
+                        if (failureObservedOnce) {
+                            resolvedState = "failure"
+                            break
                         }
+                        failureObservedOnce = true
+                        delay(PortalTiming.POLL_INTERVAL_MS)
+                        continue
+                    }
+                    failureObservedOnce = false
+                    if (currentState == "success_two_devices" || currentState == "success") {
+                        resolvedState = currentState
+                        onCardSuccessDetected?.invoke()
                         break
                     } else if (currentState == "authorizing") {
                         // Once the portal acknowledges submission, grant a full bounded window
