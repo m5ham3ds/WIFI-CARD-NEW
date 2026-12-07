@@ -34,7 +34,11 @@
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme">
-        </activity>
+                    <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+</activity>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -47,10 +51,6 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
         <service
             android:name=".VerificationForegroundService"
