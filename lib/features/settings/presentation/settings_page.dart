@@ -591,7 +591,7 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   int _workers = 1;
   int _pageLoadMs = 2000;
   int _cardTestMs = 3000;
-  int _screenshotMs = 2000;
+  int _screenshotMs = 500;
   bool _saving = false;
 
   @override
@@ -609,7 +609,12 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
         _workers = (int.tryParse(values['legacy_worker_count'] ?? '') ?? 1).clamp(1, 3).toInt();
         _pageLoadMs = int.tryParse(values['legacy_page_load_delay_ms'] ?? '') ?? 2000;
         _cardTestMs = int.tryParse(values['legacy_card_test_delay_ms'] ?? '') ?? 3000;
-        _screenshotMs = int.tryParse(values['legacy_screenshot_delay_ms'] ?? '') ?? 2000;
+        final savedScreenshotMs =
+            int.tryParse(values['legacy_screenshot_delay_ms'] ?? '') ?? 500;
+        _screenshotMs = const [250, 500, 750, 1000, 1500, 2000, 3000, 5000]
+                .contains(savedScreenshotMs)
+            ? savedScreenshotMs
+            : 500;
         _vibrate = values['legacy_vibrate_on_success'] != 'false';
         _sound = values['legacy_sound_on_success'] == 'true';
         _loading = false;
@@ -722,7 +727,7 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
         _dropdown<int>(
           title: strings.legacyScreenshotDelayLabel,
           value: _screenshotMs,
-          values: const [1000, 2000, 3000, 5000],
+          values: const [250, 500, 750, 1000, 1500, 2000, 3000, 5000],
           label: (value) => _seconds(value, strings),
           onChanged: (value) {
             if (value == null) return;

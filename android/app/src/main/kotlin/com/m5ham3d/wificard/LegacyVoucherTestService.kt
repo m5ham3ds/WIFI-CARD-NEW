@@ -102,7 +102,10 @@ class LegacyVoucherTestService : Service() {
             "total" to 0,
             "success" to 0,
             "failure" to 0,
-            "technical" to 0
+            "technical" to 0,
+            "screenshotBytes" to null,
+            "screenshotFrameSequence" to 0L,
+            "screenshotCapturedAtMs" to 0L
         )
 
         fun setEventSink(sink: EventChannel.EventSink?) {
@@ -154,6 +157,9 @@ class LegacyVoucherTestService : Service() {
 
     private var runJob: Job? = null
     private var screenshotJob: Job? = null
+    private val screenshotFrameSequence = AtomicLong(0L)
+    @Volatile private var latestScreenshotBytes: ByteArray? = null
+    @Volatile private var latestScreenshotCapturedAtMs: Long = 0L
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val operationLockGuard = Any()
@@ -249,6 +255,10 @@ class LegacyVoucherTestService : Service() {
                 currentLabel = null
                 lastMessage = null
                 finalState = "running"
+                screenshotFrameSequence.set(0L)
+                latestScreenshotBytes = null
+                latestScreenshotCapturedAtMs = 0L
+                currentPreviewWebView = null
                 try {
                     startForeground(NOTIFICATION_ID, buildNotification("running"))
                 } catch (error: Exception) {
@@ -340,7 +350,7 @@ class LegacyVoucherTestService : Service() {
             interCardDelayMs = root.optLong("interCardDelayMs", 500L).coerceAtLeast(0L),
             pageLoadDelayMs = root.optLong("pageLoadDelayMs", 2000L).coerceIn(1000L, 10000L),
             cardTestDelayMs = root.optLong("cardTestDelayMs", 3000L).coerceIn(2000L, 15000L),
-            screenshotDelayMs = root.optLong("screenshotDelayMs", 2000L).coerceIn(1000L, 5000L),
+            screenshotDelayMs = root.optLong("screenshotDelayMs", 500L).coerceIn(250L, 5000L),
             vibrateOnSuccess = root.optBoolean("vibrateOnSuccess", true),
             soundOnSuccess = root.optBoolean("soundOnSuccess", false),
             labels = labels
@@ -368,12 +378,20 @@ class LegacyVoucherTestService : Service() {
             val requestedPool = if (session.preloadEnabled) session.requestedWorkers else 1
             val poolLimit = if (lowRam) 1 else 3
             val poolSize = if (strategy === MotasemTestStrategy) 1 else requestedPool.coerceAtMost(poolLimit)
+            if (strategy === MotasemTestStrategy && requestedPool > 1) {
+                LegacyLog.w("Motasem portal requires a single worker; reducing the requested worker pool to one.")
+            }
 
             // The primary WebView performs the one mandatory central preflight.
             // Extra workers are created only after a verified login page exists.
             val primary = createWebView(session.router)
             webViews.add(primary)
-            if (!navigateAndWait(primary, session.router.getFullLoginUrl(), 15000L)) {
+            currentPreviewWebView = primary
+            // Match the legacy service: start capturing before the initial portal
+            // navigation/preflight so the user can see the router even while startup
+            // is waiting or fails.
+            startScreenshotPump()
+            if (!navigateAndWaitWithWifiRecovery(primary, session.router.getFullLoginUrl(), 15000L)) {
                 throw IllegalStateException("تعذر تحميل صفحة دخول الراوتر الأولية")
             }
             if (!preflightWithWifiRecovery(primary, session.router, strategy)) {
@@ -385,7 +403,7 @@ class LegacyVoucherTestService : Service() {
                     if (cancelled.get() || aborted.get()) break
                     val webView = createWebView(session.router)
                     webViews.add(webView)
-                    val loaded = navigateAndWait(webView, session.router.getFullLoginUrl(), 15000L)
+                    val loaded = navigateAndWaitWithWifiRecovery(webView, session.router.getFullLoginUrl(), 15000L)
                     val ready = loaded && ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)
                     if (!ready) {
                         destroyWebView(webView)
@@ -394,7 +412,6 @@ class LegacyVoucherTestService : Service() {
                 }
             }
             if (webViews.isEmpty()) throw IllegalStateException("لم يتم تجهيز أي نافذة WebView صالحة.")
-            startScreenshotPump()
             publish("running")
             val queue = Channel<CardTask>(Channel.UNLIMITED)
             session.cards.forEach { queue.send(it) }
@@ -732,7 +749,7 @@ class LegacyVoucherTestService : Service() {
                 val views = webViews.toList()
                 for (view in views) {
                     if (!awaitRunnable()) return false
-                    if (!navigateAndWait(view, router.getFullLoginUrl(), 15000L)) return false
+                    if (!navigateAndWaitWithWifiRecovery(view, router.getFullLoginUrl(), 15000L)) return false
                 }
                 for (view in views) {
                     if (!awaitRunnable()) return false
@@ -845,7 +862,7 @@ class LegacyVoucherTestService : Service() {
         for (attempt in 1..3) {
             if (!awaitRunnable()) return false
             if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
-                if (!navigateAndWait(webView, router.getFullLoginUrl(), 15000L)) {
+                if (!navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 15000L)) {
                     lastState = PreflightSessionState.NETWORK_ERROR
                     delay(450L)
                     continue
@@ -872,6 +889,7 @@ class LegacyVoucherTestService : Service() {
                 PreflightSessionState.REDIRECTING -> {
                     val redirectStart = SystemClock.elapsedRealtime()
                     while (SystemClock.elapsedRealtime() - redirectStart < 7000L) {
+                        if (!awaitRunnable()) return false
                         delay(300L)
                         lastState = strategy.detectPreflightState(router, webView) { script ->
                             evaluateJsSafely(webView, script)
@@ -880,12 +898,12 @@ class LegacyVoucherTestService : Service() {
                     }
                     if (lastState == PreflightSessionState.LOGIN_PAGE_READY) return true
                     if (lastState == PreflightSessionState.ACTIVE_SESSION &&
-                        performLogoutAndWait(webView, router, strategy)
+                        performLogoutAndWaitWithWifiRecovery(webView, router, strategy)
                     ) return true
                 }
                 PreflightSessionState.NETWORK_ERROR -> {
                     if (!awaitRunnable()) return false
-                    navigateAndWait(webView, router.getFullLoginUrl(), 15000L)
+                    navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 15000L)
                     delay(500L)
                 }
                 PreflightSessionState.UNKNOWN_PAGE -> {
@@ -894,7 +912,7 @@ class LegacyVoucherTestService : Service() {
                     if (strategy === MotasemTestStrategy && !webView.url.isNullOrBlank()) {
                         delay(400L)
                     } else {
-                        navigateAndWait(webView, router.getFullLoginUrl(), 15000L)
+                        navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 15000L)
                         delay(400L)
                     }
                 }
@@ -965,7 +983,7 @@ class LegacyVoucherTestService : Service() {
                 }
                 PreflightSessionState.NETWORK_ERROR -> {
                     if (!awaitRunnable()) return false
-                    navigateAndWait(webView, router.getFullLoginUrl(), 12000L)
+                    navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 12000L)
                 }
                 else -> Unit
             }
@@ -1015,6 +1033,26 @@ class LegacyVoucherTestService : Service() {
         return false
     }
 
+    private suspend fun navigateAndWaitWithWifiRecovery(
+        webView: WebView,
+        url: String,
+        timeoutMs: Long
+    ): Boolean {
+        while (!cancelled.get() && !aborted.get()) {
+            val generationBefore = wifiLossGeneration.get()
+            val wasDisconnected = !isWifiConnected()
+            if (!awaitRunnable()) return false
+            if (navigateAndWait(webView, url, timeoutMs)) return true
+            val interrupted = wasDisconnected ||
+                wifiLossGeneration.get() != generationBefore || !isWifiConnected()
+            if (!interrupted) return false
+            publish("waiting_wifi", "انقطع Wi-Fi أثناء تحميل صفحة الراوتر؛ ستُعاد محاولة التحميل بعد استعادة الاتصال.")
+            if (!awaitRunnable()) return false
+            delay(350L)
+        }
+        return false
+    }
+
     private suspend fun ensureFreshLoginPageWithWifiRecovery(
         webView: WebView,
         router: LegacyRouterProfile,
@@ -1056,7 +1094,7 @@ class LegacyVoucherTestService : Service() {
         if (!strategy.verifyFreshLoginPage(router, webView) { script ->
             evaluateJsSafely(webView, script)
         }) {
-            if (!navigateAndWait(webView, router.getFullLoginUrl(), 15000L)) return false
+            if (!navigateAndWaitWithWifiRecovery(webView, router.getFullLoginUrl(), 15000L)) return false
         }
         evaluateJsSafely(
             webView,
@@ -1291,7 +1329,8 @@ class LegacyVoucherTestService : Service() {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             cacheMode = WebSettings.LOAD_NO_CACHE
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36"
             loadsImagesAutomatically = true
         }
         CookieManager.getInstance().setAcceptCookie(true)
@@ -1326,6 +1365,30 @@ class LegacyVoucherTestService : Service() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (view != null) {
+                    // Restore the old portal recovery behavior for genuine Chromium
+                    // network-error documents which expose a Reload/Retry control.
+                    val autoReloadJs = """
+                        (function() {
+                            var title = (document.title || '').toLowerCase();
+                            var isNetError = title.indexOf('webpage not available') !== -1 ||
+                                document.getElementById('main-frame-error') !== null ||
+                                document.querySelector('.neterror') !== null;
+                            if (!isNetError) return false;
+                            var controls = document.querySelectorAll('button, a, input[type="button"]');
+                            for (var i = 0; i < controls.length; i++) {
+                                var text = (controls[i].innerText || controls[i].value || '').toLowerCase();
+                                if (text.indexOf('retry') !== -1 || text.indexOf('reload') !== -1 ||
+                                    text.indexOf('إعادة تحميل') !== -1 || text.indexOf('تحديث') !== -1) {
+                                    controls[i].click();
+                                    return true;
+                                }
+                            }
+                            return false;
+                        })();
+                    """.trimIndent()
+                    view.evaluateJavascript(autoReloadJs, null)
+                }
                 if (view != null && !url.isNullOrBlank()) {
                     val callbackUrl = url
                     val currentUrl = view.url.orEmpty()
@@ -1383,12 +1446,17 @@ class LegacyVoucherTestService : Service() {
                 }
             }
         }
+        // Use the real device viewport, matching the legacy service. A fixed
+        // 480x800 viewport changes CSS breakpoints and can hide/shift login fields.
+        val metrics = resources.displayMetrics
+        val viewportWidth = metrics.widthPixels.coerceAtLeast(1)
+        val viewportHeight = metrics.heightPixels.coerceAtLeast(1)
         view.visibility = View.VISIBLE
         view.measure(
-            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST)
+            View.MeasureSpec.makeMeasureSpec(viewportWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(viewportHeight, View.MeasureSpec.EXACTLY)
         )
-        view.layout(0, 0, 480, 800)
+        view.layout(0, 0, viewportWidth, viewportHeight)
         return view
     }
 
@@ -1447,29 +1515,70 @@ class LegacyVoucherTestService : Service() {
         screenshotJob?.cancel()
         screenshotJob = serviceScope.launch {
             while (isActive && !cancelled.get() && !aborted.get()) {
-                delay(config?.screenshotDelayMs ?: 2000L)
-                val view = currentPreviewWebView ?: webViews.firstOrNull() ?: continue
-                val bytes = withContext(Dispatchers.Main.immediate) {
-                    try {
-                        val width = 480
-                        val height = 800
-                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
-                        val canvas = Canvas(bitmap)
-                        view.measure(
-                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+                val view = currentPreviewWebView ?: webViews.firstOrNull()
+                if (view != null) {
+                    val bytes = capturePreviewFrame(view)
+                    if (!bytes.isNullOrEmpty()) {
+                        screenshotFrameSequence.incrementAndGet()
+                        publish(
+                            if (paused.get()) "paused" else if (isWifiConnected()) "running" else "waiting_wifi",
+                            screenshot = bytes
                         )
-                        view.layout(0, 0, width, height)
-                        view.draw(canvas)
-                        val output = ByteArrayOutputStream()
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 60, output)
-                        bitmap.recycle()
+                    }
+                }
+                delay(config?.screenshotDelayMs ?: 500L)
+            }
+        }
+    }
+
+    /**
+     * Captures the same off-screen WebView used by the legacy TestService. Drawing
+     * and layout access stay on Android's main thread; JPEG compression is moved
+     * off the UI thread so a 500 ms preview cadence does not stall the WebView.
+     */
+    private suspend fun capturePreviewFrame(view: WebView): ByteArray? {
+        val bitmap = withContext(Dispatchers.Main.immediate) {
+            try {
+                val sourceWidth = view.width
+                val sourceHeight = view.height
+                if (sourceWidth <= 0 || sourceHeight <= 0) return@withContext null
+
+                // Keep the legacy 360 px down-scaled portrait ratio instead of
+                // squeezing a tall phone viewport into a fixed 600 px image.
+                val targetWidth = 360
+                val scale = targetWidth.toFloat() / sourceWidth.toFloat()
+                val targetHeight = (sourceHeight * scale).toInt().coerceIn(1, 800)
+                val frame = Bitmap.createBitmap(
+                    targetWidth,
+                    targetHeight,
+                    Bitmap.Config.RGB_565
+                )
+                val canvas = Canvas(frame)
+                canvas.scale(scale, scale)
+                view.draw(canvas)
+                frame
+            } catch (error: Exception) {
+                LegacyLog.w("Could not capture the current WebView frame: ${error.message ?: "unknown"}")
+                null
+            }
+        } ?: return null
+
+        return try {
+            withContext(Dispatchers.IO) {
+                ByteArrayOutputStream(32 * 1024).use { output ->
+                    if (bitmap.compress(Bitmap.CompressFormat.JPEG, 52, output)) {
                         output.toByteArray()
-                    } catch (_: Exception) {
+                    } else {
                         null
                     }
                 }
-                publish(if (paused.get()) "paused" else if (isWifiConnected()) "running" else "waiting_wifi", screenshot = bytes)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                bitmap.recycle()
+            } catch (_: Exception) {
             }
         }
     }
@@ -1480,6 +1589,10 @@ class LegacyVoucherTestService : Service() {
         screenshot: ByteArray? = null
     ) {
         if (!message.isNullOrBlank()) lastMessage = message
+        if (screenshot != null) {
+            latestScreenshotBytes = screenshot
+            latestScreenshotCapturedAtMs = System.currentTimeMillis()
+        }
         finalState = status
         val snapshot = mapOf<String, Any?>(
             "sessionId" to (config?.sessionId ?: ""),
@@ -1491,7 +1604,9 @@ class LegacyVoucherTestService : Service() {
             "technical" to technical.get(),
             "currentCard" to (currentLabel ?: ""),
             "message" to (message ?: lastMessage ?: ""),
-            "screenshotBytes" to screenshot
+            "screenshotBytes" to (screenshot ?: latestScreenshotBytes),
+            "screenshotFrameSequence" to screenshotFrameSequence.get(),
+            "screenshotCapturedAtMs" to latestScreenshotCapturedAtMs
         )
         latestEvent = snapshot
         android.os.Handler(mainLooper).post {

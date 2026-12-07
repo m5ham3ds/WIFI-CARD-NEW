@@ -467,8 +467,8 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
               .clamp(2000, 15000)
               .toInt();
       final screenshotDelayMs =
-          engineInt('legacy_screenshot_delay_ms', 2000)
-              .clamp(1000, 5000)
+          engineInt('legacy_screenshot_delay_ms', 500)
+              .clamp(250, 5000)
               .toInt();
       // The legacy Home flow passes 1200ms only as a sentinel; the old
       // HomeViewModel converts it to zero. Preserve explicit saved values, but

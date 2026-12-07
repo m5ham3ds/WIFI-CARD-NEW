@@ -20,6 +20,8 @@ class LegacyTestProgress {
     required this.currentCard,
     required this.message,
     this.screenshot,
+    this.screenshotFrameSequence = 0,
+    this.screenshotCapturedAtMs = 0,
   });
 
   final String sessionId;
@@ -32,6 +34,8 @@ class LegacyTestProgress {
   final String currentCard;
   final String message;
   final Uint8List? screenshot;
+  final int screenshotFrameSequence;
+  final int screenshotCapturedAtMs;
 
   bool get active => const {
         'queued',
@@ -64,6 +68,10 @@ class LegacyTestProgress {
       currentCard: map['currentCard'] as String? ?? '',
       message: map['message'] as String? ?? '',
       screenshot: screenshot,
+      screenshotFrameSequence:
+          (map['screenshotFrameSequence'] as num?)?.toInt() ?? 0,
+      screenshotCapturedAtMs:
+          (map['screenshotCapturedAtMs'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -162,9 +170,17 @@ class LegacyVoucherTestEngine {
 
   void _handleNativeEvent(Object? event) {
     final incoming = LegacyTestProgress.fromPlatform(event);
+    // Reuse the last frame only for progress events from the same session.
+    // Never carry a previous router/session image into a fresh test run.
+    final sameSession = incoming.sessionId.isNotEmpty &&
+        incoming.sessionId == _snapshot.sessionId;
     _publish(
-      incoming.screenshot == null && _snapshot.screenshot != null
-          ? incoming.copyWith(screenshot: _snapshot.screenshot)
+      sameSession && incoming.screenshot == null && _snapshot.screenshot != null
+          ? incoming.copyWith(
+              screenshot: _snapshot.screenshot,
+              screenshotFrameSequence: _snapshot.screenshotFrameSequence,
+              screenshotCapturedAtMs: _snapshot.screenshotCapturedAtMs,
+            )
           : incoming,
     );
   }
@@ -233,7 +249,7 @@ class LegacyVoucherTestEngine {
       'interCardDelayMs': interCardDelayMs.clamp(0, 60000).toInt(),
       'pageLoadDelayMs': pageLoadDelayMs.clamp(1000, 10000).toInt(),
       'cardTestDelayMs': cardTestDelayMs.clamp(2000, 15000).toInt(),
-      'screenshotDelayMs': screenshotDelayMs.clamp(1000, 5000).toInt(),
+      'screenshotDelayMs': screenshotDelayMs.clamp(250, 5000).toInt(),
       'vibrateOnSuccess': vibrateOnSuccess,
       'soundOnSuccess': soundOnSuccess,
       'labels': notificationLabels,
@@ -251,23 +267,39 @@ class LegacyVoucherTestEngine {
         state: 'failed',
         message: 'تعذر تشغيل خدمة اختبار WebView في Android.',
       );
+      _publish(LegacyTestProgress(
+        sessionId: sessionId,
+        status: 'failed',
+        total: drafts.length,
+        completed: 0,
+        success: 0,
+        failure: 0,
+        technical: 0,
+        currentCard: '',
+        message: 'تعذر تشغيل خدمة اختبار WebView في Android.',
+      ));
       throw StateError('رفض Android بدء محرك الاختبار. تحقق من صلاحية الإشعارات وحاول مجدداً.');
     }
     await _repository.updateSessionState(
       sessionId: sessionId,
       state: 'running',
     );
-    _publish(LegacyTestProgress(
-      sessionId: sessionId,
-      status: 'running',
-      total: drafts.length,
-      completed: 0,
-      success: 0,
-      failure: 0,
-      technical: 0,
-      currentCard: '',
-      message: '',
-    ));
+    // ACTION_START already publishes the native service snapshot. Avoid
+    // overwriting an early WebView frame if it arrived before the method call
+    // acknowledgement was delivered back to Dart.
+    if (_snapshot.sessionId != sessionId) {
+      _publish(LegacyTestProgress(
+        sessionId: sessionId,
+        status: 'running',
+        total: drafts.length,
+        completed: 0,
+        success: 0,
+        failure: 0,
+        technical: 0,
+        currentCard: '',
+        message: '',
+      ));
+    }
   }
 
   String _normalizeStatus(String value) => switch (value) {
@@ -304,6 +336,8 @@ extension on LegacyTestProgress {
     String? status,
     String? message,
     Uint8List? screenshot,
+    int? screenshotFrameSequence,
+    int? screenshotCapturedAtMs,
   }) =>
       LegacyTestProgress(
         sessionId: sessionId,
@@ -316,5 +350,9 @@ extension on LegacyTestProgress {
         currentCard: currentCard,
         message: message ?? this.message,
         screenshot: screenshot ?? this.screenshot,
+        screenshotFrameSequence:
+            screenshotFrameSequence ?? this.screenshotFrameSequence,
+        screenshotCapturedAtMs:
+            screenshotCapturedAtMs ?? this.screenshotCapturedAtMs,
       );
 }

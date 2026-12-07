@@ -22,8 +22,8 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
     'legacy_worker_count': '1',
     'legacy_page_load_delay_ms': '2000',
     'legacy_card_test_delay_ms': '3000',
-    'legacy_screenshot_delay_ms': '2000',
-    'legacy_inter_card_delay_ms': '500',
+    'legacy_screenshot_delay_ms': '500',
+    'legacy_inter_card_delay_ms': '0',
     'legacy_vibrate_on_success': 'true',
     'legacy_sound_on_success': 'false',
   };
@@ -45,6 +45,17 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
       }
+      // The extra delay was not a user-selectable setting. Migrate only its
+      // previous application default so a card is not needlessly held back.
+      await txn.update(
+        'app_settings',
+        {
+          'setting_value': '0',
+          'updated_at': now,
+        },
+        where: "setting_key = ? AND setting_value = ?",
+        whereArgs: ['legacy_inter_card_delay_ms', '500'],
+      );
     });
   }
 

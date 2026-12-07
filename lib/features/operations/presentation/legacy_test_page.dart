@@ -182,7 +182,9 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                   border: Border.all(color: AppPalette.successDark.withAlpha(120)),
                                 ),
                                 child: Text(
-                                  'LIVE',
+                                  _progress.screenshotFrameSequence > 0
+                                      ? 'LIVE · ${_progress.screenshotFrameSequence}'
+                                      : 'LIVE',
                                   style: TextStyle(
                                     color: AppPalette.successDark,
                                     fontSize: 10,
@@ -201,11 +203,23 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
-                                        active ? Icons.public_rounded : Icons.web_asset_off_rounded,
-                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                        size: 42,
-                                      ),
+                                      if (active)
+                                        SizedBox(
+                                          width: 30,
+                                          height: 30,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            valueColor: AlwaysStoppedAnimation<Color>(
+                                              colors.primary,
+                                            ),
+                                          ),
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.web_asset_off_rounded,
+                                          color: colors.onSurfaceVariant,
+                                          size: 42,
+                                        ),
                                       const SizedBox(height: 10),
                                       Text(
                                         active ? strings.legacyTestPreviewWaiting : strings.legacyTestNoActiveSession,
@@ -218,16 +232,34 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                   ),
                                 ),
                               )
-                            : InteractiveViewer(
-                                minScale: 0.7,
-                                maxScale: 3,
-                                child: Center(
-                                  child: Image.memory(
-                                    image,
-                                    fit: BoxFit.contain,
-                                    gaplessPlayback: true,
-                                    errorBuilder: (_, __, ___) => Center(
-                                      child: Text(strings.legacyTestPreviewWaiting),
+                            : ClipRect(
+                                child: InteractiveViewer(
+                                  constrained: true,
+                                  minScale: 0.7,
+                                  maxScale: 3,
+                                  child: SizedBox.expand(
+                                    child: Image.memory(
+                                      image,
+                                      key: ValueKey<int>(
+                                        _progress.screenshotFrameSequence,
+                                      ),
+                                      fit: BoxFit.contain,
+                                      gaplessPlayback: true,
+                                      filterQuality: FilterQuality.low,
+                                      frameBuilder: (context, child, frame, synchronous) {
+                                        if (frame != null || synchronous) return child;
+                                        return Center(
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            valueColor: AlwaysStoppedAnimation<Color>(
+                                              colors.primary,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      errorBuilder: (_, __, ___) => Center(
+                                        child: Text(strings.legacyTestPreviewWaiting),
+                                      ),
                                     ),
                                   ),
                                 ),
