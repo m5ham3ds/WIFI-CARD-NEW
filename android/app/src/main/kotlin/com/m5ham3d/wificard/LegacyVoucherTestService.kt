@@ -80,6 +80,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Android-native port of the legacy captive-portal WebView engine.
@@ -127,8 +128,9 @@ class LegacyVoucherTestService : Service() {
 
     private data class SessionConfig(
         val sessionId: String,
+        val batchId: String,
+        val requestedCount: Int,
         val router: LegacyRouterProfile,
-        val cards: List<CardTask>,
         val preloadEnabled: Boolean,
         val requestedWorkers: Int,
         val interCardDelayMs: Long,
@@ -370,20 +372,10 @@ class LegacyVoucherTestService : Service() {
         }
         require(router.isActive) { "The selected router profile is inactive." }
 
-        val cardArray = root.getJSONArray("cards")
-        val draftArray = root.getJSONArray("draftIds")
-        require(cardArray.length() in 1..9999 && cardArray.length() == draftArray.length()) {
-            "The session must contain between 1 and 9999 card drafts with matching IDs."
-        }
-        val cards = (0 until cardArray.length()).map { index ->
-            CardTask(
-                index = index,
-                draftId = draftArray.getString(index),
-                code = cardArray.getString(index)
-            )
-        }
-        require(cards.all { it.draftId.isNotBlank() && it.code.isNotBlank() }) {
-            "The session contains an empty card or draft identifier."
+        val batchId = root.optString("batchId", "").trim()
+        val requestedCount = root.optInt("requestedCount", 0)
+        require(batchId.isNotBlank() && requestedCount in 1..9999) {
+            "The session requires a valid incremental batch and a count from 1 to 9999."
         }
         val labelsObject = root.optJSONObject("labels") ?: JSONObject()
         val labels = mapOf(
@@ -399,8 +391,9 @@ class LegacyVoucherTestService : Service() {
         )
         return SessionConfig(
             sessionId = root.getString("sessionId"),
+            batchId = batchId,
+            requestedCount = requestedCount,
             router = router,
-            cards = cards,
             preloadEnabled = root.optBoolean("preloadEnabled", false),
             requestedWorkers = root.optInt("workerCount", 1).coerceIn(1, 3),
             interCardDelayMs = root.optLong("interCardDelayMs", 500L).coerceAtLeast(0L),
@@ -433,36 +426,16 @@ class LegacyVoucherTestService : Service() {
                 return
             }
 
-            // The selected count is the number of ADDITIONAL preloaded pages.
-            // The primary/system WebView is always created separately above.
-            // Thus 1/2/3 additional pages produce 2/3/4 WebViews in total.
-            val additionalPages = if (session.preloadEnabled) {
-                session.requestedWorkers.coerceIn(1, 3)
-            } else {
-                0
-            }
-            val requestedPoolSize = 1 + additionalPages
-            val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
-                ?.isLowRamDevice == true
-            val devicePoolLimit = if (lowRam) 1 else 4
-            val boundedPoolSize = requestedPoolSize.coerceAtMost(devicePoolLimit)
-            // Motasem shares a stateful portal lease; mirror the original app and
-            // keep its lifecycle single-worker to prevent cross-WebView logout races.
-            val poolSize = if (strategy === MotasemTestStrategy) 1 else boundedPoolSize
-            if (poolSize < requestedPoolSize) {
-                LegacyLog.w(
-                    "Requested $requestedPoolSize WebViews, but the safe pool for this device/router is $poolSize."
-                )
+            // Lazy card generation is intentionally serial. The next draft is
+            // requested only after the previous result is stored and the portal
+            // login page has passed its reset/readiness barrier.
+            if (session.preloadEnabled || session.requestedWorkers > 1) {
+                LegacyLog.i("Incremental generation is sequential; using one active WebView to preserve result-before-next-card ordering.")
             }
 
-            // The primary WebView performs the one mandatory central preflight.
-            // Extra workers are created only after a verified login page exists.
             val primary = createWebView(session.router)
             webViews.add(primary)
             currentPreviewWebView = primary
-            // Match the legacy service: start capturing before the initial portal
-            // navigation/preflight so the user can see the router even while startup
-            // is waiting or fails.
             startScreenshotPump()
             if (!navigateAndWaitWithWifiRecovery(primary, session.router.getFullLoginUrl(), 15000L)) {
                 throw IllegalStateException("تعذر تحميل صفحة دخول الراوتر الأولية")
@@ -471,45 +444,52 @@ class LegacyVoucherTestService : Service() {
                 throw IllegalStateException("تعذر تأكيد تسجيل الخروج وجاهزية صفحة الدخول قبل بدء الاختبار")
             }
 
-            if (poolSize > 1) {
-                for (index in 1 until poolSize) {
-                    if (cancelled.get() || aborted.get()) break
-                    val webView = createWebView(session.router)
-                    webViews.add(webView)
-                    val loaded = navigateAndWaitWithWifiRecovery(webView, session.router.getFullLoginUrl(), 15000L)
-                    val ready = loaded && ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)
-                    if (!ready) {
-                        destroyWebView(webView)
-                        webViews.remove(webView)
-                        throw IllegalStateException(
-                            "تعذر تجهيز صفحة WebView الإضافية رقم $index؛ أوقفت الجلسة قبل حقن أي بطاقة بدلاً من تقليل عدد الصفحات بصمت."
-                        )
-                    }
-                }
-            }
-            if (webViews.isEmpty()) throw IllegalStateException("لم يتم تجهيز أي نافذة WebView صالحة.")
             publish("running")
-            val queue = Channel<CardTask>(Channel.UNLIMITED)
-            session.cards.forEach { queue.send(it) }
-            queue.close()
+            for (index in 0 until session.requestedCount) {
+                if (cancelled.get() || aborted.get()) break
+                if (!awaitRunnable()) break
 
-            coroutineScope {
-                val workers = webViews.mapIndexed { workerId, webView ->
-                    launch {
-                        for (task in queue) {
-                            if (cancelled.get() || aborted.get()) break
-                            processCard(task, workerId, webView, session, strategy)
-                        }
-                    }
+                val task = try {
+                    requestNextCard(session, index)
+                } catch (error: Exception) {
+                    val message = "تعذر إنشاء البطاقة التالية وحفظها قبل الاختبار: " +
+                        (error.message ?: error.javaClass.simpleName)
+                    errorMessage = message
+                    abortSession(message)
+                    null
                 }
-                workers.joinAll()
+
+                if (task == null) {
+                    if (!cancelled.get() && !aborted.get()) {
+                        val message = "لم يُرجع مولّد البطاقات بطاقة جديدة للجلسة رغم بقاء بطاقات مطلوبة."
+                        errorMessage = message
+                        abortSession(message)
+                    }
+                    break
+                }
+                if (task.index != index) {
+                    val message = "أعاد مولّد البطاقات بطاقة بترتيب غير متوقع؛ أُوقفت العملية لحماية النتائج."
+                    errorMessage = message
+                    abortSession(message)
+                    break
+                }
+
+                processCard(task, 0, primary, session, strategy)
+                if (cancelled.get() || aborted.get()) break
+                if (processed.get() != index + 1) {
+                    val message = "لم يتم تأكيد حفظ نتيجة البطاقة الحالية؛ لن يتم إنشاء البطاقة التالية."
+                    errorMessage = message
+                    abortSession(message)
+                    break
+                }
             }
 
             finalStatus = when {
                 aborted.get() -> "failed"
                 cancelled.get() -> "cancelled"
-                processed.get() == session.cards.size -> "completed"
-                else -> "partial"
+                processed.get() == session.requestedCount -> "completed"
+                processed.get() > 0 -> "partial"
+                else -> "failed"
             }
             if (finalStatus == "failed" && errorMessage == null) {
                 errorMessage = lastMessage ?: "تعذر استكمال حاجز جاهزية صفحة الراوتر."
@@ -595,7 +575,7 @@ class LegacyVoucherTestService : Service() {
             // preceding card could not influence this card's result classification.
             capturedAlerts.remove(webView)
             currentPreviewWebView = webView
-            currentLabel = "Card " + (task.index + 1) + " / " + session.cards.size
+            currentLabel = "Card " + (task.index + 1) + " / " + session.requestedCount
             currentCardCode = task.code
             publish("running")
             updateNotification("running")
@@ -889,6 +869,66 @@ class LegacyVoucherTestService : Service() {
         } finally {
             successBarrier.set(false)
             globalRelogging.set(false)
+        }
+    }
+
+    private suspend fun requestNextCard(
+        session: SessionConfig,
+        index: Int
+    ): CardTask? {
+        val channel = callbackChannel
+            ?: throw IllegalStateException("Flutter card generator callback is unavailable.")
+        return withTimeout(30_000L) {
+            suspendCancellableCoroutine { continuation ->
+                try {
+                    channel.invokeMethod(
+                        "nextCard",
+                        mapOf(
+                            "sessionId" to session.sessionId,
+                            "batchId" to session.batchId,
+                            "index" to index
+                        ),
+                        object : MethodChannel.Result {
+                            override fun success(result: Any?) {
+                                if (!continuation.isActive) return
+                                if (result == null) {
+                                    continuation.resume(null)
+                                    return
+                                }
+                                val values = result as? Map<*, *>
+                                val cardIndex = (values?.get("index") as? Number)?.toInt()
+                                val draftId = values?.get("draftId") as? String
+                                val code = values?.get("code") as? String
+                                if (cardIndex == null || draftId.isNullOrBlank() || code.isNullOrBlank()) {
+                                    continuation.resumeWithException(
+                                        IllegalStateException("Flutter returned an incomplete card draft.")
+                                    )
+                                } else {
+                                    continuation.resume(CardTask(cardIndex, draftId, code))
+                                }
+                            }
+
+                            override fun error(code: String, message: String?, details: Any?) {
+                                if (continuation.isActive) {
+                                    continuation.resumeWithException(
+                                        IllegalStateException(message ?: code)
+                                    )
+                                }
+                            }
+
+                            override fun notImplemented() {
+                                if (continuation.isActive) {
+                                    continuation.resumeWithException(
+                                        IllegalStateException("The incremental card generator is not implemented.")
+                                    )
+                                }
+                            }
+                        }
+                    )
+                } catch (error: Exception) {
+                    if (continuation.isActive) continuation.resumeWithException(error)
+                }
+            }
         }
     }
 
@@ -1782,7 +1822,7 @@ class LegacyVoucherTestService : Service() {
         val snapshot = mapOf<String, Any?>(
             "sessionId" to (config?.sessionId ?: ""),
             "status" to status,
-            "total" to (config?.cards?.size ?: 0),
+            "total" to (config?.requestedCount ?: 0),
             "completed" to processed.get(),
             "success" to successes.get(),
             "failure" to failures.get(),
@@ -1851,7 +1891,7 @@ class LegacyVoucherTestService : Service() {
 
     private fun buildNotification(state: String): Notification {
         val session = config
-        val selectedCount = session?.cards?.size ?: 0
+        val selectedCount = session?.requestedCount ?: 0
         val completedCount = processed.get().coerceIn(0, selectedCount)
         val successCount = successes.get()
         val failureCount = failures.get()

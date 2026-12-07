@@ -26,6 +26,9 @@ import java.io.FileOutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * Standalone Android recovery screen. This Activity runs in :crash and never
@@ -77,6 +80,9 @@ class CrashRecoveryActivity : Activity() {
         )
         super.onCreate(savedInstanceState)
 
+        // Native equivalent of SafeArea: keep this Flutter-free Activity clear of
+        // status bars, navigation bars, and display cutouts on every phone size.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = if (dark) Color.rgb(6, 7, 11) else Color.rgb(241, 245, 249)
         window.navigationBarColor = if (dark) Color.rgb(6, 7, 11) else Color.rgb(241, 245, 249)
         if (!dark) {
@@ -149,8 +155,22 @@ class CrashRecoveryActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pageBackground)
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(0, 0, 0, 0)
             clipToPadding = false
+        }
+        val pagePadding = dp(16)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val safeInsets = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(
+                pagePadding + safeInsets.left,
+                pagePadding + safeInsets.top,
+                pagePadding + safeInsets.right,
+                pagePadding + safeInsets.bottom
+            )
+            insets
         }
 
         // Mirrors the legacy CrashScreenCompose summary card and its spacing.
@@ -308,6 +328,7 @@ class CrashRecoveryActivity : Activity() {
         root.addView(actions, matchWidth())
 
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun exceptionSummary(): Pair<String, String> {
