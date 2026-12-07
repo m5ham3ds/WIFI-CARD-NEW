@@ -119,6 +119,29 @@ object InjectionManager {
         return js
     }
 
+    fun buildClearStaleMessagesJs(): String = """
+        (function() {
+            try {
+                var nodes = document.querySelectorAll(
+                    '.alert, .alert-danger, .alert-error, .alert-back, .alert1, .alert2, .alert3, #danger, #error, .error-message, .error-msg, [role="alert"]'
+                );
+                for (var i = 0; i < nodes.length; i++) {
+                    nodes[i].textContent = '';
+                    nodes[i].style.display = 'none';
+                    nodes[i].setAttribute('aria-hidden', 'true');
+                }
+                return 'cleared';
+            } catch (e) { return 'cleanup_failed'; }
+        })();
+        """.trimIndent()
+
+    fun buildVisibleBodyTextJs(): String = """
+        (function() {
+            try { return document.body ? (document.body.innerText || '') : ''; }
+            catch (e) { return ''; }
+        })();
+        """.trimIndent()
+
     fun buildLogoutJs(logoutSel: String): String {
         val lSelJson = quote(logoutSel)
         return """
@@ -175,70 +198,101 @@ object InjectionManager {
         """.trimIndent()
     }
 
-    fun buildCheckResultJs(successInd: String, failureInd: String, loginSel: String, logoutSel: String): String {
-        val successIndJson = quote(successInd)
-        val failureIndJson = quote(failureInd)
+    fun buildCheckResultJs(
+        successInd: String,
+        failureInd: String,
+        loginSel: String,
+        logoutSel: String,
+        baselineBodyText: String = ""
+    ): String {
+        val successIndJson = quote(successInd.lowercase())
+        val failureIndJson = quote(failureInd.lowercase())
+        val loginSelJson = quote(loginSel)
+        val logoutSelJson = quote(logoutSel)
+        val baselineTextJson = quote(baselineBodyText.lowercase())
 
         return """
         (function() {
             try {
-                var html = document.documentElement.innerHTML.toLowerCase();
-                var bodyText = (document.body.innerText || '').toLowerCase();
-                var title = document.title.toLowerCase();
-                var safeSuccess = $successIndJson.toLowerCase();
-                var safeFailure = $failureIndJson.toLowerCase();
+                var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+                var title = (document.title || '').toLowerCase();
+                var baselineText = $baselineTextJson;
+                var safeSuccess = $successIndJson;
+                var safeFailure = $failureIndJson;
+                var loginSelector = $loginSelJson;
+                var logoutSelector = $logoutSelJson;
 
-                // 0. Primary Success Condition: Specific "cannot use card on two devices" notification
-                if (bodyText.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                    bodyText.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                    bodyText.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                    bodyText.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                    html.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                    html.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                    html.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                    html.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                    ((bodyText.indexOf('لا يمكن') !== -1 || html.indexOf('لا يمكن') !== -1) && 
-                     (bodyText.indexOf('جهازين') !== -1 || html.indexOf('جهازين') !== -1) && 
-                     (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1 || html.indexOf('بطاق') !== -1 || html.indexOf('كرت') !== -1))) {
+                function isNewPhrase(phrase) {
+                    if (!phrase) return false;
+                    var value = String(phrase).toLowerCase();
+                    return bodyText.indexOf(value) !== -1 && baselineText.indexOf(value) === -1;
+                }
+                function isVisible(node) {
+                    if (!node) return false;
+                    var style = window.getComputedStyle(node);
+                    return style.display !== 'none' && style.visibility !== 'hidden' &&
+                        node.getClientRects().length > 0;
+                }
+                function hasLoginForm() {
+                    var selectors = [];
+                    if (loginSelector) selectors.push(loginSelector);
+                    selectors.push('input[name="username"]:not([type="hidden"])', '#username', '#uname',
+                        'input[type="text"]:not([type="hidden"])');
+                    for (var s = 0; s < selectors.length; s++) {
+                        try {
+                            var nodes = document.querySelectorAll(selectors[s]);
+                            for (var n = 0; n < nodes.length; n++) if (isVisible(nodes[n])) return true;
+                        } catch (e) {}
+                    }
+                    return false;
+                }
+
+                var loginVisible = hasLoginForm();
+                var twoDevicePhrases = [
+                    'لا يمكن استعمال البطاقة في جهازين',
+                    'لا يمكن استخدام البطاقة في جهازين',
+                    'لا يمكن استعمال الكرت في جهازين',
+                    'لا يمكن استخدام الكرت في جهازين',
+                    'لا يمكن استعمال هذا الكرت في جهازين',
+                    'لا يمكن استخدام هذه البطاقة في جهازين'
+                ];
+                if (twoDevicePhrases.some(isNewPhrase) ||
+                    (isNewPhrase('لا يمكن') && bodyText.indexOf('جهازين') !== -1 &&
+                     (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1))) {
                     return 'success_two_devices';
                 }
 
-                // 1. Explicit Failure Indicators
-                if (safeFailure !== '' && html.indexOf(safeFailure) !== -1) return 'failure';
-                if (bodyText.indexOf('already authorizing') !== -1 || html.indexOf('already authorizing') !== -1) {
-                    return 'authorizing';
-                }
-                if (bodyText.indexOf('خطأ') !== -1 || bodyText.indexOf('فشل') !== -1 || bodyText.indexOf('غير صحيح') !== -1 || bodyText.indexOf('invalid') !== -1 || bodyText.indexOf('incorrect') !== -1 || bodyText.indexOf('not found') !== -1 || bodyText.indexOf('منتهي') !== -1) {
-                    return 'failure';
-                }
+                // Only new visible response text can reject the active card. Never scan raw HTML.
+                if (isNewPhrase(safeFailure)) return 'failure';
+                var failureKeywords = ['خطأ','فشل','غير صحيح','غير صالح','invalid',
+                    'incorrect','not found','expired','منتهي','نفذ الرصيد','رفض'];
+                if (failureKeywords.some(isNewPhrase)) return 'failure';
 
-                // 2. Explicit Success Indicators
-                if (safeSuccess !== '' && safeSuccess !== 'null' && html.indexOf(safeSuccess) !== -1) {
-                   return 'success';
-                }
+                if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
+                    isNewPhrase('يرجى الانتظار')) return 'authorizing';
+                if (isNewPhrase(safeSuccess)) return 'success';
 
-                // Router-specific verified success pages from real captive portals
-                if (title.indexOf('mikroticket status') !== -1 || html.indexOf('mikroticket status') !== -1) return 'success';
-                if (document.getElementById('mForm') || document.getElementById('infoTable')) return 'success';
-                if (document.getElementById('card') || document.getElementById('battery')) return 'success';
-                if (document.getElementById('timeLeft') && (document.querySelector('.section.username') || bodyText.indexOf('المتبقي من الوقت') !== -1)) return 'success';
-                if (bodyText.indexOf('تفاصيل الأستخدام') !== -1 && bodyText.indexOf('الوقت المتبقي') !== -1) return 'success';
-
-                // Fallback strict success checks
-                var hasLogout = (html.indexOf('logout') !== -1 || html.indexOf('تسجيل الخروج') !== -1 || html.indexOf('خروج') !== -1);
-                var hasSuccessText = (bodyText.indexOf('الوقت المتبقي') !== -1 || bodyText.indexOf('الميغبايت') !== -1 || bodyText.indexOf('الرصيد المتبقي') !== -1 || bodyText.indexOf('المتبقي') !== -1 || bodyText.indexOf('عنوان ip') !== -1 || bodyText.indexOf('وقت الاتصال') !== -1);
-
-                if (hasLogout && hasSuccessText) {
-                    return 'success';
+                if (!loginVisible) {
+                    if (title.indexOf('mikroticket status') !== -1) return 'success';
+                    var statusNodes = [
+                        document.getElementById('mForm'), document.getElementById('infoTable'),
+                        document.getElementById('card'), document.getElementById('battery'),
+                        document.getElementById('timeLeft')
+                    ];
+                    if (statusNodes.some(isVisible)) return 'success';
+                    var logoutNode = null;
+                    try { logoutNode = logoutSelector ? document.querySelector(logoutSelector) : null; } catch (e) {}
+                    var hasLogout = isVisible(logoutNode) || bodyText.indexOf('logout') !== -1 ||
+                        bodyText.indexOf('تسجيل الخروج') !== -1;
+                    var usage = ['الوقت المتبقي','الميغبايت','الرصيد المتبقي','المتبقي','عنوان ip','وقت الاتصال'];
+                    if (hasLogout && usage.some(isNewPhrase)) return 'success';
                 }
 
-                // 3. Intermediate logic check (Redirect page)
-                if (html.indexOf('سيتم الآن تحويلك') !== -1 || html.indexOf('redirect') !== -1 || html.indexOf('please wait') !== -1) {
-                    return 'redirecting';
-                }
-
+                if (isNewPhrase('سيتم الآن تحويلك') || isNewPhrase('سيتم الان تحويلك') ||
+                    isNewPhrase('تحويلك إلى الموقع المطلوب') || isNewPhrase('تحويلك الى الموقع المطلوب') ||
+                    document.querySelector('meta[http-equiv="refresh" i]')) return 'redirecting';
                 return 'unknown';
-            } catch(e) { return 'error:' + e.message; }
+            } catch (e) { return 'error:' + e.message; }
         })();
         """.trimIndent()
     }
