@@ -29,6 +29,7 @@ class AppController extends ChangeNotifier {
 
     _themeMode = switch (stored['theme_mode']) {
       'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
       'system' => ThemeMode.system,
       _ => ThemeMode.system,
     };

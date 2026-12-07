@@ -375,12 +375,12 @@ class _HistoryPageState extends State<HistoryPage> {
 }
 
 class _HistorySessionListItem {
-  const _HistorySessionListItem.portal(LegacyTestSessionRecord session)
+  _HistorySessionListItem.portal(LegacyTestSessionRecord session)
       : portalSession = session,
         apiSession = null,
         createdAt = session.createdAt;
 
-  const _HistorySessionListItem.api(VerificationSession session)
+  _HistorySessionListItem.api(VerificationSession session)
       : portalSession = null,
         apiSession = session,
         createdAt = session.createdAt;
