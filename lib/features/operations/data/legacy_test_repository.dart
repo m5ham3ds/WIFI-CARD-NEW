@@ -117,7 +117,8 @@ class LegacyTestResultRecord {
 }
 
 /// Persists WebView test sessions and acknowledged per-card outcomes.
-/// Plaintext voucher codes never enter this repository.
+/// Codes remain encrypted in SQLite and are decrypted only when a caller
+/// explicitly requests result details for on-screen display.
 class LegacyTestRepository {
   LegacyTestRepository(
     this._database, {

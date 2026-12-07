@@ -215,10 +215,41 @@ class LegacyVoucherTestService : Service() {
                 updateNotification(if (isWifiConnected()) "running" else "waiting_wifi")
             }
             ACTION_CANCEL -> {
-                cancelled.set(true)
                 paused.set(false)
-                publish("cancelling")
-                updateNotification("cancelling")
+                if (runJob?.isActive == true) {
+                    cancelled.set(true)
+                    LegacyLog.i("Cancellation requested from the foreground notification.")
+                    publish("cancelling")
+                    updateNotification("cancelling")
+                } else {
+                    // A notification PendingIntent can outlive its service run.
+                    // Never leave a stale "cancelling" notification or a service
+                    // instance with no coroutine capable of completing cleanup.
+                    val terminalStatus = when (finalState) {
+                        "completed", "partial", "failed", "cancelled" -> finalState
+                        else -> "cancelled"
+                    }
+                    val message = if (terminalStatus == "cancelled") {
+                        "تم إلغاء جلسة الاختبار بعد توقف عامل الخدمة."
+                    } else {
+                        lastMessage
+                    }
+                    if (config != null) {
+                        publish(terminalStatus, message)
+                        updateNotification(terminalStatus)
+                        serviceScope.launch {
+                            notifyDartState(terminalStatus, message)
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf(startId)
+                        }
+                    } else {
+                        val manager = getSystemService(Context.NOTIFICATION_SERVICE)
+                            as? NotificationManager
+                        manager?.cancel(NOTIFICATION_ID)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf(startId)
+                    }
+                }
             }
             ACTION_START -> {
                 val requestId = intent.getStringExtra(EXTRA_START_REQUEST_ID)
