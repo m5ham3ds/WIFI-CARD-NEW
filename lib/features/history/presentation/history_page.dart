@@ -31,7 +31,6 @@ class _HistoryPageState extends State<HistoryPage> {
   List<RouterProfile> _routers = const [];
   bool _loading = true;
   bool _failed = false;
-  String _type = 'all';
   String _router = 'all';
   String _query = '';
 
@@ -87,23 +86,21 @@ class _HistoryPageState extends State<HistoryPage> {
   List<_HistorySessionRow> get _visible {
     final q = _query.trim().toLowerCase();
     final rows = <_HistorySessionRow>[
-      if (_type != 'api')
-        ..._portalSessions
-            .where((s) => _router == 'all' || s.routerProfileId == _router)
-            .where((s) => q.isEmpty ||
-                s.id.toLowerCase().contains(q) ||
-                s.routerName.toLowerCase().contains(q) ||
-                s.status.toLowerCase().contains(q) ||
-                s.message.toLowerCase().contains(q))
-            .map(_HistorySessionRow.portal),
-      if (_type != 'portal')
-        ..._apiSessions
-            .where((s) => _router == 'all' || s.routerProfileId == _router)
-            .where((s) => q.isEmpty ||
-                s.id.toLowerCase().contains(q) ||
-                s.verifierId.toLowerCase().contains(q) ||
-                _routerName(s.routerProfileId).toLowerCase().contains(q))
-            .map(_HistorySessionRow.api),
+      ..._portalSessions
+          .where((s) => _router == 'all' || s.routerProfileId == _router)
+          .where((s) => q.isEmpty ||
+              s.id.toLowerCase().contains(q) ||
+              s.routerName.toLowerCase().contains(q) ||
+              s.status.toLowerCase().contains(q) ||
+              s.message.toLowerCase().contains(q))
+          .map(_HistorySessionRow.portal),
+      ..._apiSessions
+          .where((s) => _router == 'all' || s.routerProfileId == _router)
+          .where((s) => q.isEmpty ||
+              s.id.toLowerCase().contains(q) ||
+              s.verifierId.toLowerCase().contains(q) ||
+              _routerName(s.routerProfileId).toLowerCase().contains(q))
+          .map(_HistorySessionRow.api),
     ];
     rows.sort((a, b) => b.date.compareTo(a.date));
     return rows;
@@ -145,15 +142,16 @@ class _HistoryPageState extends State<HistoryPage> {
             )),
       ],
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 154, minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: c.surface,
           border: Border.all(color: c.outlineVariant),
           borderRadius: BorderRadius.circular(13),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: MainAxisSize.max,
           children: [
             Icon(Icons.router_outlined, size: 17, color: c.primary),
             const SizedBox(width: 7),
@@ -189,26 +187,10 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
               ),
             ),
-            const SizedBox(height: 9),
-            Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _TypeChoice(label: s.historyAllSessionTypes, selected: _type == 'all', onTap: () => setState(() => _type = 'all')),
-                        const SizedBox(width: 6),
-                        _TypeChoice(label: s.historyPortalSessions, selected: _type == 'portal', onTap: () => setState(() => _type = 'portal')),
-                        const SizedBox(width: 6),
-                        _TypeChoice(label: s.historyApiSessions, selected: _type == 'api', onTap: () => setState(() => _type = 'api')),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _routerPicker(s),
-              ],
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: _routerPicker(s),
             ),
           ],
         ),
@@ -328,26 +310,6 @@ class _RouterMenuLabel extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
       ],
-    );
-  }
-}
-
-class _TypeChoice extends StatelessWidget {
-  const _TypeChoice({required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      showCheckmark: false,
-      labelStyle: TextStyle(fontSize: 11, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? c.onPrimaryContainer : c.onSurfaceVariant),
-      side: BorderSide(color: selected ? c.primary.withAlpha(130) : c.outlineVariant),
     );
   }
 }
