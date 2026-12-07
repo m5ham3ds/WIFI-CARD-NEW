@@ -541,6 +541,10 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       );
     } catch (error) {
       if (sessionId != null) {
+        widget.legacyTestEngine.markFailed(
+          sessionId: sessionId,
+          message: error.toString(),
+        );
         try {
           await widget.legacyTestRepository.updateSessionState(
             sessionId: sessionId,
@@ -549,7 +553,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           );
         } catch (_) {}
       }
-      if (mounted && !_runtime.active) {
+      if (mounted) {
         _showMessage(
           error is StateError || error is FormatException
               ? error.toString().replaceFirst('Bad state: ', '')

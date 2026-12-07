@@ -277,6 +277,29 @@ class LegacyVoucherTestEngine {
     ));
   }
 
+  void markFailed({
+    required String sessionId,
+    required String message,
+  }) {
+    if (_snapshot.sessionId != sessionId || _snapshot.status != 'starting') {
+      return;
+    }
+    _publish(LegacyTestProgress(
+      sessionId: sessionId,
+      status: 'failed',
+      total: _snapshot.total,
+      completed: _snapshot.completed,
+      success: _snapshot.success,
+      failure: _snapshot.failure,
+      technical: _snapshot.technical,
+      currentCard: _snapshot.currentCard,
+      message: message,
+      screenshot: _snapshot.screenshot,
+      screenshotFrameSequence: _snapshot.screenshotFrameSequence,
+      screenshotCapturedAtMs: _snapshot.screenshotCapturedAtMs,
+    ));
+  }
+
   Future<void> start({
     required String sessionId,
     required String batchId,
