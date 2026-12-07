@@ -269,7 +269,7 @@ object GenericTestStrategy : RouterTestStrategy {
                 val injectResult = evaluateJsSafely(js)
                 LegacyLog.d("[Generic] Injection result: $injectResult")
 
-                if (!(injectResult == "injected_dologin" || injectResult == "injected_clicked" || injectResult == "injected_sendin" || injectResult == "injected_form" || injectResult == "injected")) {
+                if (!(injectResult == "injected_dologin" || injectResult == "injected_clicked" || injectResult == "injected_sendin" || injectResult == "injected_form")) {
                     val duration = SystemClock.elapsedRealtime() - startTime
                     LegacyLog.e("[Generic] Submission was not positively confirmed; result observation will not start. result=$injectResult")
                     return@withContext CardTestOutcome.engineError(
