@@ -268,6 +268,13 @@ object BelloTestStrategy : RouterTestStrategy {
                     )
                 }
 
+                // Clear old feedback and snapshot visible login text for this exact card attempt.
+                evaluateJsSafely(InjectionManager.buildClearStaleMessagesJs())
+                val baselineBodyText = evaluateJsSafely(
+                    InjectionManager.buildVisibleBodyTextJs()
+                ).lowercase()
+                val baselineTextJson = InjectionManager.quote(baselineBodyText)
+
                 val safeCard = JSONObject.quote(card).removeSurrounding("\"").replace("'", "\\'")
                 val safePassword = if (router.passwordEnabled) JSONObject.quote(router.getEffectivePassword()).removeSurrounding("\"").replace("'", "\\'") else ""
 
@@ -348,36 +355,37 @@ object BelloTestStrategy : RouterTestStrategy {
 
                 val checkJs = """
                 (function() {
-                    var html = document.documentElement.innerHTML.toLowerCase();
-                    var bodyText = (document.body.innerText || '').toLowerCase();
-
-                    // 0. Primary Success Condition: Specific "cannot use card on two devices" notification
-                    if (bodyText.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                        bodyText.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                        bodyText.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                        bodyText.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استعمال البطاقة في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استخدام البطاقة في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استعمال الكرت في جهازين') !== -1 ||
-                        html.indexOf('لا يمكن استخدام الكرت في جهازين') !== -1 ||
-                        ((bodyText.indexOf('لا يمكن') !== -1 || html.indexOf('لا يمكن') !== -1) && 
-                         (bodyText.indexOf('جهازين') !== -1 || html.indexOf('جهازين') !== -1) && 
-                         (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1 || html.indexOf('بطاق') !== -1 || html.indexOf('كرت') !== -1))) {
-                        return 'success_two_devices';
+                    var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
+                    var baselineText = $baselineTextJson;
+                    function isNewPhrase(value) {
+                        value = String(value || '').toLowerCase();
+                        return value.length > 0 && bodyText.indexOf(value) !== -1 && baselineText.indexOf(value) === -1;
                     }
-
-                    // Bello Status indicators
-                    if (document.getElementById('card') || document.getElementById('battery') || document.getElementById('timeLeft')) return 'success';
-                    if (html.indexOf('bello.com/logout') !== -1 || document.querySelector('form[action*="logout"]')) return 'success';
-                    if (bodyText.indexOf('تفاصيل الحساب') !== -1 || bodyText.indexOf('المتبقي من الرصيد') !== -1 || bodyText.indexOf('المتبقي من الوقت') !== -1) return 'success';
-                    if (html.indexOf('تسجيل الخروج') !== -1 && html.indexOf('تسجيل الدخول') === -1) return 'success';
-
-                    // Authorizing state
-                    if (bodyText.indexOf('already authorizing') !== -1 || html.indexOf('already authorizing') !== -1) return 'authorizing';
-
-                    // Failure state
-                    if (bodyText.indexOf('خطأ') !== -1 || bodyText.indexOf('فشل') !== -1 || bodyText.indexOf('غير صحيح') !== -1 || bodyText.indexOf('invalid') !== -1 || bodyText.indexOf('not found') !== -1 || bodyText.indexOf('منتهي') !== -1 || bodyText.indexOf('نفذ الرصيد') !== -1 || bodyText.indexOf('incorrect') !== -1 || bodyText.indexOf('expired') !== -1 || (bodyText.indexOf('لا يمكن') !== -1 && bodyText.indexOf('جهازين') === -1)) return 'failure';
-
+                    function isVisible(node) {
+                        if (!node) return false;
+                        var style = window.getComputedStyle(node);
+                        return style.display !== 'none' && style.visibility !== 'hidden' && node.getClientRects().length > 0;
+                    }
+                    var loginField = document.querySelector('#uname, #username, form[name="login"] input[name="username"]:not([type="hidden"]), input[name="username"]:not([type="hidden"])');
+                    var hasLoginForm = isVisible(loginField);
+                    var twoDevicePhrases = ['لا يمكن استعمال البطاقة في جهازين','لا يمكن استخدام البطاقة في جهازين','لا يمكن استعمال الكرت في جهازين','لا يمكن استخدام الكرت في جهازين'];
+                    if (twoDevicePhrases.some(isNewPhrase) ||
+                        (isNewPhrase('لا يمكن') && bodyText.indexOf('جهازين') !== -1 &&
+                         (bodyText.indexOf('بطاق') !== -1 || bodyText.indexOf('كرت') !== -1))) return 'success_two_devices';
+                    if (!hasLoginForm) {
+                        var statusNodes = [document.getElementById('card'),document.getElementById('battery'),document.getElementById('timeLeft')];
+                        if (statusNodes.some(isVisible)) return 'success';
+                        var logoutNode = document.querySelector('form[action*="logout"], a[href*="logout"]');
+                        if (isVisible(logoutNode)) return 'success';
+                        if (isNewPhrase('تفاصيل الحساب') || isNewPhrase('المتبقي من الرصيد') ||
+                            isNewPhrase('المتبقي من الوقت')) return 'success';
+                        if (isNewPhrase('تسجيل الخروج') && bodyText.indexOf('تسجيل الدخول') === -1) return 'success';
+                    }
+                    if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
+                        isNewPhrase('يرجى الانتظار')) return 'authorizing';
+                    var failures = ['خطأ','فشل','غير صحيح','غير صالح','invalid','not found','منتهي','نفذ الرصيد','incorrect','expired','لا يمكن'];
+                    if (failures.some(isNewPhrase) &&
+                        !(bodyText.indexOf('جهازين') !== -1 && isNewPhrase('لا يمكن'))) return 'failure';
                     return 'unknown';
                 })();
                 """.trimIndent()
@@ -399,6 +407,10 @@ object BelloTestStrategy : RouterTestStrategy {
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         resultStr = "success_two_devices"
                         onCardSuccessDetected?.invoke()
+                        break
+                    }
+                    if (ResultChecker.isFailure("", alertText, router)) {
+                        resultStr = "failure"
                         break
                     }
 
