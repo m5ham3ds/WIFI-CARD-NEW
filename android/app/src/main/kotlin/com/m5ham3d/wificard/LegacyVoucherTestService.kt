@@ -426,11 +426,25 @@ class LegacyVoucherTestService : Service() {
                 return
             }
 
-            // Lazy card generation is intentionally serial. The next draft is
-            // requested only after the previous result is stored and the portal
-            // login page has passed its reset/readiness barrier.
-            if (session.preloadEnabled || session.requestedWorkers > 1) {
-                LegacyLog.i("Incremental generation is sequential; using one active WebView to preserve result-before-next-card ordering.")
+            // Preserve the original preloading feature: the selected number is
+            // the number of ADDITIONAL WebViews, alongside the primary WebView.
+            // Low-memory devices and the Motasem portal retain their safe
+            // single-WebView limit.
+            val additionalPages = if (session.preloadEnabled) {
+                session.requestedWorkers.coerceIn(1, 3)
+            } else {
+                0
+            }
+            val requestedPoolSize = 1 + additionalPages
+            val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.isLowRamDevice == true
+            val devicePoolLimit = if (lowRam) 1 else 4
+            val boundedPoolSize = requestedPoolSize.coerceAtMost(devicePoolLimit)
+            val poolSize = if (strategy === MotasemTestStrategy) 1 else boundedPoolSize
+            if (poolSize < requestedPoolSize) {
+                LegacyLog.w(
+                    "Requested $requestedPoolSize WebViews, but the safe pool for this device/router is $poolSize."
+                )
             }
 
             val primary = createWebView(session.router)
@@ -444,44 +458,113 @@ class LegacyVoucherTestService : Service() {
                 throw IllegalStateException("تعذر تأكيد تسجيل الخروج وجاهزية صفحة الدخول قبل بدء الاختبار")
             }
 
+            // Match the original preloading behavior: create and prepare every
+            // additional WebView before assigning one card to each live page.
+            if (poolSize > 1) {
+                for (index in 1 until poolSize) {
+                    if (cancelled.get() || aborted.get()) break
+                    if (!awaitRunnable()) break
+                    val webView = createWebView(session.router)
+                    webViews.add(webView)
+                    val loaded = navigateAndWaitWithWifiRecovery(
+                        webView,
+                        session.router.getFullLoginUrl(),
+                        15000L
+                    )
+                    val ready = loaded &&
+                        ensureFreshLoginPageWithWifiRecovery(webView, session.router, strategy)
+                    if (!ready) {
+                        destroyWebView(webView)
+                        webViews.remove(webView)
+                        throw IllegalStateException(
+                            "تعذر تجهيز صفحة WebView الإضافية رقم $index؛ أوقفت الجلسة قبل توزيع البطاقات عليها."
+                        )
+                    }
+                }
+            }
+            if (webViews.isEmpty()) {
+                throw IllegalStateException("لم يتم تجهيز أي نافذة WebView صالحة.")
+            }
+
             publish("running")
-            for (index in 0 until session.requestedCount) {
-                if (cancelled.get() || aborted.get()) break
+            var nextCardIndex = 0
+            while (nextCardIndex < session.requestedCount &&
+                !cancelled.get() && !aborted.get()
+            ) {
                 if (!awaitRunnable()) break
 
-                val task = try {
-                    requestNextCard(session, index)
-                } catch (error: Exception) {
-                    val message = "تعذر إنشاء البطاقة التالية وحفظها قبل الاختبار: " +
-                        (error.message ?: error.javaClass.simpleName)
-                    errorMessage = message
-                    abortSession(message)
-                    null
-                }
-
-                if (task == null) {
-                    if (!cancelled.get() && !aborted.get()) {
-                        val message = "لم يُرجع مولّد البطاقات بطاقة جديدة للجلسة رغم بقاء بطاقات مطلوبة."
+                // Generate only one wave per active WebView. The final wave may
+                // contain fewer cards when the requested total is not divisible
+                // by the actual pool size.
+                val waveSize = minOf(
+                    webViews.size,
+                    session.requestedCount - nextCardIndex
+                )
+                val wave = ArrayList<CardTask>(waveSize)
+                for (offset in 0 until waveSize) {
+                    if (cancelled.get() || aborted.get()) break
+                    val expectedIndex = nextCardIndex + offset
+                    val task = try {
+                        requestNextCard(session, expectedIndex)
+                    } catch (error: Exception) {
+                        val message = "تعذر إنشاء مجموعة البطاقات الحالية وحفظها: " +
+                            (error.message ?: error.javaClass.simpleName)
                         errorMessage = message
                         abortSession(message)
+                        null
                     }
-                    break
+
+                    if (task == null) {
+                        if (!cancelled.get() && !aborted.get()) {
+                            val message = "لم يُرجع مولّد البطاقات بطاقة للصفحة رقم ${offset + 1}."
+                            errorMessage = message
+                            abortSession(message)
+                        }
+                        break
+                    }
+                    if (task.index != expectedIndex) {
+                        val message = "أعاد مولّد البطاقات ترتيباً غير متوقع؛ أوقفت الجلسة لحماية النتائج."
+                        errorMessage = message
+                        abortSession(message)
+                        break
+                    }
+                    wave.add(task)
                 }
-                if (task.index != index) {
-                    val message = "أعاد مولّد البطاقات بطاقة بترتيب غير متوقع؛ أُوقفت العملية لحماية النتائج."
+
+                // Never inject a partial wave into the portal.
+                if (wave.size != waveSize) break
+
+                val completedBeforeWave = processed.get()
+                coroutineScope {
+                    val workers = wave.mapIndexed { workerId, task ->
+                        launch {
+                            if (!cancelled.get() && !aborted.get()) {
+                                processCard(
+                                    task,
+                                    workerId,
+                                    webViews[workerId],
+                                    session,
+                                    strategy
+                                )
+                            }
+                        }
+                    }
+                    workers.joinAll()
+                }
+
+                if (cancelled.get() || aborted.get()) break
+                val expectedCompleted = completedBeforeWave + wave.size
+                if (processed.get() != expectedCompleted) {
+                    val message =
+                        "لم تُحفظ نتائج جميع بطاقات المجموعة الحالية؛ لم يتم إنشاء المجموعة التالية."
                     errorMessage = message
                     abortSession(message)
                     break
                 }
 
-                processCard(task, 0, primary, session, strategy)
-                if (cancelled.get() || aborted.get()) break
-                if (processed.get() != index + 1) {
-                    val message = "لم يتم تأكيد حفظ نتيجة البطاقة الحالية؛ لن يتم إنشاء البطاقة التالية."
-                    errorMessage = message
-                    abortSession(message)
-                    break
-                }
+                // Each processCard returns only after saving its result and
+                // verifying its own page is ready for the next wave.
+                nextCardIndex += wave.size
             }
 
             finalStatus = when {
