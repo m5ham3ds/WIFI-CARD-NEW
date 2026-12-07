@@ -337,8 +337,8 @@ class LegacyVoucherTestService : Service() {
 
         val cardArray = root.getJSONArray("cards")
         val draftArray = root.getJSONArray("draftIds")
-        require(cardArray.length() in 1..5000 && cardArray.length() == draftArray.length()) {
-            "The session must contain between 1 and 5000 card drafts with matching IDs."
+        require(cardArray.length() in 1..9999 && cardArray.length() == draftArray.length()) {
+            "The session must contain between 1 and 9999 card drafts with matching IDs."
         }
         val cards = (0 until cardArray.length()).map { index ->
             CardTask(
