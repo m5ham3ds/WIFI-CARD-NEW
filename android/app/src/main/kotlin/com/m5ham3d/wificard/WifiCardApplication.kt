@@ -132,7 +132,8 @@ class WifiCardApplication : Application() {
                 persistCrashReport(report)
             }
 
-            if (previousCrash.timestamp > lastReportedTimestamp) {
+            val markerAfterRecovery = preferences.getLong(KEY_LAST_REPORTED_EXIT, 0L)
+            if (previousCrash.timestamp > markerAfterRecovery) {
                 preferences.edit()
                     .putLong(KEY_LAST_REPORTED_EXIT, previousCrash.timestamp)
                     .commit()
