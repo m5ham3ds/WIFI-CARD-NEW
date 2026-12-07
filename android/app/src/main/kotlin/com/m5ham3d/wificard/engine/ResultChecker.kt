@@ -33,60 +33,27 @@ object ResultChecker {
     }
 
     fun isSuccess(html: String, bodyText: String, router: LegacyRouterProfile): Boolean {
-        // Priority 1: Specific "cannot use card on two devices" portal notification is an immediate SUCCESS condition
-        if (isTwoDevicesSuccess(html, bodyText)) {
-            return true
-        }
+        val text = bodyText.lowercase()
+        if (isTwoDevicesSuccess("", text)) return true
+        if (isRedirecting("", text)) return false
 
-        // Intermediate redirect page is not yet an authenticated success status page
-        if (isRedirecting(html, bodyText)) {
-            return false
-        }
+        val successIndicator = router.successIndicator.trim().lowercase()
+        if (successIndicator.isNotBlank() && successIndicator != "null" &&
+            text.contains(successIndicator)
+        ) return true
 
-        val lowerHtml = html.lowercase()
-        val lowerText = bodyText.lowercase()
+        if (text.contains("mikroticket status")) return true
+        if (text.contains("خطة الإنترنت") && text.contains("عنوان ip")) return true
+        if ((text.contains("تفاصيل الحساب") || text.contains("المتبقي من الرصيد") ||
+             text.contains("المتبقي من الوقت")) && text.contains("تسجيل الخروج")) return true
+        if ((text.contains("تفاصيل الاستخدام") || text.contains("تفاصيل الأستخدام")) &&
+            (text.contains("الوقت المتبقي") || text.contains("الرصيد المتبقي") ||
+             text.contains("المتبقي"))) return true
 
-        // 1. Explicit profile indicator match
-        if (router.successIndicator.isNotBlank() && router.successIndicator != "null") {
-            if (lowerHtml.contains(router.successIndicator.lowercase())) {
-                return true
-            }
-        }
-
-        // 2. AlBasha (MikroTicket Status)
-        if (lowerHtml.contains("mikroticket status") ||
-            (lowerHtml.contains("mform") && lowerText.contains("عنوان ip")) ||
-            lowerText.contains("خطة الإنترنت")
-        ) {
-            return true
-        }
-
-        // 3. Bello (MHTRF SYRIA)
-        if ((lowerHtml.contains("id=\"card\"") || lowerHtml.contains("id='card'")) &&
-            (lowerHtml.contains("id=\"timeleft\"") || lowerHtml.contains("id='timeleft'") || lowerText.contains("المتبقي من الرصيد"))
-        ) {
-            return true
-        }
-
-        // 4. Motasem Net (شبكة معتصم نت)
-        if ((lowerText.contains("تفاصيل الأستخدام") || lowerText.contains("تفاصيل الاستخدام")) &&
-            (lowerHtml.contains("timeleft") || lowerText.contains("الوقت المتبقي") || lowerText.contains("الرصيد المتبقي"))
-        ) {
-            return true
-        }
-        if (lowerHtml.contains("timeleft") && (lowerHtml.contains("section username") || lowerHtml.contains("wifi.sd.net/logout") || lowerHtml.contains("r.com/logout"))) {
-            return true
-        }
-
-        // 5. Universal Heuristic: Logout form/link present AND usage/connection stats present
-        val hasLogout = lowerHtml.contains("logout") || lowerHtml.contains("تسجيل الخروج") || lowerHtml.contains("خروج")
-        val hasStats = lowerText.contains("الوقت المتبقي") ||
-                lowerText.contains("الميغبايت") ||
-                lowerText.contains("الرصيد المتبقي") ||
-                lowerText.contains("المتبقي") ||
-                lowerText.contains("وقت الاتصال") ||
-                lowerText.contains("عنوان ip")
-
+        val hasLogout = text.contains("logout") || text.contains("تسجيل الخروج") || text.contains("خروج")
+        val hasStats = text.contains("الوقت المتبقي") || text.contains("الميغبايت") ||
+            text.contains("الرصيد المتبقي") || text.contains("المتبقي") ||
+            text.contains("وقت الاتصال") || text.contains("عنوان ip")
         return hasLogout && hasStats
     }
 
