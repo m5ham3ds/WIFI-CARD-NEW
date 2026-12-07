@@ -17,7 +17,6 @@ Future<void> main() async {
       WifiCardApp(
         controller: controller,
         appLockService: services.appLock,
-        historyRepository: services.history,
         integrationService: services.integrations,
         diagnosticsService: services.diagnostics,
         dashboardSummaryRepository: services.dashboardSummary,

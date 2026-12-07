@@ -449,6 +449,7 @@ class AppStrings {
   String get historySessionFinished => _value('Finished', 'وقت الانتهاء');
   String get historySessionDuration => _value('Duration', 'المدة');
   String get historySessionMessage => _value('Operation message', 'رسالة العملية');
+  String get historyVerifier => _value('Verifier', 'موصل التحقق');
   String get historyNoLegacyResults => _value('No card results have been recorded for this operation yet.', 'لم تُسجّل نتائج بطاقات لهذه العملية بعد.');
   String get historyStatusQueued => _value('Queued', 'في الانتظار');
   String get historyStatusRunning => _value('Running', 'قيد التشغيل');
@@ -470,16 +471,16 @@ class AppStrings {
         'indeterminate' => historyStatusIndeterminate,
         _ => historyStatusFailed,
       };
-  String get historyTitle => _value('Activity history', 'سجل النشاط');
+  String get historyTitle => _value('Test sessions', 'سجل العمليات');
   String get historyTab => _value('History', 'السجل');
   String get searchHistory => _value('Search activity history', 'ابحث في سجل النشاط');
   String get historySource => _value('Event source', 'مصدر الحدث');
   String get allHistory => _value('All sources', 'كل المصادر');
   String get auditHistory => _value('Audit events', 'أحداث التدقيق');
   String get operationHistory => _value('Operation events', 'أحداث المهام');
-  String get historyLoadFailed => _value('Could not load activity history.', 'تعذر تحميل سجل النشاط.');
+  String get historyLoadFailed => _value('Could not load test sessions.', 'تعذر تحميل جلسات الاختبار.');
   String get historyEmpty => _value('No activity has been recorded yet.', 'لم يتم تسجيل أي نشاط بعد.');
-  String get historyNoMatches => _value('No events match this search.', 'لا توجد أحداث تطابق البحث.');
+  String get historyNoMatches => _value('No sessions or results match this search.', 'لا توجد جلسات أو نتائج تطابق البحث.');
   String get historyDetails => _value('Event details', 'تفاصيل الحدث');
   String get historyEntityType => _value('Entity type', 'نوع العنصر');
   String get historyReference => _value('Reference', 'المعرّف المرجعي');

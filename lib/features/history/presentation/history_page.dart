@@ -1,26 +1,21 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_palette.dart';
-import '../../operations/data/verification_session_repository.dart';
 import '../../operations/data/legacy_test_repository.dart';
+import '../../operations/data/verification_session_repository.dart';
 import '../../operations/domain/verification_session.dart';
 import '../../routers/data/router_profile_repository.dart';
 import '../../routers/domain/router_profile.dart';
-import '../data/history_repository.dart';
-import '../domain/history_entry.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({
     super.key,
-    required this.repository,
     required this.sessionsRepository,
     required this.legacyTestRepository,
     required this.routerRepository,
   });
-  final HistoryRepository repository;
+
   final VerificationSessionRepository sessionsRepository;
   final LegacyTestRepository legacyTestRepository;
   final RouterProfileRepository routerRepository;
@@ -31,101 +26,101 @@ class HistoryPage extends StatefulWidget {
 
 class _HistoryPageState extends State<HistoryPage> {
   final _search = TextEditingController();
-  List<HistoryEntry> _events = const [];
-  List<VerificationSession> _sessions = const [];
-  List<LegacyTestSessionRecord> _legacySessions = const [];
+  List<VerificationSession> _apiSessions = const [];
+  List<LegacyTestSessionRecord> _portalSessions = const [];
   List<RouterProfile> _routers = const [];
   bool _loading = true;
   bool _failed = false;
-  String _view = 'sessions';
-  String _sourceFilter = 'all';
-  String _routerFilter = 'all';
-  String _sessionCategoryFilter = 'all';
+  String _type = 'all';
+  String _router = 'all';
   String _query = '';
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _load();
+  }
+
   @override
-  void dispose() { _search.dispose(); super.dispose(); }
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   Future<void> _load() async {
     if (!mounted) return;
-    setState(() { _loading = true; _failed = false; });
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
-      final eventsFuture = widget.repository.getRecent(limit: 500);
-      final sessionsFuture = widget.sessionsRepository.getRecent(limit: 500);
-      final legacySessionsFuture =
+      final apiFuture = widget.sessionsRepository.getRecent(limit: 500);
+      final portalFuture =
           widget.legacyTestRepository.getRecentSessions(limit: 5000);
-      final routersFuture = widget.routerRepository.getAll();
-      final events = await eventsFuture;
-      final sessions = await sessionsFuture;
-      final legacySessions = await legacySessionsFuture;
-      final routers = await routersFuture;
+      final routerFuture = widget.routerRepository.getAll();
+      final api = await apiFuture;
+      final portal = await portalFuture;
+      final routers = await routerFuture;
       if (!mounted) return;
       setState(() {
-        _events = events;
-        _sessions = sessions;
-        _legacySessions = legacySessions;
+        _apiSessions = api;
+        _portalSessions = portal;
         _routers = routers;
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() { _failed = true; _loading = false; });
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
     }
   }
 
   String _routerName(String id) {
-    for (final router in _routers) { if (router.id == id) return router.name; }
+    for (final router in _routers) {
+      if (router.id == id) return router.name;
+    }
     return AppStrings.of(context).noRouterSelected;
   }
 
-  List<VerificationSession> get _sessionsFiltered {
-    if (_sessionCategoryFilter == 'portal') return const [];
+  List<_HistorySessionRow> get _visible {
     final q = _query.trim().toLowerCase();
-    return _sessions.where((session) {
-      if (_routerFilter != 'all' && session.routerProfileId != _routerFilter) return false;
-      return q.isEmpty || session.id.toLowerCase().contains(q) ||
-          session.verifierId.toLowerCase().contains(q) ||
-          _routerName(session.routerProfileId).toLowerCase().contains(q);
-    }).toList(growable: false);
+    final rows = <_HistorySessionRow>[
+      if (_type != 'api')
+        ..._portalSessions
+            .where((s) => _router == 'all' || s.routerProfileId == _router)
+            .where((s) => q.isEmpty ||
+                s.id.toLowerCase().contains(q) ||
+                s.routerName.toLowerCase().contains(q) ||
+                s.status.toLowerCase().contains(q) ||
+                s.message.toLowerCase().contains(q))
+            .map(_HistorySessionRow.portal),
+      if (_type != 'portal')
+        ..._apiSessions
+            .where((s) => _router == 'all' || s.routerProfileId == _router)
+            .where((s) => q.isEmpty ||
+                s.id.toLowerCase().contains(q) ||
+                s.verifierId.toLowerCase().contains(q) ||
+                _routerName(s.routerProfileId).toLowerCase().contains(q))
+            .map(_HistorySessionRow.api),
+    ];
+    rows.sort((a, b) => b.date.compareTo(a.date));
+    return rows;
   }
 
-  List<LegacyTestSessionRecord> get _legacySessionsFiltered {
-    if (_sessionCategoryFilter == 'api') return const [];
-    final q = _query.trim().toLowerCase();
-    return _legacySessions.where((session) {
-      if (_routerFilter != 'all' && session.routerProfileId != _routerFilter) {
-        return false;
-      }
-      return q.isEmpty ||
-          session.id.toLowerCase().contains(q) ||
-          session.routerName.toLowerCase().contains(q) ||
-          session.status.toLowerCase().contains(q) ||
-          session.message.toLowerCase().contains(q);
-    }).toList(growable: false);
-  }
-
-  List<HistoryEntry> get _eventsFiltered {
-    final q = _query.trim().toLowerCase();
-    return _events.where((entry) {
-      final matchSource = switch (_sourceFilter) {
-        'audit' => entry.source == HistoryEntrySource.audit,
-        'operation' => entry.source == HistoryEntrySource.operation,
-        _ => true,
-      };
-      if (!matchSource) return false;
-      return q.isEmpty || entry.title.toLowerCase().contains(q) ||
-          entry.summary.toLowerCase().contains(q) ||
-          entry.entityType.toLowerCase().contains(q) ||
-          entry.entityId.toLowerCase().contains(q) ||
-          entry.action.toLowerCase().contains(q);
-    }).toList(growable: false);
-  }
-
-  void _openSession(VerificationSession session) {
+  void _openPortal(LegacyTestSessionRecord session) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _SessionHistoryDetail(
+      builder: (_) => _LegacySessionDetail(
+        session: session,
+        repository: widget.legacyTestRepository,
+      ),
+    ));
+  }
+
+  void _openApi(VerificationSession session) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _ApiSessionDetail(
         session: session,
         routerName: _routerName(session.routerProfileId),
         repository: widget.sessionsRepository,
@@ -133,150 +128,118 @@ class _HistoryPageState extends State<HistoryPage> {
     ));
   }
 
-  void _openLegacySession(LegacyTestSessionRecord session) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _LegacyTestSessionDetail(
-        session: session,
-        repository: widget.legacyTestRepository,
+  Widget _routerPicker(AppStrings s) {
+    final c = Theme.of(context).colorScheme;
+    final label = _router == 'all' ? s.historyAllRouters : _routerName(_router);
+    return PopupMenuButton<String>(
+      tooltip: s.historyRouterFilter,
+      onSelected: (value) => setState(() => _router = value),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'all',
+          child: _RouterMenuLabel(label: s.historyAllRouters, selected: _router == 'all'),
+        ),
+        ..._routers.map((r) => PopupMenuItem(
+              value: r.id,
+              child: _RouterMenuLabel(label: r.name, selected: _router == r.id),
+            )),
+      ],
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 154, minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border.all(color: c.outlineVariant),
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.router_outlined, size: 17, color: c.primary),
+            const SizedBox(width: 7),
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            const SizedBox(width: 4),
+            Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: c.onSurfaceVariant),
+          ],
+        ),
       ),
-    ));
+    );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-        child: Column(children: [
-          SegmentedButton<String>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: 'sessions', label: Text(s.historySessions), icon: const Icon(Icons.fact_check_outlined)),
-              ButtonSegment(value: 'activity', label: Text(s.historyActivity), icon: const Icon(Icons.history_rounded)),
-            ],
-            selected: {_view},
-            onSelectionChanged: (values) {
-              if (values.isNotEmpty) setState(() {
-                _view = values.first; _query = ''; _search.clear();
-              });
-            },
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _search,
-            onChanged: (value) => setState(() => _query = value),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search_rounded),
-              hintText: _view == 'sessions' ? s.searchHistorySessions : s.searchHistory,
-              suffixIcon: _query.isEmpty ? null : IconButton(
-                onPressed: () { _search.clear(); setState(() => _query = ''); },
-                icon: const Icon(Icons.close_rounded),
+  Widget _toolbar(AppStrings s) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        child: Column(
+          children: [
+            TextField(
+              controller: _search,
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: s.searchHistorySessions,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: s.cancel,
+                        onPressed: () {
+                          _search.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      ),
               ),
             ),
-          ),
-          const SizedBox(height: 9),
-          if (_view == 'sessions') ...[
-            DropdownButtonFormField<String>(
-              initialValue: _sessionCategoryFilter,
-              decoration: InputDecoration(labelText: s.historySessionType, prefixIcon: const Icon(Icons.category_outlined)),
-              items: [
-                DropdownMenuItem(value: 'all', child: Text(s.historyAllSessionTypes)),
-                DropdownMenuItem(value: 'portal', child: Text(s.historyPortalSessions)),
-                DropdownMenuItem(value: 'api', child: Text(s.historyApiSessions)),
+            const SizedBox(height: 9),
+            Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _TypeChoice(label: s.historyAllSessionTypes, selected: _type == 'all', onTap: () => setState(() => _type = 'all')),
+                        const SizedBox(width: 6),
+                        _TypeChoice(label: s.historyPortalSessions, selected: _type == 'portal', onTap: () => setState(() => _type = 'portal')),
+                        const SizedBox(width: 6),
+                        _TypeChoice(label: s.historyApiSessions, selected: _type == 'api', onTap: () => setState(() => _type = 'api')),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _routerPicker(s),
               ],
-              onChanged: (value) {
-                if (value != null) setState(() => _sessionCategoryFilter = value);
-              },
             ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: _routerFilter,
-              decoration: InputDecoration(labelText: s.historyRouterFilter, prefixIcon: const Icon(Icons.router_outlined)),
-              items: [
-                DropdownMenuItem(value: 'all', child: Text(s.historyAllRouters)),
-                ..._routers.map((router) => DropdownMenuItem(value: router.id, child: Text(router.name, overflow: TextOverflow.ellipsis))),
-              ],
-              onChanged: (value) { if (value != null) setState(() => _routerFilter = value); },
+          ],
+        ),
+      );
+
+  Widget _list(AppStrings s) {
+    final rows = _visible;
+    if (rows.isEmpty) {
+      final isEmpty = _apiSessions.isEmpty && _portalSessions.isEmpty;
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(22, 58, 22, 24),
+          children: [
+            _EmptyHistory(
+              icon: isEmpty ? Icons.history_rounded : Icons.search_off_rounded,
+              title: isEmpty ? s.historyNoSessions : s.historyNoMatches,
+              subtitle: isEmpty ? s.historyHeaderSubtitle : s.searchHistorySessions,
             ),
-          ] else
-            DropdownButtonFormField<String>(
-              initialValue: _sourceFilter,
-              decoration: InputDecoration(labelText: s.historySource, prefixIcon: const Icon(Icons.filter_list_rounded)),
-              items: [
-                DropdownMenuItem(value: 'all', child: Text(s.allHistory)),
-                DropdownMenuItem(value: 'audit', child: Text(s.auditHistory)),
-                DropdownMenuItem(value: 'operation', child: Text(s.operationHistory)),
-              ],
-              onChanged: (value) { if (value != null) setState(() => _sourceFilter = value); },
-            ),
-        ]),
-      ),
-      Expanded(child: _body(context)),
-    ]);
-  }
+          ],
+        ),
+      );
+    }
 
-  Widget _body(BuildContext context) {
-    final s = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_failed) return Center(child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.error_outline_rounded, color: colors.error, size: 40),
-        const SizedBox(height: 10),
-        Text(s.historyLoadFailed),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(s.retry)),
-      ],
-    ));
-    return _view == 'sessions' ? _sessionsBody(context) : _activityBody(context);
-  }
-
-  Widget _sessionsBody(BuildContext context) {
-    final s = AppStrings.of(context);
-    final apiSessions = _sessionsFiltered;
-    final portalSessions = _legacySessionsFiltered;
-    final rows = <_HistorySessionListItem>[
-      ...portalSessions.map(_HistorySessionListItem.portal),
-      ...apiSessions.map(_HistorySessionListItem.api),
-    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-    final portalSuccess = portalSessions.fold<int>(
-      0,
-      (sum, item) => sum + item.successCount,
-    );
-    final apiSuccess = apiSessions.fold<int>(
-      0,
-      (sum, item) => sum + item.validCount,
-    );
-    final portalFailure = portalSessions.fold<int>(
-      0,
-      (sum, item) => sum + item.failureCount,
-    );
-    final apiFailure = apiSessions.fold<int>(
-      0,
-      (sum, item) => sum + item.invalidCount,
-    );
-    final latest = rows.isEmpty ? null : rows.first.createdAt;
-
-    if (rows.isEmpty) return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(24, 70, 24, 24),
-        children: [
-          Icon(Icons.history_rounded, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
-          const SizedBox(height: 15),
-          Text(
-            _sessions.isEmpty && _legacySessions.isEmpty
-                ? s.historyNoSessions
-                : s.historyNoMatches,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
+    final portal = rows.map((r) => r.portal).whereType<LegacyTestSessionRecord>().toList();
+    final api = rows.map((r) => r.api).whereType<VerificationSession>().toList();
+    final success = portal.fold<int>(0, (sum, x) => sum + x.successCount) +
+        api.fold<int>(0, (sum, x) => sum + x.validCount);
+    final invalid = portal.fold<int>(0, (sum, x) => sum + x.failureCount) +
+        api.fold<int>(0, (sum, x) => sum + x.invalidCount);
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -287,54 +250,31 @@ class _HistoryPageState extends State<HistoryPage> {
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 13),
-              child: Wrap(spacing: 7, runSpacing: 7, children: [
-                _HistoryStatCard(
-                  s.historyTotalSessions,
-                  rows.length.toString(),
-                  Icons.timer_outlined,
-                  Theme.of(context).colorScheme.primary,
-                ),
-                _HistoryStatCard(
-                  s.verificationValid,
-                  (portalSuccess + apiSuccess).toString(),
-                  Icons.check_circle_outline_rounded,
-                  AppPalette.successDark,
-                ),
-                _HistoryStatCard(
-                  s.verificationInvalid,
-                  (portalFailure + apiFailure).toString(),
-                  Icons.cancel_outlined,
-                  AppPalette.failure,
-                ),
-                _HistoryStatCard(
-                  s.historyLastSession,
-                  latest == null ? '—' : _dateLabel(latest).split(' ').first,
-                  Icons.event_outlined,
-                  Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ]),
-            );
-          }
-
-          final item = rows[index - 1];
-          final portal = item.portalSession;
-          if (portal != null) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _LegacyTestSessionCard(
-                session: portal,
-                onTap: () => _openLegacySession(portal),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _HistoryOverview(
+                total: rows.length,
+                success: success,
+                invalid: invalid,
+                latest: _date(rows.first.date).split(' ').first,
               ),
             );
           }
-          final api = item.apiSession!;
+          final row = rows[index - 1];
+          if (row.portal != null) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _PortalSessionCard(
+                session: row.portal!,
+                onTap: () => _openPortal(row.portal!),
+              ),
+            );
+          }
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: _SessionHistoryCard(
-              session: api,
-              routerName: _routerName(api.routerProfileId),
-              onTap: () => _openSession(api),
+            child: _ApiSessionCard(
+              session: row.api!,
+              routerName: _routerName(row.api!.routerProfileId),
+              onTap: () => _openApi(row.api!),
             ),
           );
         },
@@ -342,172 +282,170 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
-  Widget _activityBody(BuildContext context) {
-    final s = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final entries = _eventsFiltered;
-    if (entries.isEmpty) return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(26, 80, 26, 24),
-        children: [
-          Icon(Icons.history_rounded, size: 64, color: colors.onSurfaceVariant),
-          const SizedBox(height: 16),
-          Text(_events.isEmpty ? s.historyEmpty : s.historyNoMatches, textAlign: TextAlign.center),
-        ],
-      ),
-    );
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
-        itemCount: entries.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
-        itemBuilder: (context, index) => _HistoryCard(
-          entry: entries[index],
-          onTap: () => showDialog<void>(context: context, builder: (_) => _HistoryDetailDialog(entry: entries[index])),
-        ),
-      ),
-    );
-  }
-}
-
-class _HistorySessionListItem {
-  _HistorySessionListItem.portal(LegacyTestSessionRecord session)
-      : portalSession = session,
-        apiSession = null,
-        createdAt = session.createdAt;
-
-  _HistorySessionListItem.api(VerificationSession session)
-      : portalSession = null,
-        apiSession = session,
-        createdAt = session.createdAt;
-
-  final LegacyTestSessionRecord? portalSession;
-  final VerificationSession? apiSession;
-  final DateTime createdAt;
-}
-
-class _HistoryStatCard extends StatelessWidget {
-  const _HistoryStatCard(this.title, this.value, this.icon, this.color);
-  final String title;
-  final String value;
-  final IconData icon;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 130, minHeight: 82),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: color.withAlpha(110))),
-    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      Icon(icon, color: color, size: 16),
-      const SizedBox(height: 5),
-      Text(value, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
-      const SizedBox(height: 3),
-      Text(title, maxLines: 2, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 9)),
-    ]),
-  );
-}
-
-class _SessionHistoryCard extends StatelessWidget {
-  const _SessionHistoryCard({required this.session, required this.routerName, required this.onTap});
-  final VerificationSession session;
-  final String routerName;
-  final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final color = _sessionStatusColor(context, session.status);
-    final id = session.id.length > 8 ? session.id.substring(0, 8) : session.id;
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: session.status == VerificationSessionStatus.running ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant),
-          ),
-          child: Column(children: [
-            Row(children: [
-              _HistoryChip(label: _sessionStatusLabel(s, session.status), color: color),
-              const Spacer(),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('Session #${id}', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 3),
-                Text(_dateLabel(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontFamily: 'monospace')),
-              ]),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              Icon(Icons.router_rounded, size: 16, color: colors.primary),
-              const SizedBox(width: 7),
-              Expanded(child: Text(routerName, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w700))),
-            ]),
-            const SizedBox(height: 11),
-            Wrap(spacing: 13, runSpacing: 9, children: [
-              _SessionCount(s.verificationSuspended, session.suspendedCount, AppPalette.warningDark),
-              _SessionCount(s.verificationInvalid, session.invalidCount, AppPalette.failure),
-              _SessionCount(s.verificationValid, session.validCount, AppPalette.successDark),
-              _SessionCount(s.homeTotalResults, session.requestedCount, colors.onSurfaceVariant),
-              _SessionCount(s.historyUnknownCount(session.unknownCount), session.unknownCount, AppPalette.warningDark),
-            ]),
-          ]),
+    return Column(
+      children: [
+        _toolbar(s),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _failed
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.error_outline_rounded, size: 42, color: Theme.of(context).colorScheme.error),
+                            const SizedBox(height: 10),
+                            Text(s.historyLoadFailed, textAlign: TextAlign.center),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(s.retry)),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _list(s),
         ),
+      ],
+    );
+  }
+}
+
+class _RouterMenuLabel extends StatelessWidget {
+  const _RouterMenuLabel({required this.label, required this.selected});
+  final String label;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(selected ? Icons.check_rounded : Icons.router_outlined, size: 17, color: selected ? c.primary : c.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+      ],
+    );
+  }
+}
+
+class _TypeChoice extends StatelessWidget {
+  const _TypeChoice({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      labelStyle: TextStyle(fontSize: 11, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? c.onPrimaryContainer : c.onSurfaceVariant),
+      side: BorderSide(color: selected ? c.primary.withAlpha(130) : c.outlineVariant),
+    );
+  }
+}
+
+class _HistoryOverview extends StatelessWidget {
+  const _HistoryOverview({required this.total, required this.success, required this.invalid, required this.latest});
+  final int total;
+  final int success;
+  final int invalid;
+  final String latest;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = Theme.of(context).colorScheme;
+    final items = <_Metric>[
+      _Metric(s.historyTotalSessions, total, Icons.folder_copy_outlined, c.primary),
+      _Metric(s.verificationValid, success, Icons.check_circle_outline_rounded, AppPalette.successDark),
+      _Metric(s.verificationInvalid, invalid, Icons.cancel_outlined, AppPalette.failure),
+      _Metric(s.historyLastSession, latest, Icons.schedule_rounded, c.onSurfaceVariant),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - 8) / 2;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: items.map((m) => SizedBox(width: width, child: _MetricCard(metric: m))).toList(),
+        );
+      },
+    );
+  }
+}
+
+class _Metric {
+  const _Metric(this.label, this.value, this.icon, this.color);
+  final String label;
+  final Object value;
+  final IconData icon;
+  final Color color;
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({required this.metric});
+  final _Metric metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      height: 78,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.outlineVariant)),
+      child: Row(
+        children: [
+          Container(width: 38, height: 38, decoration: BoxDecoration(color: metric.color.withAlpha(22), borderRadius: BorderRadius.circular(12)), child: Icon(metric.icon, color: metric.color, size: 20)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(metric.value.toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: metric.color, fontWeight: FontWeight.w900, fontFamily: metric.value is int ? 'monospace' : null)),
+                const SizedBox(height: 2),
+                Text(metric.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontSize: 10)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _SessionCount extends StatelessWidget {
-  const _SessionCount(this.label, this.value, this.color);
-  final String label;
-  final int value;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-    Text('$value', style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
-    const SizedBox(width: 4),
-    Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 9)),
-  ]);
+class _HistorySessionRow {
+  _HistorySessionRow.portal(LegacyTestSessionRecord value) : portal = value, api = null, date = value.createdAt;
+  _HistorySessionRow.api(VerificationSession value) : portal = null, api = value, date = value.createdAt;
+  final LegacyTestSessionRecord? portal;
+  final VerificationSession? api;
+  final DateTime date;
 }
 
-class _LegacyTestSessionCard extends StatelessWidget {
-  const _LegacyTestSessionCard({
-    required this.session,
-    required this.onTap,
-  });
-
+class _PortalSessionCard extends StatelessWidget {
+  const _PortalSessionCard({required this.session, required this.onTap});
   final LegacyTestSessionRecord session;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final isRunning = !{
-      'completed', 'partial', 'failed', 'cancelled', 'indeterminate',
-    }.contains(session.status);
-    final statusColor = switch (session.status) {
-      'completed' => AppPalette.successDark,
-      'partial' || 'indeterminate' || 'paused' || 'waiting_wifi' => AppPalette.warningDark,
-      'failed' => colors.error,
-      'cancelled' => colors.onSurfaceVariant,
-      _ => colors.primary,
-    };
-    final id = session.id.length > 8 ? session.id.substring(0, 8) : session.id;
-    final pending = (session.requestedCount - session.completedCount)
-        .clamp(0, session.requestedCount)
-        .toInt();
+    final c = Theme.of(context).colorScheme;
+    final statusColor = _legacyColor(context, session.status);
+    final pending = (session.requestedCount - session.completedCount).clamp(0, session.requestedCount).toInt();
+    final valid = (session.successCount - session.twoDevicesCount).clamp(0, session.successCount).toInt();
+    final progress = session.requestedCount == 0 ? 0.0 : (session.completedCount / session.requestedCount).clamp(0.0, 1.0).toDouble();
 
     return Material(
-      color: colors.surface,
+      color: c.surface,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -516,74 +454,56 @@ class _LegacyTestSessionCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isRunning ? colors.primary : colors.outlineVariant,
-            ),
+            border: Border.all(color: _isActive(session.status) ? c.primary.withAlpha(180) : c.outlineVariant, width: _isActive(session.status) ? 1.4 : 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(children: [
-                _HistoryChip(label: s.historyLegacyStatus(session.status), color: statusColor),
-                const SizedBox(width: 6),
-                _HistoryChip(label: s.historyPortalSessions, color: colors.primary),
-                const Spacer(),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'Session #$id',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      _dateLabel(session.createdAt),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ],
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Row(children: [
-                Icon(Icons.router_rounded, size: 16, color: colors.primary),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    session.routerName,
-                    textAlign: TextAlign.end,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 11),
-              Wrap(spacing: 12, runSpacing: 8, children: [
-                _SessionCount(
-                  s.verificationValid,
-                  (session.successCount - session.twoDevicesCount).clamp(0, session.successCount).toInt(),
-                  AppPalette.successDark,
-                ),
-                _SessionCount(s.historyTwoDevices, session.twoDevicesCount, AppPalette.warningDark),
-                _SessionCount(s.verificationInvalid, session.failureCount, AppPalette.failure),
-                _SessionCount(s.historyTechnical, session.technicalCount, colors.onSurfaceVariant),
-                _SessionCount(s.historyPendingCards, pending, AppPalette.warningDark),
-                _SessionCount(s.historyTestedCards, session.completedCount, colors.onSurfaceVariant),
-              ]),
-              if (session.message.trim().isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  session.message,
-                  textAlign: TextAlign.end,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                ),
-              ],
+              Row(
+                children: [
+                  _StatusPill(label: s.historyLegacyStatus(session.status), color: statusColor),
+                  const SizedBox(width: 6),
+                  _StatusPill(label: s.historyPortalSessions, color: c.primary, subtle: true),
+                  const Spacer(),
+                  Flexible(child: Text('Session #' + _shortId(session.id), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900))),
+                  const SizedBox(width: 6),
+                  Icon(Icons.chevron_left_rounded, color: c.onSurfaceVariant),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(Icons.router_outlined, size: 17, color: c.primary),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(session.routerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800))),
+                  const SizedBox(width: 8),
+                  Icon(Icons.calendar_today_outlined, size: 13, color: c.onSurfaceVariant),
+                  const SizedBox(width: 5),
+                  Text(_date(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace')),
+                ],
+              ),
+              const SizedBox(height: 13),
+              Row(
+                children: [
+                  Expanded(child: _CountTile(label: s.verificationValid, value: valid, color: AppPalette.successDark)),
+                  const SizedBox(width: 6),
+                  Expanded(child: _CountTile(label: s.historyTwoDevices, value: session.twoDevicesCount, color: AppPalette.warningDark)),
+                  const SizedBox(width: 6),
+                  Expanded(child: _CountTile(label: s.verificationInvalid, value: session.failureCount, color: AppPalette.failure)),
+                  const SizedBox(width: 6),
+                  Expanded(child: _CountTile(label: s.historyTechnical, value: session.technicalCount, color: c.onSurfaceVariant)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: c.surfaceContainerHighest))),
+                  const SizedBox(width: 10),
+                  Text(session.completedCount.toString() + '/' + session.requestedCount.toString(), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w800, fontFamily: 'monospace')),
+                  const SizedBox(width: 8),
+                  Text(s.historyPendingCards + ': ' + pending.toString(), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+                ],
+              ),
             ],
           ),
         ),
@@ -592,21 +512,155 @@ class _LegacyTestSessionCard extends StatelessWidget {
   }
 }
 
-class _LegacyTestSessionDetail extends StatefulWidget {
-  const _LegacyTestSessionDetail({
-    required this.session,
-    required this.repository,
-  });
+class _ApiSessionCard extends StatelessWidget {
+  const _ApiSessionCard({required this.session, required this.routerName, required this.onTap});
+  final VerificationSession session;
+  final String routerName;
+  final VoidCallback onTap;
 
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = Theme.of(context).colorScheme;
+    final processed = session.validCount + session.invalidCount + session.suspendedCount + session.unknownCount;
+    final progress = session.requestedCount == 0 ? 0.0 : (processed / session.requestedCount).clamp(0.0, 1.0).toDouble();
+    return Material(
+      color: c.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: c.outlineVariant)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _StatusPill(label: _apiStatusLabel(s, session.status), color: _apiColor(context, session.status)),
+                  const SizedBox(width: 6),
+                  _StatusPill(label: s.historyApiSessions, color: c.tertiary, subtle: true),
+                  const Spacer(),
+                  Flexible(child: Text('Session #' + _shortId(session.id), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w900))),
+                  const SizedBox(width: 6),
+                  Icon(Icons.chevron_left_rounded, color: c.onSurfaceVariant),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(Icons.router_outlined, size: 17, color: c.primary),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(routerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800))),
+                  const SizedBox(width: 8),
+                  Text(_date(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace')),
+                ],
+              ),
+              const SizedBox(height: 13),
+              Row(
+                children: [
+                  Expanded(child: _CountTile(label: s.verificationValid, value: session.validCount, color: AppPalette.successDark)),
+                  const SizedBox(width: 6),
+                  Expanded(child: _CountTile(label: s.verificationInvalid, value: session.invalidCount, color: AppPalette.failure)),
+                  const SizedBox(width: 6),
+                  Expanded(child: _CountTile(label: s.verificationSuspended, value: session.suspendedCount, color: AppPalette.warningDark)),
+                  const SizedBox(width: 6),
+                  Expanded(child: _CountTile(label: s.verificationResultUnknown, value: session.unknownCount, color: c.onSurfaceVariant)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: c.surfaceContainerHighest))),
+                  const SizedBox(width: 10),
+                  Text(processed.toString() + '/' + session.requestedCount.toString(), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace', fontWeight: FontWeight.w800)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CountTile extends StatelessWidget {
+  const _CountTile({required this.label, required this.value, required this.color});
+  final String label;
+  final int value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+      decoration: BoxDecoration(color: color.withAlpha(15), borderRadius: BorderRadius.circular(11), border: Border.all(color: color.withAlpha(60))),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(value.toString(), style: TextStyle(color: color, fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 3),
+          Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: c.onSurfaceVariant, fontSize: 9, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.color, this.subtle = false});
+  final String label;
+  final Color color;
+  final bool subtle;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(color: color.withAlpha(subtle ? 14 : 25), borderRadius: BorderRadius.circular(30), border: Border.all(color: color.withAlpha(subtle ? 45 : 90))),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w800)),
+      );
+}
+
+class _EmptyHistory extends StatelessWidget {
+  const _EmptyHistory({required this.icon, required this.title, required this.subtitle});
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: c.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(subtitle, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant, height: 1.4)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegacySessionDetail extends StatefulWidget {
+  const _LegacySessionDetail({required this.session, required this.repository});
   final LegacyTestSessionRecord session;
   final LegacyTestRepository repository;
 
   @override
-  State<_LegacyTestSessionDetail> createState() =>
-      _LegacyTestSessionDetailState();
+  State<_LegacySessionDetail> createState() => _LegacySessionDetailState();
 }
 
-class _LegacyTestSessionDetailState extends State<_LegacyTestSessionDetail> {
+class _LegacySessionDetailState extends State<_LegacySessionDetail> {
   final _search = TextEditingController();
   late LegacyTestSessionRecord _session = widget.session;
   List<LegacyTestResultRecord> _results = const [];
@@ -629,109 +683,97 @@ class _LegacyTestSessionDetailState extends State<_LegacyTestSessionDetail> {
 
   Future<void> _load() async {
     if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _failed = false;
-    });
+    setState(() { _loading = true; _failed = false; });
     try {
-      final sessionFuture = widget.repository.getSession(widget.session.id);
-      final resultsFuture = widget.repository.getResults(widget.session.id);
-      final session = await sessionFuture;
-      final results = await resultsFuture;
+      final s = await widget.repository.getSession(widget.session.id);
+      final results = await widget.repository.getResults(widget.session.id);
       if (!mounted) return;
       setState(() {
-        _session = session ?? widget.session;
+        _session = s ?? widget.session;
         _results = results;
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _failed = true;
-        _loading = false;
-      });
+      setState(() { _failed = true; _loading = false; });
     }
   }
 
-  List<LegacyTestResultRecord> get _visibleResults {
+  bool _two(LegacyTestResultRecord item) => item.category == 'SUCCESS' &&
+      (item.subReason == 'TWO_DEVICES_SUCCESS' || item.successReason == 'TWO_DEVICES_ACTIVE_CARD');
+  bool _technical(LegacyTestResultRecord item) =>
+      const {'TIMEOUT', 'NETWORK_ERROR', 'ENGINE_ERROR'}.contains(item.category);
+
+  bool _match(LegacyTestResultRecord item) => switch (_filter) {
+    'success' => item.category == 'SUCCESS' && !_two(item),
+    'failure' => item.category == 'FAILURE',
+    'two_devices' => _two(item),
+    'technical' => _technical(item),
+    _ => true,
+  };
+
+  List<LegacyTestResultRecord> get _visible {
     final q = _query.trim().toLowerCase();
-    return _results.where((item) {
-      final twoDevices = item.category == 'SUCCESS' &&
-          (item.subReason == 'TWO_DEVICES_SUCCESS' ||
-              item.successReason == 'TWO_DEVICES_ACTIVE_CARD');
-      final matchesFilter = switch (_filter) {
-        'success' => item.category == 'SUCCESS',
-        'failure' => item.category == 'FAILURE',
-        'two_devices' => twoDevices,
-        'technical' => const {
-            'TIMEOUT',
-            'NETWORK_ERROR',
-            'ENGINE_ERROR',
-          }.contains(item.category),
-        _ => true,
-      };
-      if (!matchesFilter) return false;
-      return q.isEmpty ||
-          item.maskedCode.toLowerCase().contains(q) ||
-          item.message.toLowerCase().contains(q) ||
-          item.subReason.toLowerCase().contains(q);
-    }).toList(growable: false);
+    return _results.where((item) => _match(item) &&
+      (q.isEmpty || item.maskedCode.toLowerCase().contains(q) ||
+       item.message.toLowerCase().contains(q) || item.subReason.toLowerCase().contains(q)))
+      .toList(growable: false);
   }
 
-  String _durationLabel(int milliseconds, AppStrings strings) {
-    if (milliseconds <= 0) return '—';
-    final seconds = milliseconds / 1000;
-    return '${seconds.toStringAsFixed(seconds >= 10 ? 1 : 2)} ${strings.legacySecondsSuffix}';
+  int _count(String filter) => _results.where((item) {
+    final two = _two(item);
+    return switch (filter) {
+      'success' => item.category == 'SUCCESS' && !two,
+      'failure' => item.category == 'FAILURE',
+      'two_devices' => two,
+      'technical' => _technical(item),
+      _ => true,
+    };
+  }).length;
+
+  String _label(LegacyTestResultRecord item, AppStrings s) {
+    if (_two(item)) return s.historyTwoDevices;
+    if (item.category == 'SUCCESS') return s.verificationValid;
+    if (item.category == 'FAILURE') return s.verificationInvalid;
+    return s.historyTechnical;
   }
 
-  String _resultLabel(LegacyTestResultRecord result, AppStrings strings) {
-    if (result.category == 'SUCCESS') {
-      if (result.subReason == 'TWO_DEVICES_SUCCESS' ||
-          result.successReason == 'TWO_DEVICES_ACTIVE_CARD') {
-        return strings.historyTwoDevices;
-      }
-      return strings.verificationValid;
-    }
-    if (result.category == 'FAILURE') return strings.verificationInvalid;
-    return strings.historyTechnical;
-  }
-
-  Color _resultColor(BuildContext context, LegacyTestResultRecord result) {
-    if (result.category == 'SUCCESS') {
-      if (result.subReason == 'TWO_DEVICES_SUCCESS' ||
-          result.successReason == 'TWO_DEVICES_ACTIVE_CARD') {
-        return AppPalette.warningDark;
-      }
-      return AppPalette.successDark;
-    }
-    if (result.category == 'FAILURE') return Theme.of(context).colorScheme.error;
+  Color _color(BuildContext context, LegacyTestResultRecord item) {
+    if (_two(item)) return AppPalette.warningDark;
+    if (item.category == 'SUCCESS') return AppPalette.successDark;
+    if (item.category == 'FAILURE') return Theme.of(context).colorScheme.error;
     return AppPalette.warningDark;
+  }
+
+  Widget _filterChip(String value, String label) {
+    final selected = _filter == value;
+    final c = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(label + '  ' + _count(value).toString()),
+      selected: selected,
+      onSelected: (_) => setState(() => _filter = value),
+      showCheckmark: false,
+      labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: selected ? c.onPrimaryContainer : c.onSurfaceVariant),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final id = _session.id.length > 8
-        ? _session.id.substring(0, 8)
-        : _session.id;
-    final pending = (_session.requestedCount - _session.completedCount)
-        .clamp(0, _session.requestedCount)
-        .toInt();
-    final visible = _visibleResults;
+    final s = AppStrings.of(context);
+    final session = _session;
+    final c = Theme.of(context).colorScheme;
+    final pending = (session.requestedCount - session.completedCount).clamp(0, session.requestedCount).toInt();
+    final valid = (session.successCount - session.twoDevicesCount).clamp(0, session.successCount).toInt();
+    final visible = _visible;
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.historySessionDetails)),
+      appBar: AppBar(title: Text(s.historySessionDetails), actions: [
+        IconButton(tooltip: s.retry, onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+      ]),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _failed
-              ? Center(
-                  child: OutlinedButton.icon(
-                    onPressed: _load,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(strings.retry),
-                  ),
-                )
+              ? Center(child: OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(s.retry)))
               : RefreshIndicator(
                   onRefresh: _load,
                   child: CustomScrollView(
@@ -740,242 +782,82 @@ class _LegacyTestSessionDetailState extends State<_LegacyTestSessionDetail> {
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                         sliver: SliverToBoxAdapter(
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: colors.outlineVariant),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'Session #$id',
-                                  textAlign: TextAlign.end,
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.w900),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  _session.routerName,
-                                  textAlign: TextAlign.end,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: colors.onSurfaceVariant),
-                                ),
-                                const SizedBox(height: 9),
-                                Row(
-                                  children: [
-                                    _HistoryChip(
-                                      label: strings.historyLegacyStatus(_session.status),
-                                      color: switch (_session.status) {
-                                        'completed' => AppPalette.successDark,
-                                        'partial' || 'indeterminate' ||
-                                        'paused' || 'waiting_wifi' =>
-                                          AppPalette.warningDark,
-                                        'failed' => colors.error,
-                                        'cancelled' => colors.onSurfaceVariant,
-                                        _ => colors.primary,
-                                      },
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      _dateLabel(_session.createdAt),
-                                      style: Theme.of(context).textTheme.labelSmall
-                                          ?.copyWith(color: colors.onSurfaceVariant),
-                                    ),
-                                  ],
-                                ),
-                                const Divider(height: 22),
-                                Wrap(spacing: 8, runSpacing: 8, children: [
-                                  _HistorySummaryChip(
-                                    strings.historyRequestedCards,
-                                    _session.requestedCount,
-                                    colors.onSurfaceVariant,
-                                  ),
-                                  _HistorySummaryChip(
-                                    strings.historyTestedCards,
-                                    _session.completedCount,
-                                    colors.primary,
-                                  ),
-                                  _HistorySummaryChip(
-                                    strings.historyPendingCards,
-                                    pending,
-                                    AppPalette.warningDark,
-                                  ),
-                                  _HistorySummaryChip(
-                                    strings.verificationValid,
-                                    (_session.successCount - _session.twoDevicesCount).clamp(0, _session.successCount).toInt(),
-                                    AppPalette.successDark,
-                                  ),
-                                  _HistorySummaryChip(
-                                    strings.historyTwoDevices,
-                                    _session.twoDevicesCount,
-                                    AppPalette.warningDark,
-                                  ),
-                                  _HistorySummaryChip(
-                                    strings.verificationInvalid,
-                                    _session.failureCount,
-                                    AppPalette.failure,
-                                  ),
-                                  _HistorySummaryChip(
-                                    strings.historyTechnical,
-                                    _session.technicalCount,
-                                    colors.onSurfaceVariant,
-                                  ),
-                                ]),
-                                const Divider(height: 22),
-                                _DetailRow(
-                                  label: strings.historyRouterId,
-                                  value: _session.routerProfileId,
-                                ),
-                                _DetailRow(
-                                  label: strings.historyBatchId,
-                                  value: _session.batchId,
-                                ),
-                                _DetailRow(
-                                  label: strings.historySessionCreated,
-                                  value: _dateLabel(_session.createdAt),
-                                ),
-                                _DetailRow(
-                                  label: strings.historySessionStarted,
-                                  value: _session.startedAt == null
-                                      ? '—'
-                                      : _dateLabel(_session.startedAt!),
-                                ),
-                                _DetailRow(
-                                  label: strings.historySessionFinished,
-                                  value: _session.finishedAt == null
-                                      ? '—'
-                                      : _dateLabel(_session.finishedAt!),
-                                ),
-                                _DetailRow(
-                                  label: strings.historySessionDuration,
-                                  value: _session.startedAt == null
-                                      ? '—'
-                                      : _durationLabel(
-                                          (_session.finishedAt ?? DateTime.now())
-                                              .difference(_session.startedAt!)
-                                              .inMilliseconds
-                                              .clamp(0, 86400000)
-                                              .toInt(),
-                                          strings,
-                                        ),
-                                ),
-                                _DetailRow(
-                                  label: strings.historyBatchPrefix,
-                                  value: _session.batchPrefix.isEmpty
-                                      ? '—'
-                                      : _session.batchPrefix,
-                                ),
-                                _DetailRow(
-                                  label: strings.historyBatchLength,
-                                  value: _session.batchCodeLength == 0
-                                      ? '—'
-                                      : _session.batchCodeLength.toString(),
-                                ),
-                                _DetailRow(
-                                  label: strings.historyBatchCharset,
-                                  value: _session.batchCharset.isEmpty
-                                      ? '—'
-                                      : _session.batchCharset,
-                                ),
-                                if (_session.message.trim().isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    strings.historySessionMessage,
-                                    style: Theme.of(context).textTheme.labelMedium
-                                        ?.copyWith(color: colors.onSurfaceVariant),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  SelectableText(_session.message),
-                                ],
-                              ],
-                            ),
-                          ),
+                          child: _PortalHero(session: session, pending: pending, valid: valid),
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: _SessionMetadata(fields: [
+                            _Metadata(s.historyRouterId, session.routerProfileId),
+                            _Metadata(s.historyBatchId, session.batchId),
+                            _Metadata(s.historySessionCreated, _date(session.createdAt)),
+                            _Metadata(s.historySessionStarted, session.startedAt == null ? '—' : _date(session.startedAt!)),
+                            _Metadata(s.historySessionFinished, session.finishedAt == null ? '—' : _date(session.finishedAt!)),
+                            _Metadata(s.historySessionDuration, _duration(_between(session.startedAt, session.finishedAt))),
+                            _Metadata(s.historyBatchPrefix, session.batchPrefix.isEmpty ? '—' : session.batchPrefix),
+                            _Metadata(s.historyBatchLength, session.batchCodeLength == 0 ? '—' : session.batchCodeLength.toString()),
+                            _Metadata(s.historyBatchCharset, session.batchCharset.isEmpty ? '—' : session.batchCharset),
+                            if (session.message.trim().isNotEmpty) _Metadata(s.historySessionMessage, session.message),
+                          ]),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 5),
+                        sliver: SliverToBoxAdapter(
+                          child: _SectionHeading(s.legacyTestResultsTitle, s.historyResultCount(visible.length, _results.length)),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                         sliver: SliverToBoxAdapter(
                           child: TextField(
                             controller: _search,
-                            onChanged: (value) =>
-                                setState(() => _query = value),
+                            onChanged: (v) => setState(() => _query = v),
                             decoration: InputDecoration(
+                              hintText: s.searchHistoryResults,
                               prefixIcon: const Icon(Icons.search_rounded),
-                              hintText: strings.searchHistoryResults,
-                              suffixIcon: _query.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      onPressed: () {
-                                        _search.clear();
-                                        setState(() => _query = '');
-                                      },
-                                      icon: const Icon(Icons.close_rounded),
-                                    ),
+                              suffixIcon: _query.isEmpty ? null : IconButton(onPressed: () { _search.clear(); setState(() => _query = ''); }, icon: const Icon(Icons.close_rounded)),
                             ),
                           ),
                         ),
                       ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-                        sliver: SliverToBoxAdapter(
-                          child: Wrap(
-                            spacing: 7,
-                            runSpacing: 7,
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: 43,
+                          child: ListView(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            scrollDirection: Axis.horizontal,
                             children: [
-                              _resultFilterChip('all', strings.historyAllResults),
-                              _resultFilterChip('success', strings.verificationValid),
-                              _resultFilterChip('failure', strings.verificationInvalid),
-                              _resultFilterChip('two_devices', strings.historyTwoDevices),
-                              _resultFilterChip('technical', strings.historyTechnical),
+                              _filterChip('all', s.historyAllResults),
+                              const SizedBox(width: 6),
+                              _filterChip('success', s.verificationValid),
+                              const SizedBox(width: 6),
+                              _filterChip('failure', s.verificationInvalid),
+                              const SizedBox(width: 6),
+                              _filterChip('two_devices', s.historyTwoDevices),
+                              const SizedBox(width: 6),
+                              _filterChip('technical', s.historyTechnical),
                             ],
                           ),
                         ),
                       ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(14, 5, 14, 10),
-                        sliver: SliverToBoxAdapter(
-                          child: Text(
-                            strings.historyResultCount(visible.length, _results.length),
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ),
-                      ),
-                      if (visible.isEmpty)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                _results.isEmpty
-                                    ? strings.historyNoLegacyResults
-                                    : strings.historyNoMatches,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(color: colors.onSurfaceVariant),
-                              ),
-                            ),
-                          ),
-                        )
+                      if (_results.isEmpty)
+                        SliverFillRemaining(hasScrollBody: false, child: _EmptyHistory(icon: Icons.credit_card_off_outlined, title: s.historyNoLegacyResults, subtitle: s.historyNoSessionItems))
+                      else if (visible.isEmpty)
+                        SliverFillRemaining(hasScrollBody: false, child: _EmptyHistory(icon: Icons.search_off_rounded, title: s.historyNoMatches, subtitle: s.searchHistoryResults))
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
                           sliver: SliverList(
                             delegate: SliverChildBuilderDelegate(
-                              (context, index) => Padding(
-                                padding: const EdgeInsets.only(bottom: 9),
-                                child: _LegacyTestResultCard(
-                                  result: visible[index],
-                                  label: _resultLabel(visible[index], strings),
-                                  color: _resultColor(context, visible[index]),
-                                  durationLabel: _durationLabel(
-                                    visible[index].durationMs,
-                                    strings,
-                                  ),
+                              (context, i) => Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _LegacyResultCard(
+                                  result: visible[i],
+                                  label: _label(visible[i], s),
+                                  color: _color(context, visible[i]),
+                                  duration: _durationMs(visible[i].durationMs, s),
                                 ),
                               ),
                               childCount: visible.length,
@@ -987,109 +869,72 @@ class _LegacyTestSessionDetailState extends State<_LegacyTestSessionDetail> {
                 ),
     );
   }
-
-  Widget _resultFilterChip(String value, String label) => ChoiceChip(
-        label: Text(label),
-        selected: _filter == value,
-        onSelected: (_) => setState(() => _filter = value),
-      );
 }
 
-class _LegacyTestResultCard extends StatelessWidget {
-  const _LegacyTestResultCard({
-    required this.result,
-    required this.label,
-    required this.color,
-    required this.durationLabel,
-  });
-
-  final LegacyTestResultRecord result;
-  final String label;
-  final Color color;
-  final String durationLabel;
+class _PortalHero extends StatelessWidget {
+  const _PortalHero({required this.session, required this.pending, required this.valid});
+  final LegacyTestSessionRecord session;
+  final int pending;
+  final int valid;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final isTwoDevices = result.category == 'SUCCESS' &&
-        (result.subReason == 'TWO_DEVICES_SUCCESS' ||
-            result.successReason == 'TWO_DEVICES_ACTIVE_CARD');
-    final icon = result.category == 'SUCCESS'
-        ? (isTwoDevices ? Icons.devices_other_rounded : Icons.check_circle_rounded)
-        : result.category == 'FAILURE'
-            ? Icons.cancel_rounded
-            : Icons.error_outline_rounded;
-
+    final s = AppStrings.of(context);
+    final c = Theme.of(context).colorScheme;
+    final progress = session.requestedCount == 0 ? 0.0 : (session.completedCount / session.requestedCount).clamp(0.0, 1.0).toDouble();
     return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withAlpha(100)),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: c.outlineVariant)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            Icon(icon, color: color, size: 18),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(color: color, fontWeight: FontWeight.w800),
-              ),
-            ),
-            Text(
-              durationLabel,
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: SelectableText(
-                result.maskedCode,
-                textAlign: TextAlign.end,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontFamily: 'monospace',
-                      fontWeight: FontWeight.w900,
-                    ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _HistoryChip(label: result.state, color: color),
-          ]),
-          if (result.message.trim().isNotEmpty) ...[
-            const SizedBox(height: 7),
-            Text(
-              result.message,
-              textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    height: 1.4,
-                  ),
-            ),
-          ],
-          const SizedBox(height: 6),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  result.subReason,
-                  textAlign: TextAlign.start,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Session #' + _shortId(session.id), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 5),
+                    Text(session.routerName, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text(_date(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace')),
+                  ],
                 ),
               ),
-              Text(
-                _dateLabel(result.testedAt),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-              ),
+              const SizedBox(width: 8),
+              _StatusPill(s.historyLegacyStatus(session.status), _legacyColor(context, session.status)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: progress, minHeight: 7, backgroundColor: c.surfaceContainerHighest))),
+              const SizedBox(width: 10),
+              Text(session.completedCount.toString() + '/' + session.requestedCount.toString(), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w900, fontFamily: 'monospace')),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: _CountTile(s.verificationValid, valid, AppPalette.successDark)),
+              const SizedBox(width: 7),
+              Expanded(child: _CountTile(s.historyTwoDevices, session.twoDevicesCount, AppPalette.warningDark)),
+              const SizedBox(width: 7),
+              Expanded(child: _CountTile(s.verificationInvalid, session.failureCount, AppPalette.failure)),
+              const SizedBox(width: 7),
+              Expanded(child: _CountTile(s.historyTechnical, session.technicalCount, c.onSurfaceVariant)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              _StatusPill(s.historyRequestedCards + ': ' + session.requestedCount.toString(), c.onSurfaceVariant, subtle: true),
+              _StatusPill(s.historyTestedCards + ': ' + session.completedCount.toString(), c.primary, subtle: true),
+              _StatusPill(s.historyPendingCards + ': ' + pending.toString(), AppPalette.warningDark, subtle: true),
             ],
           ),
         ],
@@ -1098,384 +943,395 @@ class _LegacyTestResultCard extends StatelessWidget {
   }
 }
 
-class _SessionHistoryDetail extends StatefulWidget {
-  const _SessionHistoryDetail({required this.session, required this.routerName, required this.repository});
+class _SessionMetadata extends StatelessWidget {
+  const _SessionMetadata({required this.fields});
+  final List<_Metadata> fields;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          leading: Icon(Icons.info_outline_rounded, color: Theme.of(context).colorScheme.primary),
+          title: Text(AppStrings.of(context).historySessionDetails, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: fields.map((f) => _DetailField(f.label, f.value)).toList(growable: false),
+        ),
+      );
+}
+
+class _Metadata {
+  const _Metadata(this.label, this.value);
+  final String label;
+  final String value;
+}
+
+class _DetailField extends StatelessWidget {
+  const _DetailField(this.label, this.value);
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          SelectableText(value, textDirection: value.contains('-') || value.contains('_') ? TextDirection.ltr : null, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegacyResultCard extends StatelessWidget {
+  const _LegacyResultCard({required this.result, required this.label, required this.color, required this.duration});
+  final LegacyTestResultRecord result;
+  final String label;
+  final Color color;
+  final String duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final two = result.category == 'SUCCESS' && (result.subReason == 'TWO_DEVICES_SUCCESS' || result.successReason == 'TWO_DEVICES_ACTIVE_CARD');
+    final icon = two ? Icons.devices_other_rounded : result.category == 'SUCCESS' ? Icons.check_circle_rounded : result.category == 'FAILURE' ? Icons.cancel_rounded : Icons.error_outline_rounded;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withAlpha(90))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(width: 36, height: 36, decoration: BoxDecoration(color: color.withAlpha(20), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: color, size: 19)),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: SelectableText(result.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
+                    const SizedBox(width: 8),
+                    _StatusPill(label, color),
+                  ],
+                ),
+                if (result.message.trim().isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(result.message, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant, height: 1.4)),
+                ],
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(child: Text(_date(result.testedAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace'))),
+                    Text(duration, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApiSessionDetail extends StatefulWidget {
+  const _ApiSessionDetail({required this.session, required this.routerName, required this.repository});
   final VerificationSession session;
   final String routerName;
   final VerificationSessionRepository repository;
+
   @override
-  State<_SessionHistoryDetail> createState() => _SessionHistoryDetailState();
+  State<_ApiSessionDetail> createState() => _ApiSessionDetailState();
 }
-class _SessionHistoryDetailState extends State<_SessionHistoryDetail> {
+
+class _ApiSessionDetailState extends State<_ApiSessionDetail> {
   final _search = TextEditingController();
   List<VerificationSessionItem> _items = const [];
   bool _loading = true;
   bool _failed = false;
   String _filter = 'all';
   String _query = '';
+
   @override
   void initState() { super.initState(); _load(); }
+
   @override
   void dispose() { _search.dispose(); super.dispose(); }
+
   Future<void> _load() async {
     if (!mounted) return;
     setState(() { _loading = true; _failed = false; });
     try {
-      final result = await widget.repository.getItemsForSession(widget.session.id);
+      final items = await widget.repository.getItemsForSession(widget.session.id);
       if (!mounted) return;
-      setState(() { _items = result; _loading = false; });
+      setState(() { _items = items; _loading = false; });
     } catch (_) {
       if (!mounted) return;
       setState(() { _failed = true; _loading = false; });
     }
   }
+
   List<VerificationSessionItem> get _visible {
     final q = _query.trim().toLowerCase();
     return _items.where((item) {
       if (_filter != 'all' && item.status != _filter) return false;
-      return q.isEmpty || item.maskedCode.toLowerCase().contains(q) || item.safeMessage.toLowerCase().contains(q);
+      return q.isEmpty || item.maskedCode.toLowerCase().contains(q) ||
+          item.safeMessage.toLowerCase().contains(q) ||
+          (item.providerReference?.toLowerCase().contains(q) ?? false);
     }).toList(growable: false);
   }
+
+  int _count(String filter) => _items.where((item) => filter == 'all' || item.status == filter).length;
+
+  Widget _chip(String value, String label) {
+    final selected = _filter == value;
+    final c = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(label + '  ' + _count(value).toString()),
+      selected: selected,
+      onSelected: (_) => setState(() => _filter = value),
+      showCheckmark: false,
+      labelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: selected ? c.onPrimaryContainer : c.onSurfaceVariant),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final id = widget.session.id.length > 8 ? widget.session.id.substring(0, 8) : widget.session.id;
+    final c = Theme.of(context).colorScheme;
+    final session = widget.session;
+    final visible = _visible;
+    final processed = session.validCount + session.invalidCount + session.suspendedCount + session.unknownCount;
+    final progress = session.requestedCount == 0 ? 0.0 : (processed / session.requestedCount).clamp(0.0, 1.0).toDouble();
     return Scaffold(
-      appBar: AppBar(title: Text(s.historySessionDetails)),
-      body: _loading ? const Center(child: CircularProgressIndicator())
-          : _failed ? Center(child: OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(s.retry)))
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant)),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Text('Session #${id}', textAlign: TextAlign.end, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 5),
-                      Text(widget.routerName, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                      const SizedBox(height: 10),
-                      _HistoryChip(label: _sessionStatusLabel(s, widget.session.status), color: _sessionStatusColor(context, widget.session.status)),
-                      const Divider(height: 20),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        _HistorySummaryChip(s.verificationValid, widget.session.validCount, AppPalette.successDark),
-                        _HistorySummaryChip(s.verificationInvalid, widget.session.invalidCount, AppPalette.failure),
-                        _HistorySummaryChip(s.verificationSuspended, widget.session.suspendedCount, AppPalette.warningDark),
-                        _HistorySummaryChip(s.verificationResultUnknown, widget.session.unknownCount, Theme.of(context).colorScheme.onSurfaceVariant),
-                      ]),
-                    ]),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _search,
-                    onChanged: (v) => setState(() => _query = v),
-                    decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: s.searchHistoryResults, suffixIcon: _query.isEmpty ? null : IconButton(onPressed: () { _search.clear(); setState(() => _query = ''); }, icon: const Icon(Icons.close_rounded))),
-                  ),
-                  const SizedBox(height: 9),
-                  DropdownButtonFormField<String>(
-                    initialValue: _filter,
-                    decoration: InputDecoration(labelText: s.historyResultFilter, prefixIcon: const Icon(Icons.filter_list_rounded)),
-                    items: [
-                      DropdownMenuItem(value: 'all', child: Text(s.historyAllResults)),
-                      DropdownMenuItem(value: 'valid', child: Text(s.verificationValid)),
-                      DropdownMenuItem(value: 'invalid', child: Text(s.verificationInvalid)),
-                      DropdownMenuItem(value: 'suspended', child: Text(s.verificationSuspended)),
-                      DropdownMenuItem(value: 'unknown', child: Text(s.verificationResultUnknown)),
-                    ],
-                    onChanged: (v) { if (v != null) setState(() => _filter = v); },
-                  ),
-                  const SizedBox(height: 12),
-                  Text(s.historyResultCount(_visible.length, _items.length), textAlign: TextAlign.end),
-                  const SizedBox(height: 9),
-                  if (_items.isEmpty)
-                    Text(s.historyNoSessionItems, textAlign: TextAlign.center)
-                  else if (_visible.isEmpty)
-                    Text(s.historyNoMatches, textAlign: TextAlign.center)
-                  else
-                    for (final item in _visible)
-                      Padding(padding: const EdgeInsets.only(bottom: 8), child: _SessionResultCard(item: item)),
-                ],
-              ),
-            ),
-    );
-  }
-}
-
-class _SessionResultCard extends StatelessWidget {
-  const _SessionResultCard({required this.item});
-  final VerificationSessionItem item;
-  @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    final color = _itemStatusColor(context, item.status);
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(15), border: Border.all(color: color.withAlpha(90))),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(_itemStatusIcon(item.status), color: color, size: 20),
-        const SizedBox(width: 10),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            _HistoryChip(label: _itemStatusLabel(s, item.status), color: color),
-            const Spacer(),
-            Text(item.maskedCode, textDirection: TextDirection.ltr, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 13, fontWeight: FontWeight.w900, fontFamily: 'monospace')),
-          ]),
-          if (item.safeMessage.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(item.safeMessage, textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ],
-          const SizedBox(height: 6),
-          Text(_dateLabel(item.verifiedAt), textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, fontFamily: 'monospace')),
-        ])),
-      ]),
-    );
-  }
-}
-
-String _sessionStatusLabel(AppStrings s, VerificationSessionStatus v) => switch (v) {
-  VerificationSessionStatus.running => s.verificationStatusRunning,
-  VerificationSessionStatus.completed => s.verificationStatusCompleted,
-  VerificationSessionStatus.partial => s.verificationStatusPartial,
-  VerificationSessionStatus.indeterminate => s.verificationStatusIndeterminate,
-  VerificationSessionStatus.failed => s.verificationStatusFailed,
-};
-Color _sessionStatusColor(BuildContext c, VerificationSessionStatus v) => switch (v) {
-  VerificationSessionStatus.running => Theme.of(c).colorScheme.primary,
-  VerificationSessionStatus.completed => AppPalette.successDark,
-  VerificationSessionStatus.partial => AppPalette.warningDark,
-  VerificationSessionStatus.indeterminate => AppPalette.warningDark,
-  VerificationSessionStatus.failed => Theme.of(c).colorScheme.error,
-};
-String _itemStatusLabel(AppStrings s, String v) => switch (v) {
-  'valid' => s.verificationValid,
-  'invalid' => s.verificationInvalid,
-  'suspended' => s.verificationSuspended,
-  _ => s.verificationResultUnknown,
-};
-Color _itemStatusColor(BuildContext c, String v) => switch (v) {
-  'valid' => AppPalette.successDark,
-  'invalid' => AppPalette.failure,
-  'suspended' => AppPalette.warningDark,
-  _ => Theme.of(c).colorScheme.onSurfaceVariant,
-};
-IconData _itemStatusIcon(String v) => switch (v) {
-  'valid' => Icons.check_circle_outline_rounded,
-  'invalid' => Icons.cancel_outlined,
-  'suspended' => Icons.pause_circle_outline_rounded,
-  _ => Icons.help_outline_rounded,
-};
-class _HistorySummaryChip extends StatelessWidget {
-  const _HistorySummaryChip(this.label, this.value, this.color);
-  final String label;
-  final int value;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-    decoration: BoxDecoration(color: color.withAlpha(20), borderRadius: BorderRadius.circular(30), border: Border.all(color: color.withAlpha(75))),
-    child: Text('$label: $value', style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800)),
-  );
-}
-
-class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.entry, required this.onTap});
-
-  final HistoryEntry entry;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final levelColor = _levelColor(context, entry.level);
-    final sourceLabel = entry.source == HistoryEntrySource.audit
-        ? s.auditHistory
-        : s.operationHistory;
-
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(17),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Theme.of(context).colorScheme.outlineVariant
-                  : Theme.of(context).colorScheme.outlineVariant,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: levelColor.withAlpha(24),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  entry.source == HistoryEntrySource.audit
-                      ? Icons.fact_check_outlined
-                      : Icons.track_changes_rounded,
-                  color: levelColor,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            entry.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w800,
+      appBar: AppBar(title: Text(s.historySessionDetails), actions: [IconButton(tooltip: s.retry, onPressed: _load, icon: const Icon(Icons.refresh_rounded))]),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _failed
+              ? Center(child: OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(s.retry)))
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: c.outlineVariant)),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('Session #' + _shortId(session.id), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900)),
+                                          const SizedBox(height: 5),
+                                          Text(widget.routerName, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700)),
+                                          const SizedBox(height: 4),
+                                          Text(_date(session.createdAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace')),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _StatusPill(_apiStatus(s, session.status), _apiColor(context, session.status)),
+                                  ],
                                 ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: progress, minHeight: 7, backgroundColor: c.surfaceContainerHighest))),
+                                    const SizedBox(width: 10),
+                                    Text(processed.toString() + '/' + session.requestedCount.toString(), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w900, fontFamily: 'monospace')),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(child: _CountTile(s.verificationValid, session.validCount, AppPalette.successDark)),
+                                    const SizedBox(width: 7),
+                                    Expanded(child: _CountTile(s.verificationInvalid, session.invalidCount, AppPalette.failure)),
+                                    const SizedBox(width: 7),
+                                    Expanded(child: _CountTile(s.verificationSuspended, session.suspendedCount, AppPalette.warningDark)),
+                                    const SizedBox(width: 7),
+                                    Expanded(child: _CountTile(s.verificationResultUnknown, session.unknownCount, c.onSurfaceVariant)),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        _HistoryChip(label: sourceLabel, color: levelColor),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      entry.summary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            height: 1.4,
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: _SessionMetadata(fields: [
+                            _Metadata(s.historyRouterId, session.routerProfileId),
+                            _Metadata(s.historySessionCreated, _date(session.createdAt)),
+                            _Metadata(s.historySessionStarted, _date(session.startedAt)),
+                            _Metadata(s.historySessionFinished, session.finishedAt == null ? '—' : _date(session.finishedAt!)),
+                            _Metadata(s.historySessionDuration, _duration(_between(session.startedAt, session.finishedAt))),
+                            _Metadata(s.historyVerifier, session.verifierId),
+                          ]),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 5),
+                        sliver: SliverToBoxAdapter(child: _SectionHeading(s.legacyTestResultsTitle, s.historyResultCount(visible.length, _items.length))),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: TextField(
+                            controller: _search,
+                            onChanged: (v) => setState(() => _query = v),
+                            decoration: InputDecoration(
+                              hintText: s.searchHistoryResults,
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              suffixIcon: _query.isEmpty ? null : IconButton(onPressed: () { _search.clear(); setState(() => _query = ''); }, icon: const Icon(Icons.close_rounded)),
+                            ),
                           ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      _dateLabel(entry.createdAt),
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: 43,
+                          child: ListView(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              _chip('all', s.historyAllResults),
+                              const SizedBox(width: 6),
+                              _chip('valid', s.verificationValid),
+                              const SizedBox(width: 6),
+                              _chip('invalid', s.verificationInvalid),
+                              const SizedBox(width: 6),
+                              _chip('suspended', s.verificationSuspended),
+                              const SizedBox(width: 6),
+                              _chip('unknown', s.verificationResultUnknown),
+                            ],
                           ),
-                    ),
-                  ],
+                        ),
+                      ),
+                      if (_items.isEmpty)
+                        SliverFillRemaining(hasScrollBody: false, child: _EmptyHistory(icon: Icons.credit_card_off_outlined, title: s.historyNoSessionItems, subtitle: s.historyNoSessionItems))
+                      else if (visible.isEmpty)
+                        SliverFillRemaining(hasScrollBody: false, child: _EmptyHistory(icon: Icons.search_off_rounded, title: s.historyNoMatches, subtitle: s.searchHistoryResults))
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, i) => Padding(padding: const EdgeInsets.only(bottom: 8), child: _ApiResultCard(item: visible[i])),
+                              childCount: visible.length,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
 
-class _HistoryDetailDialog extends StatelessWidget {
-  const _HistoryDetailDialog({required this.entry});
-
-  final HistoryEntry entry;
+class _SessionMetadata extends StatelessWidget {
+  const _SessionMetadata({required this.fields});
+  final List<_Metadata> fields;
 
   @override
-  Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    final source = entry.source == HistoryEntrySource.audit
-        ? s.auditHistory
-        : s.operationHistory;
-    final metadata = _prettyMetadata(entry.metadataJson);
-
-    return AlertDialog(
-      title: Text(s.historyDetails),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _DetailRow(label: s.historySource, value: source),
-              _DetailRow(label: s.historyEntityType, value: entry.entityType),
-              _DetailRow(label: s.historyReference, value: entry.entityId),
-              _DetailRow(label: s.historyAction, value: entry.action),
-              _DetailRow(label: s.historyTime, value: _dateLabel(entry.createdAt)),
-              const SizedBox(height: 10),
-              Text(
-                entry.title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              SelectableText(entry.summary),
-              if (metadata != null) ...[
-                const Divider(height: 24),
-                Text(
-                  s.historyMetadata,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 7),
-                SelectableText(metadata),
-              ],
-            ],
-          ),
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          leading: Icon(Icons.info_outline_rounded, color: Theme.of(context).colorScheme.primary),
+          title: Text(AppStrings.of(context).historySessionDetails, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: fields.map((f) => _DetailField(f.label, f.value)).toList(growable: false),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(s.hideCode),
-        ),
-      ],
-    );
-  }
-
-  String? _prettyMetadata(String? input) {
-    if (input == null || input.trim().isEmpty) return null;
-    try {
-      final decoded = jsonDecode(input);
-      return const JsonEncoder.withIndent('  ').convert(decoded);
-    } catch (_) {
-      return input;
-    }
-  }
+      );
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
+class _Metadata {
+  const _Metadata(this.label, this.value);
+  final String label;
+  final String value;
+}
+
+class _DetailField extends StatelessWidget {
+  const _DetailField(this.label, this.value);
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final c = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.only(top: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          SelectableText(value, textDirection: value.contains('-') || value.contains('_') ? TextDirection.ltr : null, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegacyResultCard extends StatelessWidget {
+  const _LegacyResultCard({required this.result, required this.label, required this.color, required this.duration});
+  final LegacyTestResultRecord result;
+  final String label;
+  final Color color;
+  final String duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final two = result.category == 'SUCCESS' && (result.subReason == 'TWO_DEVICES_SUCCESS' || result.successReason == 'TWO_DEVICES_ACTIVE_CARD');
+    final icon = two ? Icons.devices_other_rounded : result.category == 'SUCCESS' ? Icons.check_circle_rounded : result.category == 'FAILURE' ? Icons.cancel_rounded : Icons.error_outline_rounded;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withAlpha(90))),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 116,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-            ),
-          ),
+          Container(width: 36, height: 36, decoration: BoxDecoration(color: color.withAlpha(20), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: color, size: 19)),
+          const SizedBox(width: 11),
           Expanded(
-            child: SelectableText(
-              value,
-              style: Theme.of(context).textTheme.bodySmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: SelectableText(result.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
+                    const SizedBox(width: 8),
+                    _StatusPill(label, color),
+                  ],
+                ),
+                if (result.message.trim().isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(result.message, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant, height: 1.4)),
+                ],
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(child: Text(_date(result.testedAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace'))),
+                    Text(duration, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -1484,42 +1340,141 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-class _HistoryChip extends StatelessWidget {
-  const _HistoryChip({required this.label, required this.color});
-  final String label;
-  final Color color;
+class _ApiResultCard extends StatelessWidget {
+  const _ApiResultCard({required this.item});
+  final VerificationSessionItem item;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withAlpha(22),
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: color,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final c = Theme.of(context).colorScheme;
+    final color = _itemColor(context, item.status);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withAlpha(85))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(width: 36, height: 36, decoration: BoxDecoration(color: color.withAlpha(20), borderRadius: BorderRadius.circular(11)), child: Icon(_itemIcon(item.status), color: color, size: 19)),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: SelectableText(item.maskedCode, textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w900))),
+                    const SizedBox(width: 8),
+                    _StatusPill(_itemLabel(s, item.status), color),
+                  ],
+                ),
+                if (item.safeMessage.trim().isNotEmpty) ...[
+                  const SizedBox(height: 7),
+                  Text(item.safeMessage, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant, height: 1.4)),
+                ],
+                const SizedBox(height: 7),
+                Text(_date(item.verifiedAt), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontFamily: 'monospace')),
+              ],
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    );
+  }
 }
 
-Color _levelColor(BuildContext context, HistoryEntryLevel level) => switch (level) {
-      HistoryEntryLevel.success => AppPalette.successDark,
-      HistoryEntryLevel.warning => AppPalette.warningDark,
-      HistoryEntryLevel.error => Theme.of(context).colorScheme.error,
-      HistoryEntryLevel.info => Theme.of(context).colorScheme.primary,
-    };
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading(this.title, this.trailing);
+  final String title;
+  final String trailing;
 
-String _dateLabel(DateTime date) {
-  final value = date.toLocal();
-  final year = value.year.toString().padLeft(4, '0');
-  final month = value.month.toString().padLeft(2, '0');
-  final day = value.day.toString().padLeft(2, '0');
-  final hour = value.hour.toString().padLeft(2, '0');
-  final minute = value.minute.toString().padLeft(2, '0');
-  return '$year-$month-$day $hour:$minute';
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900))),
+        Text(trailing, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+      ],
+    );
+  }
+}
+
+bool _isActive(String status) => const {'queued', 'running', 'paused', 'waiting_wifi'}.contains(status);
+
+Color _legacyColor(BuildContext context, String status) {
+  final c = Theme.of(context).colorScheme;
+  return switch (status) {
+    'completed' => AppPalette.successDark,
+    'partial' || 'indeterminate' || 'paused' || 'waiting_wifi' => AppPalette.warningDark,
+    'failed' => c.error,
+    'cancelled' => c.onSurfaceVariant,
+    _ => c.primary,
+  };
+}
+
+String _apiStatus(AppStrings s, VerificationSessionStatus status) => switch (status) {
+  VerificationSessionStatus.running => s.verificationStatusRunning,
+  VerificationSessionStatus.completed => s.verificationStatusCompleted,
+  VerificationSessionStatus.partial => s.verificationStatusPartial,
+  VerificationSessionStatus.indeterminate => s.verificationStatusIndeterminate,
+  VerificationSessionStatus.failed => s.verificationStatusFailed,
+};
+
+Color _apiColor(BuildContext context, VerificationSessionStatus status) => switch (status) {
+  VerificationSessionStatus.running => Theme.of(context).colorScheme.primary,
+  VerificationSessionStatus.completed => AppPalette.successDark,
+  VerificationSessionStatus.partial => AppPalette.warningDark,
+  VerificationSessionStatus.indeterminate => AppPalette.warningDark,
+  VerificationSessionStatus.failed => Theme.of(context).colorScheme.error,
+};
+
+String _itemLabel(AppStrings s, String status) => switch (status) {
+  'valid' => s.verificationValid,
+  'invalid' => s.verificationInvalid,
+  'suspended' => s.verificationSuspended,
+  _ => s.verificationResultUnknown,
+};
+
+Color _itemColor(BuildContext context, String status) => switch (status) {
+  'valid' => AppPalette.successDark,
+  'invalid' => AppPalette.failure,
+  'suspended' => AppPalette.warningDark,
+  _ => Theme.of(context).colorScheme.onSurfaceVariant,
+};
+
+IconData _itemIcon(String status) => switch (status) {
+  'valid' => Icons.check_circle_outline_rounded,
+  'invalid' => Icons.cancel_outlined,
+  'suspended' => Icons.pause_circle_outline_rounded,
+  _ => Icons.help_outline_rounded,
+};
+
+String _shortId(String id) => id.length > 8 ? id.substring(0, 8) : id;
+
+String _date(DateTime date) {
+  final d = date.toLocal();
+  return d.year.toString().padLeft(4, '0') + '-' +
+      d.month.toString().padLeft(2, '0') + '-' +
+      d.day.toString().padLeft(2, '0') + ' ' +
+      d.hour.toString().padLeft(2, '0') + ':' +
+      d.minute.toString().padLeft(2, '0');
+}
+
+Duration? _between(DateTime? start, DateTime? end) {
+  if (start == null) return null;
+  return (end ?? DateTime.now()).difference(start);
+}
+
+String _duration(Duration? d) {
+  if (d == null || d.isNegative) return '—';
+  if (d.inHours > 0) return d.inHours.toString() + 'h ' + (d.inMinutes % 60).toString() + 'm';
+  if (d.inMinutes > 0) return d.inMinutes.toString() + 'm ' + (d.inSeconds % 60).toString() + 's';
+  return d.inSeconds.toString() + 's';
+}
+
+String _durationMs(int ms, AppStrings s) {
+  if (ms <= 0) return '—';
+  final seconds = ms / 1000;
+  return seconds.toStringAsFixed(seconds >= 10 ? 1 : 2) + ' ' + s.legacySecondsSuffix;
 }

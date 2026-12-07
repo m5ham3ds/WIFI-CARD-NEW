@@ -8,7 +8,6 @@ import '../core/storage/app_settings_repository.dart';
 import '../core/storage/data_management_service.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/history/data/audit_repository.dart';
-import '../features/history/data/history_repository.dart';
 import '../features/integrations/data/integration_registry.dart';
 import '../features/integrations/data/voucher_issuer_registry.dart';
 import '../features/integrations/data/voucher_verifier_registry.dart';
@@ -46,7 +45,6 @@ class AppServices {
     required this.voucherVerification,
     required this.operations,
     required this.audit,
-    required this.history,
     required this.integrationRegistry,
     required this.integrations,
     required this.diagnostics,
@@ -70,7 +68,6 @@ class AppServices {
   final VoucherVerificationService voucherVerification;
   final OperationRepository operations;
   final AuditRepository audit;
-  final HistoryRepository history;
   final IntegrationRegistry integrationRegistry;
   final IntegrationService integrations;
   final DiagnosticsService diagnostics;
@@ -89,7 +86,6 @@ class AppServices {
     final secureCredentials = SecureCredentialStore();
     final audit = AuditRepository(database);
     final codeProtector = VoucherCodeProtector();
-    final history = SqliteHistoryRepository(database);
     final routerProfiles = SqliteRouterProfileRepository(
       database,
       auditRepository: audit,
@@ -163,7 +159,6 @@ class AppServices {
       vouchers: voucherRepository,
       operations: operationRepository,
       audit: audit,
-      history: history,
       integrationRegistry: integrationRegistry,
       integrations: integrations,
       diagnostics: diagnostics,

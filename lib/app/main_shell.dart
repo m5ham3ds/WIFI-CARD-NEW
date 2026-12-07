@@ -5,7 +5,6 @@ import '../core/localization/app_strings.dart';
 import '../core/widgets/app_page_header.dart';
 import '../features/dashboard/data/dashboard_summary_repository.dart';
 import '../features/dashboard/presentation/home_dashboard_page.dart';
-import '../features/history/data/history_repository.dart';
 import '../features/history/presentation/history_page.dart';
 import '../features/integrations/application/integration_service.dart';
 import '../features/integrations/application/voucher_verification_service.dart';
@@ -32,7 +31,6 @@ class MainShell extends StatefulWidget {
     super.key,
     required this.controller,
     required this.appLockService,
-    required this.historyRepository,
     required this.integrationService,
     required this.diagnosticsService,
     required this.dashboardSummaryRepository,
@@ -50,7 +48,6 @@ class MainShell extends StatefulWidget {
 
   final AppController controller;
   final AppLockService appLockService;
-  final HistoryRepository historyRepository;
   final IntegrationService integrationService;
   final DiagnosticsService diagnosticsService;
   final DashboardSummaryRepository dashboardSummaryRepository;
@@ -488,7 +485,6 @@ class _MainShellState extends State<MainShell> {
       ),
       _buildTestPage(),
       HistoryPage(
-        repository: widget.historyRepository,
         sessionsRepository: widget.verificationSessions,
         legacyTestRepository: widget.legacyTestRepository,
         routerRepository: widget.routerProfileRepository,

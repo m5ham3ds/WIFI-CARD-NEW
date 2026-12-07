@@ -10,7 +10,6 @@ import '../features/operations/data/verification_session_repository.dart';
 import '../features/operations/data/legacy_test_repository.dart';
 import '../features/operations/application/legacy_voucher_test_engine.dart';
 import '../features/integrations/application/voucher_verification_service.dart';
-import '../features/history/data/history_repository.dart';
 import '../features/integrations/application/integration_service.dart';
 import '../features/diagnostics/application/diagnostics_service.dart';
 import '../core/security/app_lock_gate.dart';
@@ -26,7 +25,6 @@ class WifiCardApp extends StatelessWidget {
     super.key,
     required this.controller,
     required this.appLockService,
-    required this.historyRepository,
     required this.integrationService,
     required this.diagnosticsService,
     required this.dashboardSummaryRepository,
@@ -44,7 +42,6 @@ class WifiCardApp extends StatelessWidget {
 
   final AppController controller;
   final AppLockService appLockService;
-  final HistoryRepository historyRepository;
   final IntegrationService integrationService;
   final DiagnosticsService diagnosticsService;
   final DashboardSummaryRepository dashboardSummaryRepository;
@@ -81,7 +78,6 @@ class WifiCardApp extends StatelessWidget {
             child: MainShell(
               controller: controller,
               appLockService: appLockService,
-              historyRepository: historyRepository,
               integrationService: integrationService,
               diagnosticsService: diagnosticsService,
               dashboardSummaryRepository: dashboardSummaryRepository,
