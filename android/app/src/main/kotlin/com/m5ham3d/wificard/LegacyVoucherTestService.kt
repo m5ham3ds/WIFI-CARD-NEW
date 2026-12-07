@@ -1,5 +1,6 @@
 package com.m5ham3d.wificard
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -349,7 +350,7 @@ class LegacyVoucherTestService : Service() {
             sessionId = root.getString("sessionId"),
             router = router,
             cards = cards,
-            preloadEnabled = root.optBoolean("preloadEnabled", true),
+            preloadEnabled = root.optBoolean("preloadEnabled", false),
             requestedWorkers = root.optInt("workerCount", 1).coerceIn(1, 3),
             interCardDelayMs = root.optLong("interCardDelayMs", 500L).coerceAtLeast(0L),
             pageLoadDelayMs = root.optLong("pageLoadDelayMs", 2000L).coerceIn(1000L, 10000L),
@@ -381,14 +382,26 @@ class LegacyVoucherTestService : Service() {
                 return
             }
 
-            // A captive portal represents one shared router login session. Running
-            // multiple WebViews against it races login/logout and can consume another
-            // card before the current card has a stable result. Enforce FIFO serial
-            // execution for every strategy; user-selected timeouts remain configurable.
-            val requestedPool = if (session.preloadEnabled) session.requestedWorkers else 1
-            val poolSize = 1
-            if (requestedPool > 1) {
-                LegacyLog.w("Serial card lifecycle enforced: requested worker pool=$requestedPool; using one worker.")
+            // The selected count is the number of ADDITIONAL preloaded pages.
+            // The primary/system WebView is always created separately above.
+            // Thus 1/2/3 additional pages produce 2/3/4 WebViews in total.
+            val additionalPages = if (session.preloadEnabled) {
+                session.requestedWorkers.coerceIn(1, 3)
+            } else {
+                0
+            }
+            val requestedPoolSize = 1 + additionalPages
+            val lowRam = (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.isLowRamDevice == true
+            val devicePoolLimit = if (lowRam) 1 else 4
+            val boundedPoolSize = requestedPoolSize.coerceAtMost(devicePoolLimit)
+            // Motasem shares a stateful portal lease; mirror the original app and
+            // keep its lifecycle single-worker to prevent cross-WebView logout races.
+            val poolSize = if (strategy === MotasemTestStrategy) 1 else boundedPoolSize
+            if (poolSize < requestedPoolSize) {
+                LegacyLog.w(
+                    "Requested $requestedPoolSize WebViews, but the safe pool for this device/router is $poolSize."
+                )
             }
 
             // The primary WebView performs the one mandatory central preflight.
@@ -417,6 +430,9 @@ class LegacyVoucherTestService : Service() {
                     if (!ready) {
                         destroyWebView(webView)
                         webViews.remove(webView)
+                        throw IllegalStateException(
+                            "تعذر تجهيز صفحة WebView الإضافية رقم $index؛ أوقفت الجلسة قبل حقن أي بطاقة بدلاً من تقليل عدد الصفحات بصمت."
+                        )
                     }
                 }
             }

@@ -585,12 +585,16 @@ class LegacyEngineSettingsCard extends StatefulWidget {
 
 class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   bool _loading = true;
+  bool _preloadEnabled = false;
   bool _vibrate = true;
   bool _sound = false;
+  int _preloadPages = 1;
   int _pageLoadMs = 2000;
   int _cardTestMs = 3000;
   bool _pageLoadResultMode = true;
   bool _cardResultMode = true;
+  bool _pageLoadHintExpanded = false;
+  bool _cardResultHintExpanded = false;
   int _screenshotMs = 500;
   bool _saving = false;
 
@@ -605,6 +609,11 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
       final values = await widget.settings.loadAll();
       if (!mounted) return;
       setState(() {
+        _preloadEnabled = values['legacy_preload_enabled'] == 'true';
+        _preloadPages =
+            (int.tryParse(values['legacy_worker_count'] ?? '') ?? 1)
+                .clamp(1, 3)
+                .toInt();
         _pageLoadMs = int.tryParse(values['legacy_page_load_delay_ms'] ?? '') ?? 2000;
         _cardTestMs = int.tryParse(values['legacy_card_test_delay_ms'] ?? '') ?? 3000;
         _pageLoadResultMode =
@@ -697,6 +706,70 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
     return _seconds(int.parse(value), strings);
   }
 
+  Widget _expandableHint({
+    required bool expanded,
+    required VoidCallback onTap,
+    required String summary,
+    required String details,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: _saving ? null : onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              height: 1.3,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeInOut,
+                  child: expanded
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 7, bottom: 3),
+                          child: Text(
+                            details,
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  height: 1.45,
+                                ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -708,16 +781,40 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
     }
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
-            strings.legacySequentialExecutionDescription,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  height: 1.4,
-                ),
-          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(strings.legacyPreloadLabel),
+          subtitle: Text(strings.legacyPreloadDescription),
+          value: _preloadEnabled,
+          onChanged: _saving
+              ? null
+              : (value) {
+                  setState(() => _preloadEnabled = value);
+                  _save('legacy_preload_enabled', value.toString());
+                },
         ),
+        if (_preloadEnabled) ...[
+          _dropdown<int>(
+            title: strings.legacyWorkerCountLabel,
+            value: _preloadPages,
+            values: const [1, 2, 3],
+            label: (value) => value.toString(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _preloadPages = value);
+              _save('legacy_worker_count', value.toString());
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              strings.legacyPreloadCountHint,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ),
+        ],
         _dropdown<String>(
           title: strings.legacyPageLoadDelayLabel,
           value: _pageLoadResultMode ? 'result' : _pageLoadMs.toString(),
@@ -739,17 +836,17 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
             );
           },
         ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            _pageLoadResultMode
-                ? strings.legacyResultDrivenDescription
-                : strings.legacyTimedModeDescription,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  height: 1.4,
-                ),
+        _expandableHint(
+          expanded: _pageLoadHintExpanded,
+          onTap: () => setState(
+            () => _pageLoadHintExpanded = !_pageLoadHintExpanded,
           ),
+          summary: _pageLoadResultMode
+              ? strings.legacyPageLoadResultSummary
+              : strings.legacyPageLoadTimedSummary,
+          details: _pageLoadResultMode
+              ? strings.legacyPageLoadResultDetails
+              : strings.legacyPageLoadTimedDetails,
         ),
         _dropdown<String>(
           title: strings.legacyCardTestDelayLabel,
@@ -772,17 +869,17 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
             );
           },
         ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            _cardResultMode
-                ? strings.legacyResultDrivenDescription
-                : strings.legacyTimedModeDescription,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  height: 1.4,
-                ),
+        _expandableHint(
+          expanded: _cardResultHintExpanded,
+          onTap: () => setState(
+            () => _cardResultHintExpanded = !_cardResultHintExpanded,
           ),
+          summary: _cardResultMode
+              ? strings.legacyCardResultResultSummary
+              : strings.legacyCardResultTimedSummary,
+          details: _cardResultMode
+              ? strings.legacyCardResultResultDetails
+              : strings.legacyCardResultTimedDetails,
         ),
         _dropdown<int>(
           title: strings.legacyScreenshotDelayLabel,

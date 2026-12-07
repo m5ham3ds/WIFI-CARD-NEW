@@ -441,7 +441,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
           engineSettings[key] == null
               ? fallback
               : engineSettings[key] == 'true';
-      final preloadEnabled = engineBool('legacy_preload_enabled', true);
+      final preloadEnabled = engineBool('legacy_preload_enabled', false);
       final workerCount =
           engineInt('legacy_worker_count', 1).clamp(1, 3).toInt();
       final pageLoadDelayMs =

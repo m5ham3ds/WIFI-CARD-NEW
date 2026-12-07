@@ -660,23 +660,50 @@ class AppStrings {
       _value('Start testing', 'بدء الاختبار');
   String get legacyEngineSettingsTitle => _value('Legacy test engine', 'محرك الاختبار القديم');
   String get legacyPreloadLabel => _value('Preload WebView pages', 'تحميل صفحات WebView مسبقاً');
-  String get legacyPreloadDescription => _value('Prepare additional browser windows before testing, subject to device memory and router strategy.', 'تجهيز نوافذ إضافية قبل الاختبار مع مراعاة ذاكرة الجهاز واستراتيجية الراوتر.');
-  String get legacyWorkerCountLabel => _value('Worker count', 'عدد العمال');
-  String get legacySequentialExecutionDescription => _value(
-        'Cards are processed one at a time. The next card starts only after the current portal submission has a confirmed success or failure result, is saved, and the login page is ready again. A timeout or missing result stops the session at the current card without counting it as tested.',
-        'تُنفذ البطاقات واحدة تلو الأخرى. لا تبدأ البطاقة التالية إلا بعد تأكيد نتيجة الإرسال الحالية من البوابة (نجاح أو فشل)، وحفظها، وتجهيز صفحة الدخول مجدداً. عند انتهاء المهلة أو غياب النتيجة تتوقف الجلسة عند البطاقة الحالية دون احتسابها كمجرّبة.',
+  String get legacyPreloadDescription => _value(
+        'Prepare up to three additional WebView pages before testing. The primary WebView is separate.',
+        'تجهيز ما يصل إلى ثلاث صفحات WebView إضافية قبل الاختبار، بخلاف صفحة WebView الأساسية.',
+      );
+  String get legacyWorkerCountLabel => _value('Additional WebView pages', 'عدد صفحات WebView الإضافية');
+  String get legacyPreloadCountHint => _value(
+        'Total pages = 1 primary page + the selected additional pages.',
+        'الإجمالي = صفحة النظام الأساسية + عدد الصفحات الإضافية المحدد.',
       );
   String get legacyPageLoadDelayLabel => _value('Page load timeout', 'مهلة تحميل الصفحة');
   String get legacyCardTestDelayLabel => _value('Card result timeout', 'مهلة نتيجة البطاقة');
-  String get legacyResultDrivenMode => _value('Result-driven system', 'النظام القائم على النتيجة');
+  String get legacyResultDrivenMode => _value('System mode', 'نظامي');
   String get legacyTimedMode => _value('Fixed time limit', 'مهلة زمنية محددة');
-  String get legacyResultDrivenDescription => _value(
-        'Wait until the login page, form, or card result is explicitly confirmed. No card is injected into an incomplete page, and no unresolved card is skipped. Pause, resume, and cancel remain available.',
-        'ينتظر النظام تأكيد جاهزية صفحة الدخول والنموذج، ثم نتيجة نهائية للبطاقة. لن يحقن بطاقة في صفحة غير مكتملة ولن يتجاوز نتيجة غير محسومة. تبقى أوامر الإيقاف المؤقت والاستئناف والإلغاء متاحة.',
+  String get legacyPageLoadResultSummary => _value(
+        'Waits until the login page is actually ready.',
+        'ينتظر حتى تصبح صفحة الدخول جاهزة فعلياً.',
       );
-  String get legacyTimedModeDescription => _value(
-        'Use the selected observation window. If no final portal result appears before it expires, the current card remains unresolved and the session stops. It is not counted as tested and the next card is not consumed.',
-        'استخدم نافذة الانتظار التي تحددها. إذا لم تظهر نتيجة نهائية من البوابة قبل انتهائها، تبقى البطاقة الحالية غير محسومة وتتوقف الجلسة عندها؛ فلا تُحتسب كمجرّبة ولا ينتقل النظام إلى البطاقة التالية.',
+  String get legacyPageLoadTimedSummary => _value(
+        'Uses the selected time, but never injects before readiness.',
+        'يلتزم بالمهلة المحددة ولا يحقن قبل جاهزية الصفحة.',
+      );
+  String get legacyPageLoadResultDetails => _value(
+        'The engine checks that the router page has completed loading and the login form is present before any card is submitted.',
+        'يتحقق المحرك من اكتمال تحميل صفحة الراوتر وظهور نموذج الدخول فعلياً قبل إرسال أي بطاقة.',
+      );
+  String get legacyPageLoadTimedDetails => _value(
+        'The selected time is only a maximum page-loading window. If the login form is not ready when it expires, the session stops before injecting the current card.',
+        'المدة المحددة هي أقصى نافذة لانتظار تحميل الصفحة فقط. إذا لم يصبح نموذج الدخول جاهزاً عند انتهائها، تتوقف الجلسة قبل حقن البطاقة الحالية.',
+      );
+  String get legacyCardResultResultSummary => _value(
+        'Waits for a final result from the router.',
+        'ينتظر ظهور نتيجة نهائية من الراوتر.',
+      );
+  String get legacyCardResultTimedSummary => _value(
+        'Stops at the current card if its result remains unknown.',
+        'يتوقف عند البطاقة الحالية إذا بقيت نتيجتها غير محسومة.',
+      );
+  String get legacyCardResultResultDetails => _value(
+        'After submission, the engine keeps observing the portal until it confirms success or failure. A button click or form dispatch alone is not treated as a result.',
+        'بعد الإرسال يواصل المحرك مراقبة البوابة حتى تؤكد النجاح أو الفشل. النقر على زر الإرسال أو تنفيذ النموذج وحده لا يُعد نتيجة.',
+      );
+  String get legacyCardResultTimedDetails => _value(
+        'The selected time is the result-observation window. If no final portal response appears before it expires, the current card remains unresolved, is not counted as tested, and the next card is not started.',
+        'المدة المحددة هي نافذة مراقبة نتيجة البطاقة. إذا لم يصل رد نهائي من البوابة قبل انتهائها، تبقى البطاقة الحالية غير محسومة ولا تُحتسب كمجرّبة ولا يبدأ اختبار البطاقة التالية.',
       );
   String get legacyScreenshotDelayLabel => _value('Preview refresh interval', 'فاصل تحديث المعاينة');
   String get legacyVibrateLabel => _value('Vibrate on success', 'اهتزاز عند النجاح');
