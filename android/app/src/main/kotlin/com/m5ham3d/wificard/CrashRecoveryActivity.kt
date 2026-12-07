@@ -172,15 +172,16 @@ class CrashRecoveryActivity : Activity() {
             background = rounded(raised, border, dp(12))
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        detailsView = TextView(this).apply {
-            this.text = reportText
+        val detailsText = TextView(this).apply {
+            text = reportText
             textSize = 11f
             setTextColor(secondaryText)
             typeface = Typeface.MONOSPACE
             textIsSelectable = true
             textDirection = View.TEXT_DIRECTION_LTR
         }
-        detailsScroll.addView(detailsView)
+        detailsView = detailsText
+        detailsScroll.addView(detailsText)
         val detailsParams = matchWidth().apply { topMargin = dp(10) }
         detailCard.addView(detailsScroll, detailsParams)
         root.addView(detailCard, matchWidth())
