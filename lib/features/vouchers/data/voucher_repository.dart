@@ -157,15 +157,15 @@ class VoucherRepository {
     final random = math.Random.secure();
     final prepared = <ProtectedVoucherCode>[];
     final generatedCodes = <String>{};
-    final requiresRepeatedCodes = codeSpace < BigInt.from(settings.count);
-    final maxUniqueAttempts = settings.count * 50 + 50;
+    final uniqueTarget = codeSpace < BigInt.from(settings.count)
+        ? codeSpace.toInt()
+        : settings.count;
+    final maxUniqueAttempts = uniqueTarget * 50 + 50;
     var attempts = 0;
 
-    // Preserve unique generated vouchers whenever the configured code space
-    // can satisfy the request. If it cannot, fill the requested count using
-    // the same configured prefix/alphabet and allow repeated code values.
-    while (!requiresRepeatedCodes &&
-        prepared.length < settings.count &&
+    // Generate as many unique values as this suffix space can provide. If
+    // the request is larger, fill the remaining slots with repeated values.
+    while (prepared.length < uniqueTarget &&
         attempts < maxUniqueAttempts) {
       attempts++;
       final suffix = String.fromCharCodes(
