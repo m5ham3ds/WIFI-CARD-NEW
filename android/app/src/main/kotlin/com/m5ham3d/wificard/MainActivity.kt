@@ -207,7 +207,7 @@ class MainActivity : FlutterFragmentActivity() {
                                 startService(intent)
                             }
                         } catch (error: Exception) {
-                            configFileName?.let { deleteFile(it) }
+                            configFileName?.let { File(cacheDir, it).delete() }
                             val safeMessage = "تعذر إرسال طلب تشغيل محرك WebView إلى Android."
                             if (requestId != null) {
                                 completeLegacyTestStart(requestId, safeMessage)
