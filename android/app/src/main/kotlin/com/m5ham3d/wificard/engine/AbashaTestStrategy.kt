@@ -283,6 +283,7 @@ object AbashaTestStrategy : RouterTestStrategy {
                     InjectionManager.buildVisibleBodyTextJs()
                 ).lowercase()
                 val baselineTextJson = InjectionManager.quote(baselineBodyText)
+                val failureIndicatorJson = InjectionManager.quote(router.failureIndicator.lowercase())
 
                 // Injection: fill and submit
                 val injectionJs = """
@@ -383,6 +384,7 @@ object AbashaTestStrategy : RouterTestStrategy {
                 (function() {
                     var bodyText = (document.body && document.body.innerText ? document.body.innerText : '').toLowerCase();
                     var baselineText = $baselineTextJson;
+                    var configuredFailureIndicator = $failureIndicatorJson;
                     var title = (document.title || '').toLowerCase();
                     function isNewPhrase(value) {
                         value = String(value || '').toLowerCase();
@@ -409,7 +411,8 @@ object AbashaTestStrategy : RouterTestStrategy {
                     if (isNewPhrase('already authorizing') || isNewPhrase('جاري التحقق') ||
                         isNewPhrase('يرجى الانتظار')) return 'authorizing';
                     var failures = ['خطأ','فشل','غير صحيح','غير صالح','invalid','not found','incorrect','منتهي','expired','نفذ الرصيد','رفض'];
-                    if (failures.some(isNewPhrase)) return 'failure';
+                    if ((configuredFailureIndicator && configuredFailureIndicator !== 'null' && isNewPhrase(configuredFailureIndicator)) ||
+                        failures.some(isNewPhrase)) return 'failure';
                     return 'unknown';
                 })();
                 """.trimIndent()
@@ -419,6 +422,7 @@ object AbashaTestStrategy : RouterTestStrategy {
                 val checkStartTime = SystemClock.elapsedRealtime()
                 var resultStr = "unknown"
                 var authorizingObserved = false
+                var failureObservedOnce = false
 
                 delay(150L) // Initial dispatch yield
 
@@ -441,10 +445,15 @@ object AbashaTestStrategy : RouterTestStrategy {
                     }
 
                     resultStr = evaluateJsSafely(checkJs)
-                    if (resultStr == "success" || resultStr == "success_two_devices" || resultStr == "failure") {
-                        if (resultStr == "success" || resultStr == "success_two_devices") {
-                            onCardSuccessDetected?.invoke()
-                        }
+                    if (resultStr == "failure") {
+                        if (failureObservedOnce) break
+                        failureObservedOnce = true
+                        delay(PortalTiming.POLL_INTERVAL_MS)
+                        continue
+                    }
+                    failureObservedOnce = false
+                    if (resultStr == "success" || resultStr == "success_two_devices") {
+                        onCardSuccessDetected?.invoke()
                         break
                     }
                     if (resultStr == "authorizing") {
