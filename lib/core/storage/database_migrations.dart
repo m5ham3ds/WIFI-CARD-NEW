@@ -39,6 +39,11 @@ abstract final class DatabaseMigrations {
       version = 5;
     }
 
+    if (version < 6 && newVersion >= 6) {
+      await DatabaseSchema.createV6(db);
+      version = 6;
+    }
+
     if (version != newVersion) {
       throw StateError(
         'No database migration path from version $oldVersion to $newVersion.',
