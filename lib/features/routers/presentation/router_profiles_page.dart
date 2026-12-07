@@ -13,10 +13,12 @@ class RouterProfilesPage extends StatefulWidget {
     super.key,
     required this.repository,
     required this.credentialStore,
+    required this.onOpenDrawer,
   });
 
   final RouterProfileRepository repository;
   final SecureCredentialStore credentialStore;
+  final VoidCallback onOpenDrawer;
 
   @override
   State<RouterProfilesPage> createState() => _RouterProfilesPageState();
@@ -216,9 +218,6 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final backIcon = Directionality.of(context) == TextDirection.rtl
-        ? Icons.arrow_forward_rounded
-        : Icons.arrow_back_rounded;
 
     return Scaffold(
       body: SafeArea(
@@ -227,9 +226,9 @@ class _RouterProfilesPageState extends State<RouterProfilesPage> {
             AppPageHeader(
               title: strings.routerProfilesTitle,
               subtitle: strings.routersDescription,
-              actionIcon: backIcon,
-              actionTooltip: strings.cancel,
-              onAction: () => Navigator.of(context).maybePop(),
+              actionIcon: Icons.menu_rounded,
+              actionTooltip: strings.additionalTools,
+              onAction: widget.onOpenDrawer,
             ),
             Expanded(child: _buildBody(context)),
           ],
