@@ -1857,8 +1857,8 @@ class LegacyVoucherTestService : Service() {
         val failureCount = failures.get()
         val percentage = if (selectedCount > 0) completedCount * 100 / selectedCount else 0
         val cardCode = currentCardCode
-            ?.replace('\\n', ' ')
-            ?.replace('\\r', ' ')
+            ?.replace('\n', ' ')
+            ?.replace('\r', ' ')
             ?.takeIf { it.isNotBlank() }
             ?: "—"
         val summary = "CC: $cardCode | P: $selectedCount/$completedCount | S: $successCount | F: $failureCount"
