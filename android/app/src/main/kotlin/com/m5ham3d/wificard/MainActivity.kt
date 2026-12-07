@@ -84,6 +84,11 @@ class MainActivity : FlutterFragmentActivity() {
             // The recovery Activity is isolated from this Flutter process.
             CrashRecoveryActivity.launch(this)
             finish()
+            // Do not retain a Flutter engine that may contain the crashed UI.
+            mainHandler.postDelayed({
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            }, 350L)
             return
         }
         dispatchLegacyTestNotificationIntent(intent)
