@@ -70,6 +70,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -215,6 +216,7 @@ class LegacyVoucherTestService : Service() {
             ACTION_START -> {
                 val requestId = intent.getStringExtra(EXTRA_START_REQUEST_ID)
                 if (runJob?.isActive == true) {
+                    discardStartConfigFile(intent, requestId)
                     MainActivity.completeLegacyTestStart(
                         requestId,
                         "توجد عملية اختبار WebView نشطة بالفعل."
@@ -225,6 +227,7 @@ class LegacyVoucherTestService : Service() {
                 // operation while the device has no Wi-Fi transport. The same
                 // Wi-Fi helper is also used by MainActivity and the Home screen.
                 if (!isWifiConnected()) {
+                    discardStartConfigFile(intent, requestId)
                     MainActivity.completeLegacyTestStart(
                         requestId,
                         "اتصل بشبكة Wi-Fi قبل بدء عملية الاختبار."
@@ -240,9 +243,9 @@ class LegacyVoucherTestService : Service() {
                             "Invalid WebView session configuration reference."
                         }
                         try {
-                            openFileInput(configFileName).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            File(cacheDir, configFileName).readText(Charsets.UTF_8)
                         } finally {
-                            deleteFile(configFileName)
+                            File(cacheDir, configFileName).delete()
                         }
                     } else {
                         // Retain compatibility for callers that still pass the
@@ -311,6 +314,13 @@ class LegacyVoucherTestService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun discardStartConfigFile(intent: Intent, requestId: String?) {
+        val fileName = intent.getStringExtra(EXTRA_CONFIG_FILE_NAME) ?: return
+        if (requestId != null && fileName == "legacy_test_config_$requestId.json") {
+            File(cacheDir, fileName).delete()
+        }
+    }
 
     private fun applyStrategyPreferences(session: SessionConfig) {
         val saved = getSharedPreferences("wifi_card_legacy_engine", Context.MODE_PRIVATE)
