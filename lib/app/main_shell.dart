@@ -68,15 +68,18 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   static const EventChannel _legacyTestNavigationChannel =
       EventChannel('wifi_card/legacy_test_navigation');
+  static const MethodChannel _legacyTestNavigationControl =
+      MethodChannel('wifi_card/legacy_test_navigation_control');
 
   StreamSubscription<dynamic>? _legacyTestNavigationSubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _legacyTestNavigationSubscription =
         _legacyTestNavigationChannel.receiveBroadcastStream().listen(
       (event) {
@@ -86,10 +89,30 @@ class _MainShellState extends State<MainShell> {
       },
       onError: (_) {},
     );
+    _consumePendingLegacyTestNavigation();
+  }
+
+  Future<void> _consumePendingLegacyTestNavigation() async {
+    try {
+      final shouldOpen = await _legacyTestNavigationControl
+          .invokeMethod<bool>('consumePending');
+      if (shouldOpen == true && mounted) _selectTab(1);
+    } catch (_) {
+      // The event channel remains the primary live path; this query covers
+      // activity recreation while the cached Flutter engine stays alive.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _consumePendingLegacyTestNavigation();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _legacyTestNavigationSubscription?.cancel();
     super.dispose();
   }

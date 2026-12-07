@@ -59,6 +59,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val LEGACY_TEST_CHANNEL = "wifi_card/legacy_test"
         private const val LEGACY_TEST_EVENTS = "wifi_card/legacy_test_events"
         private const val LEGACY_TEST_NAVIGATION_EVENTS = "wifi_card/legacy_test_navigation"
+        private const val LEGACY_TEST_NAVIGATION_CONTROL = "wifi_card/legacy_test_navigation_control"
         const val ACTION_OPEN_LEGACY_TEST_NOTIFICATION = "com.m5ham3d.wificard.OPEN_LEGACY_TEST_NOTIFICATION"
         private const val APP_LOCK_BIOMETRIC_CHANNEL = "wifi_card/app_lock_biometrics"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
@@ -284,6 +285,20 @@ class MainActivity : FlutterFragmentActivity() {
                 legacyTestNavigationSink = null
             }
         })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            LEGACY_TEST_NAVIGATION_CONTROL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumePending" -> {
+                    val pending = pendingLegacyTestNavigation
+                    pendingLegacyTestNavigation = false
+                    result.success(pending)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
     }
 
