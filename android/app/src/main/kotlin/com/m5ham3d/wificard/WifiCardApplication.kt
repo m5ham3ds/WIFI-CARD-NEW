@@ -204,21 +204,21 @@ class WifiCardApplication : Application() {
         fun sanitizeCrashReport(value: String): String {
             var safe = value
             val secret = Regex(
-                """(?i)\\b(password|passwd|pwd|pass|secret|token|salt|md5_salt|api[_-]?key|authorization)\\b\\s*[:=]\\s*([^\\s,;'"&>]+)"""
+                """(?i)\b(password|passwd|pwd|pass|secret|token|salt|md5_salt|api[_-]?key|authorization)\b\s*[:=]\s*([^\s,;'"&>]+)"""
             )
             safe = secret.replace(safe) { "${it.groupValues[1]}=***" }
 
             val identity = Regex(
-                """(?i)\\b(card|cardcode|card_code|cardval|card_val|user|username|uname|pin)\\b\\s*[:=]\\s*([^\\s,;'"&>]+)"""
+                """(?i)\b(card|cardcode|card_code|cardval|card_val|user|username|uname|pin)\b\s*[:=]\s*([^\s,;'"&>]+)"""
             )
             safe = identity.replace(safe) { "${it.groupValues[1]}=***" }
 
             val urlValues = Regex(
-                """(?i)([?&](?:username|uname|password|passwd|pwd|pin|card|cardcode|card_code|token)=)([^&\\s]+)"""
+                """(?i)([?&](?:username|uname|password|passwd|pwd|pin|card|cardcode|card_code|token)=)([^&\s]+)"""
             )
             safe = urlValues.replace(safe) { "${it.groupValues[1]}***" }
 
-            safe = Regex("""(?i)hexMD5\\s*\\([^)]*\\)""")
+            safe = Regex("""(?i)hexMD5\s*\([^)]*\)""")
                 .replace(safe, "hexMD5(***)")
             return safe
         }
