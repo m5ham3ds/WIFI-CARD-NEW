@@ -1231,7 +1231,7 @@ class LegacyVoucherTestService : Service() {
                   'input[type="text"], input[type="password"], #username, #uname, #password'
                 );
                 for (var i = 0; i < fields.length; i++) fields[i].value = '';
-                var notices = document.querySelectorAll('.alert, .alert-danger, .alert-error, .alert-back, .alert1, .alert2, .alert3, #danger, #error, .error-message, .error-msg, [role="alert"]');
+                var notices = document.querySelectorAll('.alert, .alert-danger, .alert-error, .alert-back, .alert1, .alert2, .alert3, #danger, #error, .error-message, .error-msg, .error:not(input):not(form):not(button), [role="alert"]');
                 for (var j = 0; j < notices.length; j++) {
                     notices[j].textContent = '';
                     notices[j].style.display = 'none';
