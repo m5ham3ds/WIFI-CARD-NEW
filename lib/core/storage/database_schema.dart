@@ -170,7 +170,7 @@ abstract final class DatabaseSchema {
         code_length INTEGER NOT NULL DEFAULT 6
           CHECK (code_length BETWEEN 1 AND 32),
         count INTEGER NOT NULL DEFAULT 50
-          CHECK (count BETWEEN 1 AND 5000),
+          CHECK (count BETWEEN 1 AND 9999),
         charset TEXT NOT NULL DEFAULT '0123456789',
         updated_at INTEGER NOT NULL,
         FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
@@ -185,7 +185,7 @@ abstract final class DatabaseSchema {
         prefix TEXT NOT NULL,
         code_length INTEGER NOT NULL CHECK (code_length BETWEEN 1 AND 32),
         requested_count INTEGER NOT NULL
-          CHECK (requested_count BETWEEN 1 AND 5000),
+          CHECK (requested_count BETWEEN 1 AND 9999),
         charset TEXT NOT NULL,
         created_at INTEGER NOT NULL
       )
@@ -197,7 +197,7 @@ abstract final class DatabaseSchema {
         code_ciphertext TEXT NOT NULL,
         code_nonce TEXT NOT NULL,
         code_mac TEXT NOT NULL,
-        code_fingerprint TEXT NOT NULL UNIQUE,
+        code_fingerprint TEXT NOT NULL,
         code_hint TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         FOREIGN KEY (batch_id) REFERENCES voucher_generation_batches(id)
@@ -342,6 +342,105 @@ abstract final class DatabaseSchema {
     );
   }
 
+
+
+  /// Expand generation quantities to 9,999 and allow repeated draft codes when
+  /// the configured character space cannot supply the requested unique count.
+  static Future<void> createV6(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE router_voucher_settings_v6 (
+        router_profile_id TEXT PRIMARY KEY NOT NULL,
+        prefix TEXT NOT NULL DEFAULT 'D',
+        code_length INTEGER NOT NULL DEFAULT 6
+          CHECK (code_length BETWEEN 1 AND 32),
+        count INTEGER NOT NULL DEFAULT 50
+          CHECK (count BETWEEN 1 AND 9999),
+        charset TEXT NOT NULL DEFAULT '0123456789',
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO router_voucher_settings_v6
+      SELECT router_profile_id, prefix, code_length, count, charset, updated_at
+      FROM router_voucher_settings
+    ''');
+    await db.execute('DROP TABLE router_voucher_settings');
+    await db.execute(
+      'ALTER TABLE router_voucher_settings_v6 RENAME TO router_voucher_settings',
+    );
+
+    await db.execute('''
+      CREATE TABLE voucher_generation_batches_v6 (
+        id TEXT PRIMARY KEY NOT NULL,
+        router_profile_id TEXT NOT NULL,
+        router_name_snapshot TEXT NOT NULL,
+        prefix TEXT NOT NULL,
+        code_length INTEGER NOT NULL CHECK (code_length BETWEEN 1 AND 32),
+        requested_count INTEGER NOT NULL CHECK (requested_count BETWEEN 1 AND 9999),
+        charset TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        issuance_state TEXT NOT NULL DEFAULT 'pending'
+          CHECK (issuance_state IN ('pending', 'in_progress', 'completed', 'partial', 'rejected', 'indeterminate')),
+        issuance_attempted_at INTEGER,
+        issuer_id TEXT
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO voucher_generation_batches_v6 (
+        id, router_profile_id, router_name_snapshot, prefix, code_length,
+        requested_count, charset, created_at, issuance_state,
+        issuance_attempted_at, issuer_id
+      )
+      SELECT
+        id, router_profile_id, router_name_snapshot, prefix, code_length,
+        requested_count, charset, created_at, issuance_state,
+        issuance_attempted_at, issuer_id
+      FROM voucher_generation_batches
+    ''');
+
+    await db.execute('''
+      CREATE TABLE voucher_drafts_v6 (
+        id TEXT PRIMARY KEY NOT NULL,
+        batch_id TEXT NOT NULL,
+        code_ciphertext TEXT NOT NULL,
+        code_nonce TEXT NOT NULL,
+        code_mac TEXT NOT NULL,
+        code_fingerprint TEXT NOT NULL,
+        code_hint TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (batch_id) REFERENCES voucher_generation_batches_v6(id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO voucher_drafts_v6 (
+        id, batch_id, code_ciphertext, code_nonce, code_mac,
+        code_fingerprint, code_hint, created_at
+      )
+      SELECT id, batch_id, code_ciphertext, code_nonce, code_mac,
+        code_fingerprint, code_hint, created_at
+      FROM voucher_drafts
+    ''');
+
+    await db.execute('DROP TABLE voucher_drafts');
+    await db.execute('DROP TABLE voucher_generation_batches');
+    await db.execute(
+      'ALTER TABLE voucher_generation_batches_v6 RENAME TO voucher_generation_batches',
+    );
+    await db.execute(
+      'ALTER TABLE voucher_drafts_v6 RENAME TO voucher_drafts',
+    );
+    await db.execute(
+      'CREATE INDEX idx_voucher_generation_router_created '
+      'ON voucher_generation_batches(router_profile_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_voucher_drafts_batch_created '
+      'ON voucher_drafts(batch_id, created_at ASC)',
+    );
+  }
 
   static Future<void> createV5(DatabaseExecutor db) async {
     await db.execute('''
