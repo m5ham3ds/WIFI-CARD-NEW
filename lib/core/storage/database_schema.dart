@@ -543,7 +543,7 @@ abstract final class DatabaseSchema {
     }
   }
 
-  static Future<void> createV5(DatabaseExecutor db) async {  static Future<void> createV5(DatabaseExecutor db) async {
+  static Future<void> createV5(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE legacy_test_sessions (
         id TEXT PRIMARY KEY NOT NULL,
