@@ -352,7 +352,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
 
   String? _charsetValidator(String? value) {
     final runes = (value ?? '').runes.toList(growable: false);
-    return runes.length < 2 ||
+    return runes.isEmpty ||
             runes.length > 128 ||
             runes.toSet().length != runes.length ||
             runes.any((rune) => rune <= 32 || rune == 127)
@@ -369,7 +369,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
     if (routerId == null ||
         _prefixValidator(prefix) != null ||
         length == null || length < 1 || length > 32 ||
-        count == null || count < 1 || count > 5000 ||
+        count == null || count < 1 || count > 9999 ||
         _charsetValidator(charset) != null) {
       return null;
     }
@@ -875,7 +875,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                           icon: Icons.confirmation_number_outlined,
                           enabled: !_busy,
                           keyboardType: TextInputType.number,
-                          validator: (value) => _integerValidator(value, 1, 5000),
+                          validator: (value) => _integerValidator(value, 1, 9999),
                           onChanged: _scheduleGenerationSettingsSave,
                         ),
                       ],
