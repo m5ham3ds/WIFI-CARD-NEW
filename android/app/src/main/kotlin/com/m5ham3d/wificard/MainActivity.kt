@@ -79,18 +79,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (crashReportFile().let { it.isFile && it.length() > 0L }) {
-            // Also recover crashes detected by ApplicationExitInfo on the next launch.
-            // The recovery Activity is isolated from this Flutter process.
-            CrashRecoveryActivity.launch(this)
-            finish()
-            // Do not retain a Flutter engine that may contain the crashed UI.
-            mainHandler.postDelayed({
-                android.os.Process.killProcess(android.os.Process.myPid())
-                kotlin.system.exitProcess(10)
-            }, 350L)
-            return
-        }
         dispatchLegacyTestNotificationIntent(intent)
     }
 
@@ -206,7 +194,7 @@ class MainActivity : FlutterFragmentActivity() {
                         mainHandler.postDelayed({
                             android.os.Process.killProcess(android.os.Process.myPid())
                             kotlin.system.exitProcess(10)
-                        }, 350L)
+                        }, 500L)
                     } catch (error: Exception) {
                         result.error("crash_recovery_launch_failed", error.message, null)
                     }
@@ -429,22 +417,29 @@ class MainActivity : FlutterFragmentActivity() {
 
         try {
             crashReportFile().delete()
+
+            // Remove the old engine from the cache so the gate creates a fresh one.
+            // Do not destroy it while this Flutter Activity is still attached to FlutterJNI.
+            val previousEngine = FlutterEngineCache.getInstance().get(ENGINE_ID)
+            FlutterEngineCache.getInstance().remove(ENGINE_ID)
+
+            launchIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+            startActivity(launchIntent)
             result.success(true)
+            finish()
+
+            // Let FlutterFragmentActivity detach its rendering surface first.
             mainHandler.postDelayed({
                 try {
-                    val engineCache = FlutterEngineCache.getInstance()
-                    val cachedEngine = engineCache.get(ENGINE_ID)
-                    engineCache.remove(ENGINE_ID)
-                    cachedEngine?.destroy()
-                    launchIntent.addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    )
-                    startActivity(launchIntent)
-                    finish()
+                    previousEngine?.destroy()
                 } catch (error: Exception) {
-                    android.util.Log.e("WiFiCardCrash", "App restart failed", error)
+                    android.util.Log.w("WiFiCardRestart", "Old Flutter engine cleanup failed", error)
                 }
-            }, 250L)
+            }, 1_000L)
         } catch (error: Exception) {
             result.error("restart_failed", error.message, null)
         }

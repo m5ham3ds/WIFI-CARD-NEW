@@ -44,7 +44,7 @@ class WifiCardApplication : Application() {
                 // Give Android time to dispatch the isolated recovery Activity,
                 // then terminate only the crashed application process.
                 try {
-                    Thread.sleep(350L)
+                    Thread.sleep(500L)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                 }
@@ -53,6 +53,17 @@ class WifiCardApplication : Application() {
             } else {
                 terminateProcess(previousHandler, thread, throwable)
             }
+        }
+    }
+
+
+    private fun appVersionInfo(): String {
+        return try {
+            val packageInfo = packageManager.getPackageInfo(packageName, 0)
+            val versionCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo)
+            (packageInfo.versionName ?: "unknown") + " (" + versionCode + ")"
+        } catch (_: Exception) {
+            "unknown"
         }
     }
 
@@ -68,7 +79,7 @@ class WifiCardApplication : Application() {
             appendLine("WiFi Card native crash report")
             appendLine("Captured: $timestamp")
             appendLine("Thread: ${thread.name}")
-            appendLine("App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("App version: " + appVersionInfo())
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Error: ${throwable.javaClass.name}: ${throwable.message}")

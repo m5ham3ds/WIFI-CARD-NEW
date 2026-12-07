@@ -23,9 +23,18 @@
             android:name=".CrashRecoveryActivity"
             android:exported="false"
             android:process=":crash"
-            android:taskAffinity=""
+            android:taskAffinity="com.m5ham3d.wificard.crash"
             android:excludeFromRecents="true"
+            android:launchMode="singleTask"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity
+            android:name=".CrashGateActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme">
+        </activity>
         <activity
             android:name=".MainActivity"
             android:exported="true"
