@@ -209,7 +209,7 @@ class LegacyVoucherTestEngine {
     required Map<String, String> notificationLabels,
   }) async {
     await initialize();
-    if (drafts.isEmpty || drafts.length > 5000) {
+    if (drafts.isEmpty || drafts.length > 9999) {
       throw const FormatException('اختر دفعة بطاقات صحيحة للاختبار.');
     }
     if (!router.isActive || router.integrationKind != RouterIntegrationKind.manual) {
