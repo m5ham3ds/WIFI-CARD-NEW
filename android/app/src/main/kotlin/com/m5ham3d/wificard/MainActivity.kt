@@ -23,6 +23,7 @@ import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -182,10 +183,9 @@ class MainActivity : FlutterFragmentActivity() {
                             val rawConfig = JSONObject(jsonValues).toString()
                             val id = UUID.randomUUID().toString()
                             requestId = id
-                            configFileName = "legacy_test_config_$id.json"
-                            openFileOutput(configFileName, Context.MODE_PRIVATE).use { output ->
-                                output.write(rawConfig.toByteArray(Charsets.UTF_8))
-                            }
+                            val fileName = "legacy_test_config_$id.json"
+                            configFileName = fileName
+                            File(cacheDir, fileName).writeText(rawConfig, Charsets.UTF_8)
                             val timeout = Runnable {
                                 completeLegacyTestStart(
                                     id,
@@ -198,7 +198,7 @@ class MainActivity : FlutterFragmentActivity() {
 
                             val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
                                 action = LegacyVoucherTestService.ACTION_START
-                                putExtra(LegacyVoucherTestService.EXTRA_CONFIG_FILE_NAME, configFileName)
+                                putExtra(LegacyVoucherTestService.EXTRA_CONFIG_FILE_NAME, fileName)
                                 putExtra(LegacyVoucherTestService.EXTRA_START_REQUEST_ID, id)
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
