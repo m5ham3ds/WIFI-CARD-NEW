@@ -36,11 +36,11 @@ class VoucherGenerationSettings {
     if (codeLength < 1 || codeLength > 32) {
       throw const FormatException('Code length must be between 1 and 32.');
     }
-    if (count < 1 || count > 5000) {
+    if (count < 1 || count > 9999) {
       throw const FormatException('Batch size must be between 1 and 5000.');
     }
     final characters = charset.runes.toList(growable: false);
-    if (characters.length < 2 ||
+    if (characters.isEmpty ||
         characters.length > 128 ||
         characters.toSet().length != characters.length ||
         characters.any((rune) => rune <= 32 || rune == 127)) {
