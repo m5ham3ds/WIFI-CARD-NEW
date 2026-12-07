@@ -346,6 +346,8 @@ abstract final class DatabaseSchema {
 
   /// Expand generation quantities to 9,999 and allow repeated draft codes when
   /// the configured character space cannot supply the requested unique count.
+  /// Preserve all existing voucher/session history while removing the
+  /// generated-draft uniqueness limit and raising the batch ceiling to 9,999.
   static Future<void> createV6(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE router_voucher_settings_v6 (
@@ -366,10 +368,6 @@ abstract final class DatabaseSchema {
       SELECT router_profile_id, prefix, code_length, count, charset, updated_at
       FROM router_voucher_settings
     ''');
-    await db.execute('DROP TABLE router_voucher_settings');
-    await db.execute(
-      'ALTER TABLE router_voucher_settings_v6 RENAME TO router_voucher_settings',
-    );
 
     await db.execute('''
       CREATE TABLE voucher_generation_batches_v6 (
@@ -424,14 +422,100 @@ abstract final class DatabaseSchema {
       FROM voucher_drafts
     ''');
 
+    // These two tables reference the batch and draft tables above, so they
+    // are copied too before the old parent tables are replaced.
+    await db.execute('''
+      CREATE TABLE legacy_test_sessions_v6 (
+        id TEXT PRIMARY KEY NOT NULL,
+        router_profile_id TEXT NOT NULL,
+        router_name_snapshot TEXT NOT NULL,
+        generation_batch_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN (
+          'queued', 'running', 'paused', 'waiting_wifi',
+          'completed', 'partial', 'failed', 'cancelled', 'indeterminate'
+        )),
+        requested_count INTEGER NOT NULL CHECK (requested_count > 0),
+        completed_count INTEGER NOT NULL DEFAULT 0 CHECK (completed_count >= 0),
+        success_count INTEGER NOT NULL DEFAULT 0 CHECK (success_count >= 0),
+        failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+        technical_count INTEGER NOT NULL DEFAULT 0 CHECK (technical_count >= 0),
+        message TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        started_at INTEGER,
+        finished_at INTEGER,
+        FOREIGN KEY (router_profile_id) REFERENCES router_profiles(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT,
+        FOREIGN KEY (generation_batch_id) REFERENCES voucher_generation_batches_v6(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO legacy_test_sessions_v6 (
+        id, router_profile_id, router_name_snapshot, generation_batch_id, status,
+        requested_count, completed_count, success_count, failure_count,
+        technical_count, message, created_at, started_at, finished_at
+      )
+      SELECT
+        id, router_profile_id, router_name_snapshot, generation_batch_id, status,
+        requested_count, completed_count, success_count, failure_count,
+        technical_count, message, created_at, started_at, finished_at
+      FROM legacy_test_sessions
+    ''');
+
+    await db.execute('''
+      CREATE TABLE legacy_test_results_v6 (
+        id TEXT PRIMARY KEY NOT NULL,
+        session_id TEXT NOT NULL,
+        draft_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        category TEXT NOT NULL CHECK (category IN (
+          'SUCCESS', 'FAILURE', 'TIMEOUT', 'NETWORK_ERROR', 'ENGINE_ERROR'
+        )),
+        sub_reason TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '',
+        duration_ms INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms >= 0),
+        success_reason TEXT,
+        tested_at INTEGER NOT NULL,
+        UNIQUE (session_id, draft_id),
+        FOREIGN KEY (session_id) REFERENCES legacy_test_sessions_v6(id)
+          ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (draft_id) REFERENCES voucher_drafts_v6(id)
+          ON UPDATE CASCADE ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO legacy_test_results_v6 (
+        id, session_id, draft_id, state, category, sub_reason, message,
+        duration_ms, success_reason, tested_at
+      )
+      SELECT
+        id, session_id, draft_id, state, category, sub_reason, message,
+        duration_ms, success_reason, tested_at
+      FROM legacy_test_results
+    ''');
+
+    await db.execute('DROP TABLE legacy_test_results');
+    await db.execute('DROP TABLE legacy_test_sessions');
     await db.execute('DROP TABLE voucher_drafts');
     await db.execute('DROP TABLE voucher_generation_batches');
+    await db.execute('DROP TABLE router_voucher_settings');
+
+    await db.execute(
+      'ALTER TABLE router_voucher_settings_v6 RENAME TO router_voucher_settings',
+    );
     await db.execute(
       'ALTER TABLE voucher_generation_batches_v6 RENAME TO voucher_generation_batches',
     );
     await db.execute(
       'ALTER TABLE voucher_drafts_v6 RENAME TO voucher_drafts',
     );
+    await db.execute(
+      'ALTER TABLE legacy_test_sessions_v6 RENAME TO legacy_test_sessions',
+    );
+    await db.execute(
+      'ALTER TABLE legacy_test_results_v6 RENAME TO legacy_test_results',
+    );
+
     await db.execute(
       'CREATE INDEX idx_voucher_generation_router_created '
       'ON voucher_generation_batches(router_profile_id, created_at DESC)',
@@ -440,9 +524,26 @@ abstract final class DatabaseSchema {
       'CREATE INDEX idx_voucher_drafts_batch_created '
       'ON voucher_drafts(batch_id, created_at ASC)',
     );
+    await db.execute(
+      'CREATE INDEX idx_legacy_test_sessions_router_created '
+      'ON legacy_test_sessions(router_profile_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_legacy_test_sessions_batch '
+      'ON legacy_test_sessions(generation_batch_id, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_legacy_test_results_session '
+      'ON legacy_test_results(session_id, tested_at ASC)',
+    );
+
+    final violations = await db.rawQuery('PRAGMA foreign_key_check');
+    if (violations.isNotEmpty) {
+      throw StateError('Voucher-generation migration produced foreign-key violations.');
+    }
   }
 
-  static Future<void> createV5(DatabaseExecutor db) async {
+  static Future<void> createV5(DatabaseExecutor db) async {  static Future<void> createV5(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE legacy_test_sessions (
         id TEXT PRIMARY KEY NOT NULL,
