@@ -101,7 +101,7 @@ object InjectionManager {
                         } catch(e) { uNodes[0].form.submit(); }
                         return 'injected_form';
                     }
-                    return 'injected';
+                    return 'submit_control_not_found';
                 }
 
                 return 'selectors_not_found';
