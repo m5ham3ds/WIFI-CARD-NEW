@@ -256,6 +256,209 @@ class VoucherRepository {
     return batch;
   }
 
+
+  /// Creates only the batch metadata for a live test. Voucher codes are
+  /// generated later, one at a time, when the native engine requests them.
+  Future<VoucherDraftBatch> createIncrementalDraftBatch({
+    required String routerProfileId,
+    required String routerName,
+    required VoucherGenerationSettings settings,
+  }) async {
+    if (routerProfileId.trim().isEmpty || routerName.trim().isEmpty) {
+      throw const FormatException('A valid router profile is required.');
+    }
+    if (settings.routerProfileId != routerProfileId) {
+      throw const FormatException('The generation settings belong to another router.');
+    }
+    settings.validate();
+
+    final db = await _database.database;
+    final batch = VoucherDraftBatch(
+      id: const Uuid().v4(),
+      routerProfileId: routerProfileId,
+      routerNameSnapshot: routerName,
+      prefix: settings.prefix,
+      codeLength: settings.codeLength,
+      requestedCount: settings.count,
+      charset: settings.charset,
+      createdAt: DateTime.now(),
+    );
+    await db.transaction((txn) async {
+      await txn.insert('voucher_generation_batches', {
+        'id': batch.id,
+        'router_profile_id': batch.routerProfileId,
+        'router_name_snapshot': batch.routerNameSnapshot,
+        'prefix': batch.prefix,
+        'code_length': batch.codeLength,
+        'requested_count': batch.requestedCount,
+        'charset': batch.charset,
+        'created_at': batch.createdAt.millisecondsSinceEpoch,
+      });
+      await _auditRepository.insertInTransaction(
+        txn,
+        entityType: 'voucher_draft_batch',
+        entityId: batch.id,
+        action: 'incremental_generation_started',
+        summary: 'Incremental voucher generation started for a live test session',
+        safeMetadata: {
+          'router_profile_id': routerProfileId,
+          'requested_count': settings.count,
+          'code_length': settings.codeLength,
+        },
+      );
+    });
+    return batch;
+  }
+
+  /// Generates one code, encrypts it and commits its draft row before returning
+  /// plaintext to Android. The router therefore cannot receive a card that
+  /// does not already exist in the local batch.
+  Future<VoucherDraftSecret?> generateNextDraftForTesting({
+    required String batchId,
+    required VoucherGenerationSettings settings,
+  }) async {
+    final db = await _database.database;
+    final batches = await db.query(
+      'voucher_generation_batches',
+      columns: [
+        'router_profile_id',
+        'prefix',
+        'code_length',
+        'requested_count',
+        'charset',
+      ],
+      where: 'id = ?',
+      whereArgs: [batchId],
+      limit: 1,
+    );
+    if (batches.isEmpty) {
+      throw StateError('The live voucher batch no longer exists.');
+    }
+    final batch = batches.single;
+    if (batch['router_profile_id'] != settings.routerProfileId ||
+        batch['prefix'] != settings.prefix ||
+        batch['code_length'] != settings.codeLength ||
+        batch['requested_count'] != settings.count ||
+        batch['charset'] != settings.charset) {
+      throw const FormatException('Generation settings no longer match the active batch.');
+    }
+
+    final existingCountRows = await db.rawQuery(
+      'SELECT COUNT(*) AS total FROM voucher_drafts WHERE batch_id = ?',
+      [batchId],
+    );
+    if ((existingCountRows.single['total'] as int? ?? 0) >= settings.count) {
+      return null;
+    }
+
+    final inventoryRows = await db.rawQuery(
+      'SELECT (SELECT COUNT(*) FROM vouchers) + '
+      '(SELECT COUNT(*) FROM voucher_drafts) AS total',
+    );
+    final hasExistingRecords = (inventoryRows.single['total'] as int? ?? 0) > 0;
+    final alphabet = settings.charset.runes.toList(growable: false);
+    final random = math.Random.secure();
+
+    Future<String?> persistCandidate(
+      ProtectedVoucherCode protected, {
+      required bool allowDuplicate,
+    }) async {
+      final draftId = const Uuid().v4();
+      final inserted = await db.transaction((txn) async {
+        final lockedBatch = await txn.query(
+          'voucher_generation_batches',
+          columns: ['router_profile_id', 'requested_count'],
+          where: 'id = ?',
+          whereArgs: [batchId],
+          limit: 1,
+        );
+        if (lockedBatch.isEmpty ||
+            lockedBatch.single['router_profile_id'] != settings.routerProfileId) {
+          throw StateError('The live voucher batch is no longer valid.');
+        }
+
+        final rows = await txn.rawQuery(
+          'SELECT COUNT(*) AS total FROM voucher_drafts WHERE batch_id = ?',
+          [batchId],
+        );
+        final count = rows.single['total'] as int? ?? 0;
+        if (count >= (lockedBatch.single['requested_count'] as int)) {
+          return false;
+        }
+
+        if (!allowDuplicate) {
+          final duplicates = await txn.rawQuery(
+            'SELECT code_fingerprint FROM vouchers WHERE code_fingerprint = ? '
+            'UNION SELECT code_fingerprint FROM voucher_drafts WHERE code_fingerprint = ? '
+            'LIMIT 1',
+            [protected.fingerprint, protected.fingerprint],
+          );
+          if (duplicates.isNotEmpty) return false;
+        }
+
+        await txn.insert('voucher_drafts', {
+          'id': draftId,
+          'batch_id': batchId,
+          'code_ciphertext': protected.ciphertext,
+          'code_nonce': protected.nonce,
+          'code_mac': protected.mac,
+          'code_fingerprint': protected.fingerprint,
+          'code_hint': protected.maskedHint,
+          'created_at': DateTime.now().millisecondsSinceEpoch,
+        });
+        return true;
+      });
+      return inserted ? draftId : null;
+    }
+
+    ProtectedVoucherCode? fallbackProtected;
+    String? fallbackCode;
+    for (var attempt = 0; attempt < 128; attempt++) {
+      final suffix = String.fromCharCodes(
+        List<int>.generate(
+          settings.codeLength,
+          (_) => alphabet[random.nextInt(alphabet.length)],
+          growable: false,
+        ),
+      );
+      final code = settings.prefix + suffix;
+      final protected = await _codeProtector.protect(
+        code,
+        hasExistingRecords: hasExistingRecords,
+      );
+      fallbackProtected ??= protected;
+      fallbackCode ??= code;
+
+      final draftId = await persistCandidate(
+        protected,
+        allowDuplicate: false,
+      );
+      if (draftId != null) {
+        return VoucherDraftSecret(draftId: draftId, code: code);
+      }
+
+      final latestCountRows = await db.rawQuery(
+        'SELECT COUNT(*) AS total FROM voucher_drafts WHERE batch_id = ?',
+        [batchId],
+      );
+      if ((latestCountRows.single['total'] as int? ?? 0) >= settings.count) {
+        return null;
+      }
+    }
+
+    // Preserve the existing generator behavior when the character space is
+    // exhausted: repeated codes still receive separate draft IDs and results.
+    final fallbackId = await persistCandidate(
+      fallbackProtected!,
+      allowDuplicate: true,
+    );
+    if (fallbackId == null) return null;
+    return VoucherDraftSecret(
+      draftId: fallbackId,
+      code: fallbackCode!,
+    );
+  }
+
   Future<List<VoucherDraftBatch>> getDraftBatches({
     String? routerProfileId,
     int limit = 50,

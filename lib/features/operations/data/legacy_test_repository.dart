@@ -134,6 +134,7 @@ class LegacyTestRepository {
     required String routerProfileId,
     required String routerName,
     required String batchId,
+    bool incrementalGeneration = false,
   }) async {
     if (routerProfileId.trim().isEmpty ||
         routerName.trim().isEmpty ||
@@ -161,8 +162,11 @@ class LegacyTestRepository {
       );
       final count = draftRows.single['total'] as int? ?? 0;
       final requested = batches.single['requested_count'] as int? ?? 0;
-      if (count != requested || count <= 0) {
-        throw const FormatException('The generated batch is incomplete.');
+      if (requested <= 0 ||
+          (incrementalGeneration ? count != 0 : count != requested)) {
+        throw const FormatException(
+          'The generated batch is not in the expected state for this session.',
+        );
       }
       await txn.insert('legacy_test_sessions', {
         'id': id,
@@ -170,7 +174,7 @@ class LegacyTestRepository {
         'router_name_snapshot': routerName,
         'generation_batch_id': batchId,
         'status': 'queued',
-        'requested_count': count,
+        'requested_count': requested,
         'completed_count': 0,
         'success_count': 0,
         'failure_count': 0,
