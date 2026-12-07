@@ -68,10 +68,17 @@ object InjectionManager {
                 var sendin = document.querySelector('form[name="sendin"]');
                 if (sendin) {
                     var su = sendin.querySelector('input[name="username"]');
-                    if (su) su.value = cardVal;
+                    if (su) {
+                        su.value = cardVal;
+                        uFound = true;
+                    }
                     var sp = sendin.querySelector('input[name="password"]');
                     if (sp) sp.value = pwdVal;
                 }
+
+                // Never call a portal submit routine unless the current card was
+                // actually written into a username field for this attempt.
+                if (!uFound) return 'username_selector_not_found';
 
                 // Portal-native CHAP MD5 submission
                 if (typeof doLogin === 'function') {
