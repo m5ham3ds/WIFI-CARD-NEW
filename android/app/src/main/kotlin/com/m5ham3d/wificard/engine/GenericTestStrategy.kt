@@ -258,6 +258,12 @@ object GenericTestStrategy : RouterTestStrategy {
                     )
                 }
 
+                // Clear stale notices and snapshot the visible login page before submitting this card.
+                evaluateJsSafely(InjectionManager.buildClearStaleMessagesJs())
+                val baselineBodyText = evaluateJsSafely(
+                    InjectionManager.buildVisibleBodyTextJs()
+                ).lowercase()
+
                 // Inject credentials
                 val passwordToSubmit = if (router.passwordEnabled) router.getEffectivePassword() else ""
                 val js = InjectionManager.buildInjectionJs(
@@ -286,7 +292,8 @@ object GenericTestStrategy : RouterTestStrategy {
                     router.successIndicator,
                     router.failureIndicator,
                     router.submitSelector,
-                    router.logoutSelector
+                    router.logoutSelector,
+                    baselineBodyText
                 )
                 var resolvedState = "unknown"
                 var maxResultWaitMs = PortalTiming.resultTimeout(cardTestDelay)
@@ -305,6 +312,10 @@ object GenericTestStrategy : RouterTestStrategy {
                     if (ResultChecker.isTwoDevicesSuccess("", alertText)) {
                         resolvedState = "success_two_devices"
                         onCardSuccessDetected?.invoke()
+                        break
+                    }
+                    if (ResultChecker.isFailure("", alertText, router)) {
+                        resolvedState = "failure"
                         break
                     }
 
