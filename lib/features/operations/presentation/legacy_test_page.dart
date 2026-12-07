@@ -377,12 +377,14 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: active && _progress.status != 'starting' && !_commandBusy
-                          ? () => _command(
-                                _progress.status == 'paused' || _progress.status == 'waiting_wifi'
-                                    ? () => widget.engine.resume()
-                                    : () => widget.engine.pause(),
-                              )
+                      onPressed: active
+                          ? (_progress.status != 'starting' && !_commandBusy
+                              ? () => _command(
+                                    _progress.status == 'paused' || _progress.status == 'waiting_wifi'
+                                        ? () => widget.engine.resume()
+                                        : () => widget.engine.pause(),
+                                  )
+                              : null)
                           : widget.onNavigateHome,
                       icon: Icon(
                         active && _progress.status != 'paused' && _progress.status != 'waiting_wifi'
