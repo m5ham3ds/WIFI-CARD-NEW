@@ -1,6 +1,7 @@
 package com.m5ham3d.wificard
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -20,12 +22,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * Native recovery UI in the isolated :crash process.
- * It never creates or touches a FlutterEngine.
+ * Standalone Android recovery screen. This Activity runs in :crash and never
+ * attaches to, initializes, or calls into a FlutterEngine.
  */
 class CrashRecoveryActivity : Activity() {
     private var reportText = ""
@@ -66,6 +70,7 @@ class CrashRecoveryActivity : Activity() {
         }
         accentKey = preferences.getString("accent", "blue") ?: "blue"
         accent = accentColor(accentKey)
+
         setTheme(
             if (dark) android.R.style.Theme_Material_NoActionBar
             else android.R.style.Theme_Material_Light_NoActionBar
@@ -80,18 +85,58 @@ class CrashRecoveryActivity : Activity() {
         }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
-        reportText = try {
+        reportText = readReport()
+        renderScreen()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        acknowledgeVisibleLaunch(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        reportText = readReport()
+        renderScreen()
+        acknowledgeVisibleLaunch(intent)
+    }
+
+    private fun readReport(): String {
+        return try {
             File(filesDir, WifiCardApplication.CRASH_REPORT_FILE)
                 .takeIf { it.isFile }?.readText(Charsets.UTF_8).orEmpty()
         } catch (_: Exception) {
             ""
         }.ifBlank {
-            text("لم يتم العثور على تقرير الانهيار المحفوظ.", "No saved crash report was found.")
+            text(
+                "لم يتم العثور على تقرير الانهيار المحفوظ.",
+                "No saved crash report was found."
+            )
         }
-
-        renderScreen()
     }
 
+    private fun acknowledgeVisibleLaunch(requestIntent: Intent?) {
+        val token = requestIntent?.getStringExtra(EXTRA_LAUNCH_TOKEN)
+            ?.takeIf { it.isNotBlank() } ?: return
+        try {
+            FileOutputStream(File(filesDir, VISIBLE_ACK_FILE), false).use { output ->
+                output.write(token.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCardRecovery", "Could not acknowledge recovery visibility", error)
+        }
+    }
+
+    /**
+     * The crashing process waits for this Activity to reach onResume before it
+     * exits. A file handshake works across Android processes, unlike relying on
+     * in-memory SharedPreferences caches or an arbitrary fixed delay.
+     *
+     * A PendingIntent retry is used if direct activity dispatch is delayed or
+     * blocked while Android is unwinding the crashed foreground Activity.
+     */
     private fun renderScreen() {
         val pageBackground = if (dark) Color.rgb(6, 7, 11) else Color.rgb(241, 245, 249)
         val surface = if (dark) Color.rgb(14, 19, 31) else Color.WHITE
@@ -105,33 +150,36 @@ class CrashRecoveryActivity : Activity() {
             setBackgroundColor(pageBackground)
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
             setPadding(dp(16), dp(16), dp(16), dp(16))
+            clipToPadding = false
         }
 
-        // Legacy summary card: warning icon, title, crash time and exception.
+        // Mirrors the legacy CrashScreenCompose summary card and its spacing.
         val summaryCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
             setBackground(rounded(surface, surfaceBorder, 12))
         }
+
         val summaryRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         }
         val warningIcon = TextView(this).apply {
-            text = "⚠"
+            text = "⚠️"
             textSize = 28f
             gravity = Gravity.CENTER
             setTextColor(accent)
             typeface = Typeface.DEFAULT_BOLD
         }
         summaryRow.addView(warningIcon, LinearLayout.LayoutParams(dp(42), dp(42)))
+
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val heading = label(
-            text("تعذر تشغيل التطبيق بشكل طبيعي", "The app did not start normally"),
+            text("تعذّر تشغيل التطبيق بصورة طبيعية", "The app encountered an unexpected error"),
             18f,
             primaryText,
             true
@@ -198,11 +246,11 @@ class CrashRecoveryActivity : Activity() {
             matchWidth()
         )
 
-        // The technical report fills the remaining height and is selectable.
         val detailsScroll = ScrollView(this).apply {
             isFillViewport = false
             setBackground(rounded(raisedSurface, surfaceBorder, 8))
             setPadding(dp(12), dp(12), dp(12), dp(12))
+            clipToPadding = false
         }
         val detailsText = TextView(this).apply {
             text = reportText
@@ -212,6 +260,7 @@ class CrashRecoveryActivity : Activity() {
             setTextIsSelectable(true)
             textDirection = View.TEXT_DIRECTION_LTR
             setLineSpacing(dp(4).toFloat(), 1f)
+            gravity = Gravity.START
         }
         detailsScroll.addView(
             detailsText,
@@ -247,6 +296,7 @@ class CrashRecoveryActivity : Activity() {
             accent,
             if (accentKey == "yellow") Color.rgb(15, 23, 42) else Color.WHITE
         ) { restartApplication() }
+
         val copyParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
             marginEnd = dp(6)
         }
@@ -274,7 +324,12 @@ class CrashRecoveryActivity : Activity() {
     }
 
     private fun copyLogs() {
-        Toast.makeText(this, text("جارٍ جمع سجلات Logcat…", "Collecting Logcat logs…"), Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            text("جارٍ جمع سجلات Logcat…", "Collecting Logcat logs…"),
+            Toast.LENGTH_SHORT
+        ).show()
+
         Thread {
             val logcat = try {
                 val process = ProcessBuilder(
@@ -286,6 +341,7 @@ class CrashRecoveryActivity : Activity() {
             } catch (error: Exception) {
                 "Logcat unavailable: " + error.javaClass.simpleName + ": " + (error.message ?: "")
             }
+
             val combined = buildString {
                 appendLine("========== WIFI CARD CRASH REPORT ==========")
                 appendLine(reportText)
@@ -320,7 +376,10 @@ class CrashRecoveryActivity : Activity() {
         try {
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
                 ?: throw IllegalStateException("App launch activity is unavailable.")
+
+            // Acknowledge the incident only after the user explicitly chooses restart.
             File(filesDir, WifiCardApplication.CRASH_REPORT_FILE).delete()
+            File(filesDir, VISIBLE_ACK_FILE).delete()
             launchIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TASK or
@@ -396,22 +455,66 @@ class CrashRecoveryActivity : Activity() {
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
     companion object {
+        private const val EXTRA_LAUNCH_TOKEN = "wifi_card_recovery_launch_token"
+        private const val VISIBLE_ACK_FILE = "wifi_card_recovery_visible_ack.txt"
+
         /**
-         * Open a clean independent task. Its dedicated task affinity ensures
-         * CLEAR_TASK cannot clear the Flutter MainActivity task.
+         * Start the isolated screen and wait until Android has actually resumed
+         * it. This is stronger than treating startActivity() returning as proof
+         * that the user can already see the recovery UI.
          */
-        fun launch(context: Context): Boolean {
-            return try {
-                val intent = Intent(context, CrashRecoveryActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                    )
-                }
+        fun launch(context: Context, waitUntilVisible: Boolean = true): Boolean {
+            val token = UUID.randomUUID().toString()
+            val intent = Intent(context, CrashRecoveryActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                )
+                putExtra(EXTRA_LAUNCH_TOKEN, token)
+            }
+
+            val startedDirectly = try {
                 context.startActivity(intent)
                 true
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
+                android.util.Log.w("WiFiCardRecovery", "Direct recovery launch failed", error)
+                false
+            }
+
+            if (!waitUntilVisible) return startedDirectly
+            if (startedDirectly && waitForVisibility(context, token, 2_500L)) return true
+
+            return try {
+                val pendingIntent = PendingIntent.getActivity(
+                    context,
+                    token.hashCode(),
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                pendingIntent.send()
+                waitForVisibility(context, token, 3_500L)
+            } catch (error: Throwable) {
+                android.util.Log.e("WiFiCardRecovery", "PendingIntent recovery launch failed", error)
+                false
+            }
+        }
+
+        private fun waitForVisibility(context: Context, token: String, timeoutMs: Long): Boolean {
+            val ackFile = File(context.filesDir, VISIBLE_ACK_FILE)
+            val deadline = SystemClock.uptimeMillis() + timeoutMs
+            while (SystemClock.uptimeMillis() < deadline) {
+                val visible = try {
+                    ackFile.isFile && ackFile.readText(Charsets.UTF_8) == token
+                } catch (_: Exception) {
+                    false
+                }
+                if (visible) return true
+                SystemClock.sleep(40L)
+            }
+            return try {
+                ackFile.isFile && ackFile.readText(Charsets.UTF_8) == token
+            } catch (_: Exception) {
                 false
             }
         }

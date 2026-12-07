@@ -40,13 +40,9 @@ class WifiCardApplication : Application() {
             }
 
             if (launched) {
-                // Give Android time to dispatch the isolated recovery Activity,
-                // then terminate only the crashed application process.
-                try {
-                    Thread.sleep(500L)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                }
+                // launch() returns true only after the isolated recovery Activity
+                // has reached onResume and acknowledged that it is visible.
+                // The main Flutter process can now be terminated immediately.
                 Process.killProcess(Process.myPid())
                 kotlin.system.exitProcess(10)
             } else {

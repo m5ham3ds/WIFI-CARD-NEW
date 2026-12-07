@@ -76,6 +76,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var appLockBiometricFailures = 0
     private var legacyTestNavigationSink: EventChannel.EventSink? = null
     private var pendingLegacyTestNavigation = false
+    // An externally cached engine must outlive the host Activity's surface detach.
+    private var engineToDestroyAfterHostDetach: FlutterEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -419,13 +421,23 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
 
+        val reportBeforeRestart = try {
+            crashReportFile().takeIf { it.isFile }?.readText(Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+        val cache = FlutterEngineCache.getInstance()
+        val previousEngine = cache.get(ENGINE_ID)
+
         try {
+            // The restart is now acknowledged. The launcher gate must not reopen
+            // the recovery screen, so remove the pending report before relaunching.
             crashReportFile().delete()
 
-            // Remove the old engine from the cache so the gate creates a fresh one.
-            // Do not destroy it while this Flutter Activity is still attached to FlutterJNI.
-            val previousEngine = FlutterEngineCache.getInstance().get(ENGINE_ID)
-            FlutterEngineCache.getInstance().remove(ENGINE_ID)
+            // Force the next MainActivity to create a clean engine, but keep the
+            // old one alive until FlutterFragmentActivity has detached its surface.
+            cache.remove(ENGINE_ID)
+            engineToDestroyAfterHostDetach = previousEngine
 
             launchIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -435,16 +447,22 @@ class MainActivity : FlutterFragmentActivity() {
             startActivity(launchIntent)
             result.success(true)
             finish()
-
-            // Let FlutterFragmentActivity detach its rendering surface first.
-            mainHandler.postDelayed({
-                try {
-                    previousEngine?.destroy()
-                } catch (error: Exception) {
-                    android.util.Log.w("WiFiCardRestart", "Old Flutter engine cleanup failed", error)
-                }
-            }, 1_000L)
         } catch (error: Exception) {
+            engineToDestroyAfterHostDetach = null
+            if (previousEngine != null) {
+                try {
+                    cache.put(ENGINE_ID, previousEngine)
+                } catch (_: Exception) {
+                    // Leave the current screen usable even if cache restoration fails.
+                }
+            }
+            if (reportBeforeRestart != null) {
+                try {
+                    WifiCardApplication.persistCrashReport(this, reportBeforeRestart)
+                } catch (_: Exception) {
+                    // Keep the original restart error as the primary failure.
+                }
+            }
             result.error("restart_failed", error.message, null)
         }
     }
@@ -800,7 +818,31 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         stopWifiMonitoring()
-        super.onDestroy()
+
+        // FlutterFragmentActivity must detach its surface while FlutterJNI is
+        // still attached. Destroy the cached engine only after super.onDestroy()
+        // has completed that lifecycle step; never race it with a fixed timer.
+        var hostDetached = false
+        try {
+            super.onDestroy()
+            hostDetached = true
+        } finally {
+            if (hostDetached) {
+                val engine = engineToDestroyAfterHostDetach
+                engineToDestroyAfterHostDetach = null
+                if (engine != null) {
+                    try {
+                        engine.destroy()
+                    } catch (error: Exception) {
+                        android.util.Log.w(
+                            "WiFiCardRestart",
+                            "Old Flutter engine cleanup failed after host detach",
+                            error
+                        )
+                    }
+                }
+            }
+        }
     }
 
 
