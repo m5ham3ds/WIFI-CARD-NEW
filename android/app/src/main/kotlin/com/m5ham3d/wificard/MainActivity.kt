@@ -193,10 +193,7 @@ class MainActivity : FlutterFragmentActivity() {
                     try {
                         val report = call.arguments as? String
                             ?: throw IllegalArgumentException("Missing crash report.")
-                        java.io.FileOutputStream(crashReportFile(), false).use { output ->
-                            output.write(report.take(256 * 1024).toByteArray(Charsets.UTF_8))
-                            output.fd.sync()
-                        }
+                        WifiCardApplication.persistCrashReport(this, report)
                         CrashRecoveryActivity.launch(this)
                         result.success(true)
                         // A handled Flutter failure can leave corrupted engine state.
