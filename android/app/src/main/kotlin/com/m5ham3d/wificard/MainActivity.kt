@@ -174,6 +174,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(false)
                     } else {
                         var requestId: String? = null
+                        var configFileName: String? = null
                         try {
                             val values = call.arguments as? Map<*, *>
                                 ?: throw IllegalArgumentException("Missing legacy session configuration.")
@@ -181,6 +182,10 @@ class MainActivity : FlutterFragmentActivity() {
                             val rawConfig = JSONObject(jsonValues).toString()
                             val id = UUID.randomUUID().toString()
                             requestId = id
+                            configFileName = "legacy_test_config_$id.json"
+                            openFileOutput(configFileName, Context.MODE_PRIVATE).use { output ->
+                                output.write(rawConfig.toByteArray(Charsets.UTF_8))
+                            }
                             val timeout = Runnable {
                                 completeLegacyTestStart(
                                     id,
@@ -193,7 +198,7 @@ class MainActivity : FlutterFragmentActivity() {
 
                             val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
                                 action = LegacyVoucherTestService.ACTION_START
-                                putExtra(LegacyVoucherTestService.EXTRA_CONFIG, rawConfig)
+                                putExtra(LegacyVoucherTestService.EXTRA_CONFIG_FILE_NAME, configFileName)
                                 putExtra(LegacyVoucherTestService.EXTRA_START_REQUEST_ID, id)
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -202,6 +207,7 @@ class MainActivity : FlutterFragmentActivity() {
                                 startService(intent)
                             }
                         } catch (error: Exception) {
+                            configFileName?.let { deleteFile(it) }
                             val safeMessage = "تعذر إرسال طلب تشغيل محرك WebView إلى Android."
                             if (requestId != null) {
                                 completeLegacyTestStart(requestId, safeMessage)
