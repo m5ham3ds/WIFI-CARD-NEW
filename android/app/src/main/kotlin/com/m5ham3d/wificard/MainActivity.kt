@@ -194,13 +194,14 @@ class MainActivity : FlutterFragmentActivity() {
                                 "Android could not start the isolated recovery Activity."
                             )
                         }
+                        // Move to the isolated recovery task and finish this host Activity
+                        // normally. Its Flutter surface detaches in super.onDestroy(); only
+                        // then is the cached engine destroyed by the onDestroy cleanup below.
+                        val cache = FlutterEngineCache.getInstance()
+                        engineToDestroyAfterHostDetach = cache.get(ENGINE_ID)
+                        cache.remove(ENGINE_ID)
                         result.success(true)
-                        // A handled Flutter failure can leave corrupted engine state.
-                        // Terminate this process after the isolated recovery screen opens.
-                        mainHandler.postDelayed({
-                            android.os.Process.killProcess(android.os.Process.myPid())
-                            kotlin.system.exitProcess(10)
-                        }, 500L)
+                        finish()
                     } catch (error: Exception) {
                         result.error("crash_recovery_launch_failed", error.message, null)
                     }
