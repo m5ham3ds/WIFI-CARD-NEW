@@ -405,7 +405,7 @@ class MainActivity : FlutterFragmentActivity() {
                 ).redirectErrorStream(true).start()
                 val output = process.inputStream.bufferedReader().use { it.readText() }
                 process.waitFor(6, TimeUnit.SECONDS)
-                output.takeLast(500 * 1024)
+                WifiCardApplication.sanitizeCrashReport(output).takeLast(500 * 1024)
             } catch (error: Exception) {
                 "Logcat collection unavailable: ${error.javaClass.simpleName}: ${error.message}"
             }
