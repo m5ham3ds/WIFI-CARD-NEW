@@ -319,37 +319,56 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                 : failed
                                     ? AppPalette.failureDark
                                     : AppPalette.warningDark;
-                            return ListTile(
-                              dense: true,
-                              visualDensity: VisualDensity.compact,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                succeeded
-                                    ? Icons.check_circle_outline_rounded
-                                    : failed
-                                        ? Icons.cancel_outlined
-                                        : Icons.warning_amber_rounded,
-                                color: color,
-                                size: 18,
-                              ),
-                              title: Text(
-                                item.code,
+                            return SizedBox(
+                              height: 19,
+                              child: Row(
+                                // Keep code -> result -> status icon in a stable
+                                // one-line order regardless of the selected locale.
                                 textDirection: TextDirection.ltr,
-                                style: TextStyle(
-                                  color: color,
-                                  fontFamily: 'monospace',
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              subtitle: Text(
-                                item.message,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  fontSize: 11,
-                                ),
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 72,
+                                    child: Text(
+                                      item.code,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: color,
+                                        fontFamily: 'monospace',
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      item.message,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.rtl,
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    succeeded
+                                        ? Icons.check_circle_outline_rounded
+                                        : failed
+                                            ? Icons.cancel_outlined
+                                            : Icons.warning_amber_rounded,
+                                    color: color,
+                                    size: 16,
+                                  ),
+                                ],
                               ),
                             );
                           },

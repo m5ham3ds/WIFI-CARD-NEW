@@ -36,7 +36,8 @@ import java.util.concurrent.ConcurrentHashMap
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val ENGINE_ID = "wifi_card_main_engine"
-        private const val MAIN_ACTIVITY_ACTIVE_FILE = "wifi_card_main_activity_active.txt"
+        const val MAIN_ACTIVITY_ACTIVE_FILE = "wifi_card_main_activity_active.txt"
+        const val PENDING_LEGACY_TEST_NAVIGATION_FILE = "wifi_card_pending_legacy_test_navigation.txt"
         private const val CRASH_RESTART_REQUEST_FILE = "wifi_card_crash_restart_request.txt"
         private const val CRASH_RESTART_ACK_FILE = "wifi_card_crash_restart_ack.txt"
         private const val LEGACY_START_ACK_TIMEOUT_MS = 12_000L
@@ -94,6 +95,25 @@ class MainActivity : FlutterFragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         dispatchLegacyTestNotificationIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        consumePendingLegacyTestNavigation()
+    }
+
+    private fun consumePendingLegacyTestNavigation() {
+        val marker = File(filesDir, PENDING_LEGACY_TEST_NAVIGATION_FILE)
+        if (!marker.isFile) return
+        try {
+            // Delete before publishing so a repeated lifecycle callback cannot
+            // dispatch the same notification navigation more than once.
+            if (!marker.delete() && marker.exists()) return
+            pendingLegacyTestNavigation = true
+            flushLegacyTestNavigation()
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCard", "Could not consume notification navigation request.", error)
+        }
     }
 
     private fun markMainActivityActive() {

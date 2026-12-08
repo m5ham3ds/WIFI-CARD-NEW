@@ -2182,9 +2182,11 @@ class LegacyVoucherTestService : Service() {
     }
 
     private fun openLegacyTestPagePendingIntent(): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java).apply {
+        val intent = Intent(this, NotificationEntryActivity::class.java).apply {
             action = MainActivity.ACTION_OPEN_LEGACY_TEST_NOTIFICATION
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            // A Flutter-free Android router returns the already-running app task
+            // to the foreground rather than instantiating another Flutter host.
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val flags = if (Build.VERSION.SDK_INT >= 23) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
