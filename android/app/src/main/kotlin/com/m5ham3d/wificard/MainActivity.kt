@@ -92,7 +92,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var successSoundPreviewPlayer: MediaPlayer? = null
     private var successSoundPreviewFile: File? = null
     private var successSoundPreviewAudioManager: AudioManager? = null
-    private var successSoundPreviewFocusRequest: AudioFocusRequest? = null
+    private var successSoundPreviewFocusRequest: Any? = null
     private var successSoundPreviewFocusListener: AudioManager.OnAudioFocusChangeListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -853,10 +853,6 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    /**
-     * Wi-Fi transport is separate from Internet validation: captive portals
-     * can be reached before Android marks the network as Internet-validated.
-     */
     private fun previewSuccessSound(result: MethodChannel.Result) {
         releaseSuccessSoundPreview()
         var responseDelivered = false
@@ -930,19 +926,32 @@ class MainActivity : FlutterFragmentActivity() {
                     releaseSuccessSoundPreview()
                 }
             }
-            val focusRequest = AudioFocusRequest.Builder(
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-            )
-                .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener(focusListener, Handler(mainLooper))
-                .setWillPauseWhenDucked(false)
-                .build()
             successSoundPreviewAudioManager = audioManager
-            successSoundPreviewFocusRequest = focusRequest
             successSoundPreviewFocusListener = focusListener
-            if (audioManager.requestAudioFocus(focusRequest) !=
-                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            ) {
+            val focusGranted = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val focusRequest = AudioFocusRequest.Builder(
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    )
+                        .setAudioAttributes(attributes)
+                        .setOnAudioFocusChangeListener(focusListener, Handler(mainLooper))
+                        .setWillPauseWhenDucked(false)
+                        .build()
+                    successSoundPreviewFocusRequest = focusRequest
+                    audioManager.requestAudioFocus(focusRequest) ==
+                        AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                } else {
+                    @Suppress("DEPRECATION")
+                    audioManager.requestAudioFocus(
+                        focusListener,
+                        route.second,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (!focusGranted) {
                 releaseSuccessSoundPreview()
                 respondUnavailable()
                 return
@@ -1018,9 +1027,17 @@ class MainActivity : FlutterFragmentActivity() {
 
         val audioManager = successSoundPreviewAudioManager
         val focusRequest = successSoundPreviewFocusRequest
+        val focusListener = successSoundPreviewFocusListener
         try {
-            if (audioManager != null && focusRequest != null) {
-                audioManager.abandonAudioFocusRequest(focusRequest)
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (focusRequest is AudioFocusRequest) {
+                        audioManager.abandonAudioFocusRequest(focusRequest)
+                    }
+                } else if (focusListener != null) {
+                    @Suppress("DEPRECATION")
+                    audioManager.abandonAudioFocus(focusListener)
+                }
             }
         } catch (_: Exception) {
         }
@@ -1029,6 +1046,10 @@ class MainActivity : FlutterFragmentActivity() {
         successSoundPreviewFocusListener = null
     }
 
+    /**
+     * Wi-Fi transport is separate from Internet validation: captive portals
+     * can be reached before Android marks the network as Internet-validated.
+     */
     private fun isWifiConnected(): Boolean {
         return try {
             val manager = getSystemService(Context.CONNECTIVITY_SERVICE)
