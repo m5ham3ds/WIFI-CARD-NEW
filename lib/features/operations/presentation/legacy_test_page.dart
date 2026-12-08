@@ -33,6 +33,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
   bool _commandBusy = false;
   List<LegacyTestResultRecord> _results = const [];
   String _loadedSessionId = '';
+  final ScrollController _resultsScrollController = ScrollController();
 
   @override
   void initState() {
@@ -79,6 +80,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _resultsScrollController.dispose();
     super.dispose();
   }
 
@@ -314,9 +316,11 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                       const SizedBox(height: 5),
                       Expanded(
                         child: Scrollbar(
+                          controller: _resultsScrollController,
                           thumbVisibility: _results.length > 3,
                           interactive: true,
                           child: ListView.separated(
+                            controller: _resultsScrollController,
                             primary: false,
                             padding: EdgeInsets.zero,
                             physics: const AlwaysScrollableScrollPhysics(),
