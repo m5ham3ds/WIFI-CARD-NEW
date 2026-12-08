@@ -78,6 +78,64 @@ jobs:
           esac
           echo "Selected profile: $BUILD_PROFILE_INPUT"
 
+      - name: Install Android NDK with retry
+        shell: bash
+        env:
+          ANDROID_NDK_VERSION: 28.2.13676358
+        run: |
+          set -Eeuo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" || ! -d "$SDK_ROOT" ]]; then
+            echo "Android SDK root is not available on this runner." >&2
+            exit 1
+          fi
+
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            echo "Android SDK manager was not found at: $SDKMANAGER" >&2
+            exit 1
+          fi
+
+          echo "Accepting Android SDK licences..."
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+
+          NDK_DIR="$SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
+          NDK_CLANG="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          installed=false
+
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK $ANDROID_NDK_VERSION (attempt $attempt/3)..."
+            if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;$ANDROID_NDK_VERSION"; then
+              if [[ -f "$NDK_DIR/source.properties" ]] &&
+                 grep -Fqx "Pkg.Revision = $ANDROID_NDK_VERSION" "$NDK_DIR/source.properties" &&
+                 [[ -x "$NDK_CLANG" ]]; then
+                installed=true
+                echo "Verified Android NDK $ANDROID_NDK_VERSION."
+                break
+              fi
+              echo "NDK installation returned success but its files failed validation." >&2
+            else
+              echo "NDK installation attempt $attempt failed." >&2
+            fi
+
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Removing incomplete NDK files before retrying..."
+              rm -rf "$NDK_DIR"
+              if [[ -d "$SDK_ROOT/.temp" ]]; then
+                find "$SDK_ROOT/.temp" -maxdepth 1 \\( -type f -o -type d \\) \\
+                  \\( -iname "*ndk*$ANDROID_NDK_VERSION*" -o -iname "*$ANDROID_NDK_VERSION*" \\) \\
+                  -exec rm -rf {} + || true
+              fi
+              sleep "$((attempt * 10))"
+            fi
+          done
+
+          if [[ "$installed" != true ]]; then
+            echo "Could not install a verified Android NDK after three attempts." >&2
+            exit 1
+          fi
+
       - name: Resolve Flutter dependencies
         run: flutter pub get
 
