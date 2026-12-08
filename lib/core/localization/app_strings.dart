@@ -708,6 +708,10 @@ class AppStrings {
   String get legacyScreenshotDelayLabel => _value('Preview refresh interval', 'فاصل تحديث المعاينة');
   String get legacyVibrateLabel => _value('Vibrate on success', 'اهتزاز عند النجاح');
   String get legacySoundLabel => _value('Sound on success', 'صوت عند النجاح');
+  String get legacySoundDescription => _value(
+        'Plays sound-notification.mp3 through media volume, even in silent or vibrate mode.',
+        'يشغّل الملف sound-notification.mp3 عبر مستوى صوت الوسائط، حتى في وضع الصامت أو الاهتزاز.',
+      );
   String get legacySecondsSuffix => _value('seconds', 'ثانية');
   String get legacyEngineSettingsSaved => _value('Test engine settings saved.', 'تم حفظ إعدادات محرك الاختبار.');
   String get legacyTestResultsTitle => _value('Latest card results', 'آخر نتائج البطاقات');

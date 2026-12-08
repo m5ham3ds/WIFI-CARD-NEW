@@ -13,12 +13,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.http.SslError
 import android.net.wifi.WifiManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
@@ -194,6 +195,8 @@ class LegacyVoucherTestService : Service() {
 
     private var runJob: Job? = null
     private var screenshotJob: Job? = null
+    private var successSoundPlayer: MediaPlayer? = null
+    private var successSoundFile: File? = null
     private val screenshotFrameSequence = AtomicLong(0L)
     @Volatile private var latestScreenshotBytes: ByteArray? = null
     @Volatile private var latestScreenshotCapturedAtMs: Long = 0L
@@ -543,7 +546,7 @@ class LegacyVoucherTestService : Service() {
             cardResultWaitForResult = root.optBoolean("cardResultWaitForResult", true),
             screenshotDelayMs = root.optLong("screenshotDelayMs", 500L).coerceIn(250L, 5000L),
             vibrateOnSuccess = root.optBoolean("vibrateOnSuccess", true),
-            soundOnSuccess = root.optBoolean("soundOnSuccess", false),
+            soundOnSuccess = root.optBoolean("soundOnSuccess", true),
             labels = labels
         )
     }
@@ -2108,15 +2111,90 @@ class LegacyVoucherTestService : Service() {
                 LegacyLog.w("Success vibration is unavailable.")
             }
         }
-        if (session.soundOnSuccess) {
-            try {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val ringtone = RingtoneManager.getRingtone(applicationContext, uri)
-                ringtone?.play()
-            } catch (_: Exception) {
-                LegacyLog.w("Success notification sound is unavailable.")
-            }
+        if (session.soundOnSuccess) playSuccessMediaSound()
+    }
+
+    /**
+     * Plays the custom success tone as media, not as a notification/ringtone.
+     * USAGE_MEDIA is independent of Android's silent/vibrate ringer mode and
+     * follows the user's media-volume setting.
+     */
+    private fun playSuccessMediaSound() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            android.os.Handler(mainLooper).post { playSuccessMediaSound() }
+            return
         }
+
+        releaseSuccessMediaSound()
+        val soundFile = File(cacheDir, "sound-notification.mp3")
+        try {
+            assets.open("sound-notification.mp3").use { input ->
+                soundFile.outputStream().use { output -> input.copyTo(output) }
+            }
+
+            val player = MediaPlayer()
+            successSoundPlayer = player
+            successSoundFile = soundFile
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            player.setOnPreparedListener { preparedPlayer ->
+                if (successSoundPlayer === preparedPlayer && !cancelled.get()) {
+                    try {
+                        preparedPlayer.start()
+                    } catch (_: Exception) {
+                        LegacyLog.w("Could not start the success media sound.")
+                        releaseSuccessMediaSound(preparedPlayer)
+                    }
+                } else {
+                    releaseSuccessMediaSound(preparedPlayer)
+                }
+            }
+            player.setOnCompletionListener { completedPlayer ->
+                releaseSuccessMediaSound(completedPlayer)
+            }
+            player.setOnErrorListener { failedPlayer, what, extra ->
+                LegacyLog.w("Success media sound playback failed ($what/$extra).")
+                releaseSuccessMediaSound(failedPlayer)
+                true
+            }
+            player.setDataSource(soundFile.absolutePath)
+            player.prepareAsync()
+        } catch (_: Exception) {
+            LegacyLog.w(
+                "Success media sound is unavailable. Add sound-notification.mp3 to android/app/src/main/assets/."
+            )
+            releaseSuccessMediaSound()
+            soundFile.delete()
+        }
+    }
+
+    private fun releaseSuccessMediaSound(expectedPlayer: MediaPlayer? = null) {
+        val currentPlayer = successSoundPlayer
+        if (expectedPlayer != null && currentPlayer !== expectedPlayer) {
+            try {
+                expectedPlayer.setOnPreparedListener(null)
+                expectedPlayer.setOnCompletionListener(null)
+                expectedPlayer.setOnErrorListener(null)
+                expectedPlayer.release()
+            } catch (_: Exception) {
+            }
+            return
+        }
+
+        successSoundPlayer = null
+        try {
+            currentPlayer?.setOnPreparedListener(null)
+            currentPlayer?.setOnCompletionListener(null)
+            currentPlayer?.setOnErrorListener(null)
+            currentPlayer?.release()
+        } catch (_: Exception) {
+        }
+        successSoundFile?.delete()
+        successSoundFile = null
     }
 
     private fun ensureNotificationChannel() {
@@ -2409,6 +2487,7 @@ class LegacyVoucherTestService : Service() {
         networkCallback = null
         releaseWebViews()
         releaseOperationLocks()
+        releaseSuccessMediaSound()
         super.onDestroy()
     }
 }

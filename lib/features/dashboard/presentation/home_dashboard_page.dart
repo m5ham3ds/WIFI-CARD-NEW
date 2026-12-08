@@ -485,7 +485,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       final vibrateOnSuccess =
           engineBool('legacy_vibrate_on_success', true);
       final soundOnSuccess =
-          engineBool('legacy_sound_on_success', false);
+          engineBool('legacy_sound_on_success', true);
 
       await widget.generationSettingsRepository.save(settings);
 

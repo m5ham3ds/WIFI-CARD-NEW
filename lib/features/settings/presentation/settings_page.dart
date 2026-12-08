@@ -623,7 +623,7 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
             ? savedScreenshotMs
             : 500;
         _vibrate = values['legacy_vibrate_on_success'] != 'false';
-        _sound = values['legacy_sound_on_success'] == 'true';
+        _sound = values['legacy_sound_on_success'] != 'false';
         _loading = false;
       });
     } catch (_) {
@@ -902,6 +902,7 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(strings.legacySoundLabel),
+          subtitle: Text(strings.legacySoundDescription),
           value: _sound,
           onChanged: _saving
               ? null

@@ -28,7 +28,8 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
     'legacy_screenshot_delay_ms': '500',
     'legacy_inter_card_delay_ms': '0',
     'legacy_vibrate_on_success': 'true',
-    'legacy_sound_on_success': 'false',
+    'legacy_sound_on_success': 'true',
+    'legacy_sound_default_migrated': 'false',
   };
 
   @override
@@ -83,6 +84,32 @@ class SqliteAppSettingsRepository implements AppSettingsRepository {
           {'setting_value': 'true', 'updated_at': now},
           where: 'setting_key = ?',
           whereArgs: ['legacy_preload_default_migrated'],
+        );
+      }
+
+      // Sound on success now uses the app's dedicated media-volume tone.
+      // Migrate the previous disabled default once; subsequent user choices,
+      // including turning the feature off, are preserved.
+      final soundMigrationRows = await txn.query(
+        'app_settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: ['legacy_sound_default_migrated'],
+        limit: 1,
+      );
+      if (soundMigrationRows.isNotEmpty &&
+          soundMigrationRows.single['setting_value'] == 'false') {
+        await txn.update(
+          'app_settings',
+          {'setting_value': 'true', 'updated_at': now},
+          where: "setting_key = ? AND setting_value = ?",
+          whereArgs: ['legacy_sound_on_success', 'false'],
+        );
+        await txn.update(
+          'app_settings',
+          {'setting_value': 'true', 'updated_at': now},
+          where: 'setting_key = ?',
+          whereArgs: ['legacy_sound_default_migrated'],
         );
       }
 
