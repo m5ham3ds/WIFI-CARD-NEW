@@ -37,6 +37,7 @@ import androidx.core.view.WindowInsetsCompat
  */
 class CrashRecoveryActivity : Activity() {
     private var reportText = ""
+    private var restartInProgress = false
     private var dark = true
     private var accent = Color.rgb(25, 118, 210)
     private var accentKey = "blue"
@@ -395,6 +396,9 @@ class CrashRecoveryActivity : Activity() {
     }
 
     private fun restartApplication() {
+        if (restartInProgress) return
+        restartInProgress = true
+
         val reportFile = File(filesDir, WifiCardApplication.CRASH_REPORT_FILE)
         val savedReport = try {
             reportFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)
@@ -402,74 +406,130 @@ class CrashRecoveryActivity : Activity() {
             null
         }
 
-        try {
-            // A Dart-handled crash leaves MainActivity and its cached engine alive
-            // behind this isolated screen. Reuse that exact task; launching a
-            // second MainActivity would try to attach the same engine twice.
-            reportFile.delete()
-            File(filesDir, VISIBLE_ACK_FILE).delete()
+        Toast.makeText(
+            this,
+            text("جارٍ إنهاء واجهة Flutter السابقة بأمان…", "Safely closing the previous Flutter screen…"),
+            Toast.LENGTH_SHORT
+        ).show()
 
-            val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val mainActivityName = MainActivity::class.java.name
-            val gateActivityName = CrashGateActivity::class.java.name
-            val existingAppTask = activityManager.appTasks.firstOrNull { appTask ->
-                val taskInfo = appTask.taskInfo
-                val baseName = taskInfo.baseActivity?.className
-                val topName = taskInfo.topActivity?.className
-                baseName == mainActivityName ||
-                    topName == mainActivityName ||
-                    baseName == gateActivityName ||
-                    topName == gateActivityName
-            }
+        Thread {
+            val requestFile = File(filesDir, CRASH_RESTART_REQUEST_FILE)
+            val ackFile = File(filesDir, CRASH_RESTART_ACK_FILE)
+            val activeFile = File(filesDir, MAIN_ACTIVITY_ACTIVE_FILE)
 
-            if (existingAppTask != null) {
-                try {
-                    val restartIntent = Intent(this, MainActivity::class.java).apply {
-                        action = MainActivity.ACTION_RESTART_FROM_CRASH
-                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    // Dispatch into the existing MainActivity's task. Its onNewIntent
-                    // handler recreates the host after the old FlutterView is detached,
-                    // while the foreground test service keeps the previous messenger.
-                    existingAppTask.startActivity(this, restartIntent, null)
-                    finish()
-                    return
-                } catch (error: Exception) {
-                    android.util.Log.w(
-                        "WiFiCardRecovery",
-                        "Could not restart the existing app task; starting a fresh launch instead.",
-                        error
+            try {
+                val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                val activePid = try {
+                    activeFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()?.toIntOrNull()
+                } catch (_: Exception) {
+                    null
+                }
+                val activeMainProcess = activePid != null &&
+                    activityManager.runningAppProcesses?.any { process ->
+                        process.pid == activePid && process.processName == packageName
+                    } == true
+
+                val mainActivityName = MainActivity::class.java.name
+                val gateActivityName = CrashGateActivity::class.java.name
+                val existingAppTask = activityManager.appTasks.firstOrNull { appTask ->
+                    val taskInfo = appTask.taskInfo
+                    val baseName = taskInfo.baseActivity?.className
+                    val topName = taskInfo.topActivity?.className
+                    baseName == mainActivityName ||
+                        topName == mainActivityName ||
+                        baseName == gateActivityName ||
+                        topName == gateActivityName
+                }
+
+                if (activeMainProcess && existingAppTask == null) {
+                    throw IllegalStateException(
+                        "Android reports an active Flutter host but did not expose its task for safe restart."
                     )
                 }
-            }
 
-            // No previous app task remains (for example, after the process was
-            // killed by an uncaught native exception), so use the launcher gate.
-            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-                ?: throw IllegalStateException("App launch activity is unavailable.")
-            launchIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            )
-            startActivity(launchIntent)
-            finish()
-        } catch (error: Exception) {
-            if (!savedReport.isNullOrBlank()) {
-                try {
-                    reportFile.writeText(savedReport, Charsets.UTF_8)
-                } catch (_: Exception) {
-                    // Retain the original restart error as the primary failure.
+                if (existingAppTask != null) {
+                    val restartToken = if (activeMainProcess) UUID.randomUUID().toString() else null
+                    if (restartToken != null) {
+                        ackFile.delete()
+                        FileOutputStream(requestFile, false).use { output ->
+                            output.write(restartToken.toByteArray(Charsets.UTF_8))
+                            output.fd.sync()
+                        }
+                    }
+
+                    // Remove the old task first. Do not launch another Flutter
+                    // Activity until the previous FragmentManager has detached it.
+                    existingAppTask.finishAndRemoveTask()
+
+                    if (restartToken != null &&
+                        !waitForMainActivityDetach(ackFile, restartToken, 10_000L)
+                    ) {
+                        throw IllegalStateException(
+                            "The previous Flutter screen did not confirm that it detached safely."
+                        )
+                    }
+                }
+
+                // The old task is gone (or the main process had already died).
+                // Clearing the report lets CrashGateActivity start the real app.
+                reportFile.delete()
+                requestFile.delete()
+                ackFile.delete()
+                activeFile.delete()
+
+                val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                    ?: throw IllegalStateException("App launch activity is unavailable.")
+                launchIntent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+                startActivity(launchIntent)
+                runOnUiThread { finish() }
+            } catch (error: Exception) {
+                if (!savedReport.isNullOrBlank()) {
+                    try {
+                        reportFile.writeText(savedReport, Charsets.UTF_8)
+                    } catch (_: Exception) {
+                        // Keep the original restart failure as the primary error.
+                    }
+                }
+                requestFile.delete()
+                ackFile.delete()
+                runOnUiThread {
+                    restartInProgress = false
+                    Toast.makeText(
+                        this,
+                        text(
+                            "تعذرت إعادة تشغيل التطبيق بأمان: " + (error.message ?: ""),
+                            "Safe restart failed: " + (error.message ?: "")
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
-            Toast.makeText(
-                this,
-                text(
-                    "تعذرت إعادة تشغيل التطبيق: " + (error.message ?: ""),
-                    "Restart failed: " + (error.message ?: "")
-                ),
-                Toast.LENGTH_LONG
-            ).show()
+        }.start()
+    }
+
+    private fun waitForMainActivityDetach(
+        ackFile: File,
+        token: String,
+        timeoutMs: Long
+    ): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            val acknowledged = try {
+                ackFile.isFile && ackFile.readText(Charsets.UTF_8).trim() == token
+            } catch (_: Exception) {
+                false
+            }
+            if (acknowledged) return true
+            SystemClock.sleep(40L)
+        }
+        return try {
+            ackFile.isFile && ackFile.readText(Charsets.UTF_8).trim() == token
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -531,6 +591,9 @@ class CrashRecoveryActivity : Activity() {
     companion object {
         private const val EXTRA_LAUNCH_TOKEN = "wifi_card_recovery_launch_token"
         private const val VISIBLE_ACK_FILE = "wifi_card_recovery_visible_ack.txt"
+        private const val MAIN_ACTIVITY_ACTIVE_FILE = "wifi_card_main_activity_active.txt"
+        private const val CRASH_RESTART_REQUEST_FILE = "wifi_card_crash_restart_request.txt"
+        private const val CRASH_RESTART_ACK_FILE = "wifi_card_crash_restart_ack.txt"
 
         /**
          * Start the isolated screen and wait until Android has actually resumed

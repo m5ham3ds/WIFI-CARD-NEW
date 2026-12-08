@@ -28,6 +28,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
@@ -35,6 +36,9 @@ import java.util.concurrent.ConcurrentHashMap
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val ENGINE_ID = "wifi_card_main_engine"
+        private const val MAIN_ACTIVITY_ACTIVE_FILE = "wifi_card_main_activity_active.txt"
+        private const val CRASH_RESTART_REQUEST_FILE = "wifi_card_crash_restart_request.txt"
+        private const val CRASH_RESTART_ACK_FILE = "wifi_card_crash_restart_ack.txt"
         private const val LEGACY_START_ACK_TIMEOUT_MS = 12_000L
         private val mainHandler = Handler(Looper.getMainLooper())
         private val pendingLegacyStartResults =
@@ -65,7 +69,6 @@ class MainActivity : FlutterFragmentActivity() {
         private const val LEGACY_TEST_NAVIGATION_EVENTS = "wifi_card/legacy_test_navigation"
         private const val LEGACY_TEST_NAVIGATION_CONTROL = "wifi_card/legacy_test_navigation_control"
         const val ACTION_OPEN_LEGACY_TEST_NOTIFICATION = "com.m5ham3d.wificard.OPEN_LEGACY_TEST_NOTIFICATION"
-        const val ACTION_RESTART_FROM_CRASH = "com.m5ham3d.wificard.CRASH_RECOVERY_RESTART"
         private const val APP_LOCK_BIOMETRIC_CHANNEL = "wifi_card/app_lock_biometrics"
         private const val CRASH_SUPPORT_CHANNEL = "wifi_card/crash_support"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
@@ -83,24 +86,50 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent?.action == ACTION_RESTART_FROM_CRASH) {
-            intent.action = null
-        }
+        markMainActivityActive()
         dispatchLegacyTestNotificationIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ACTION_RESTART_FROM_CRASH) {
-            // CrashRecoveryActivity targets this existing singleTop Activity.
-            // recreate() detaches its old UI host before provideFlutterEngine()
-            // creates a fresh UI engine; the service still owns the old messenger.
-            setIntent(Intent(intent).apply { action = null })
-            recreate()
-            return
-        }
         setIntent(intent)
         dispatchLegacyTestNotificationIntent(intent)
+    }
+
+    private fun markMainActivityActive() {
+        try {
+            FileOutputStream(File(filesDir, MAIN_ACTIVITY_ACTIVE_FILE), false).use { output ->
+                output.write(android.os.Process.myPid().toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCard", "Could not mark MainActivity as active.", error)
+        }
+    }
+
+    /**
+     * Called only after FragmentActivity.onDestroy() has detached FlutterFragment.
+     * The native recovery process waits for this token before starting a new host.
+     */
+    private fun acknowledgeCrashRestartAfterFragmentDetach(removeActiveMarker: Boolean) {
+        try {
+            if (removeActiveMarker) {
+                File(filesDir, MAIN_ACTIVITY_ACTIVE_FILE).delete()
+            }
+            val requestFile = File(filesDir, CRASH_RESTART_REQUEST_FILE)
+            val token = requestFile.takeIf { it.isFile }
+                ?.readText(Charsets.UTF_8)
+                ?.trim()
+                .orEmpty()
+            if (token.isBlank()) return
+
+            FileOutputStream(File(filesDir, CRASH_RESTART_ACK_FILE), false).use { output ->
+                output.write(token.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("WiFiCard", "Could not acknowledge Flutter host teardown.", error)
+        }
     }
 
     private fun dispatchLegacyTestNotificationIntent(openIntent: Intent?) {
@@ -848,9 +877,13 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        val changingConfigurations = isChangingConfigurations
         stopWifiMonitoring()
         detachFlutterViewBeforeActivityTeardown()
         super.onDestroy()
+        acknowledgeCrashRestartAfterFragmentDetach(
+            removeActiveMarker = !changingConfigurations
+        )
     }
 
 }
