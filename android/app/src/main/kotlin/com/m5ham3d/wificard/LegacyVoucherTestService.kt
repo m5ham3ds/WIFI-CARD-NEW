@@ -2115,7 +2115,17 @@ class LegacyVoucherTestService : Service() {
                         )
                     } else {
                         @Suppress("DEPRECATION")
-      /**
+                        vibrator?.vibrate(350L)
+                    }
+                }
+            } catch (_: Exception) {
+                LegacyLog.w("Success vibration is unavailable.")
+            }
+        }
+        if (session.soundOnSuccess) playSuccessMediaSound()
+    }
+
+    /**
      * Selects the Android audio usage from the channels the user has left audible.
      *
      * Media remains the preferred channel, including while the phone is in
