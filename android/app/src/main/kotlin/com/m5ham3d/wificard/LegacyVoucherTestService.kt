@@ -19,6 +19,8 @@ import android.net.NetworkCapabilities
 import android.net.http.SslError
 import android.net.wifi.WifiManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.text.SpannableString
@@ -151,6 +153,12 @@ class LegacyVoucherTestService : Service() {
 
     private data class CardTask(val index: Int, val draftId: String, val code: String)
 
+    private data class SuccessSoundRoute(
+        val usage: Int,
+        val streamType: Int,
+        val label: String
+    )
+
     private data class SessionConfig(
         val sessionId: String,
         val batchId: String,
@@ -197,6 +205,10 @@ class LegacyVoucherTestService : Service() {
     private var screenshotJob: Job? = null
     private var successSoundPlayer: MediaPlayer? = null
     private var successSoundFile: File? = null
+    private var successSoundAudioManager: AudioManager? = null
+    private var successSoundFocusRequest: AudioFocusRequest? = null
+    private var successSoundFocusListener: AudioManager.OnAudioFocusChangeListener? = null
+    private var successSoundFocusStreamType: Int = AudioManager.STREAM_MUSIC
     private val screenshotFrameSequence = AtomicLong(0L)
     @Volatile private var latestScreenshotBytes: ByteArray? = null
     @Volatile private var latestScreenshotCapturedAtMs: Long = 0L
@@ -2104,21 +2116,117 @@ class LegacyVoucherTestService : Service() {
                         )
                     } else {
                         @Suppress("DEPRECATION")
-                        vibrator?.vibrate(350L)
-                    }
-                }
-            } catch (_: Exception) {
-                LegacyLog.w("Success vibration is unavailable.")
-            }
+      /**
+     * Selects the Android audio usage from the channels the user has left audible.
+     *
+     * Media remains the preferred channel, including while the phone is in
+     * vibrate/silent ringer mode. In normal ringer mode only, notification and
+     * ringtone usages are safe fallbacks when media volume is muted.
+     */
+    private fun resolveSuccessSoundRoute(audioManager: AudioManager): SuccessSoundRoute? {
+        fun streamIsAudible(streamType: Int): Boolean = try {
+            audioManager.getStreamVolume(streamType) > 0 &&
+                !audioManager.isStreamMute(streamType)
+        } catch (_: Exception) {
+            false
         }
-        if (session.soundOnSuccess) playSuccessMediaSound()
+
+        val mediaIsAudible = streamIsAudible(AudioManager.STREAM_MUSIC)
+        val ringerMode = try {
+            audioManager.ringerMode
+        } catch (_: Exception) {
+            AudioManager.RINGER_MODE_NORMAL
+        }
+
+        if (mediaIsAudible) {
+            return SuccessSoundRoute(
+                AudioAttributes.USAGE_MEDIA,
+                AudioManager.STREAM_MUSIC,
+                "media"
+            )
+        }
+
+        // Do not bypass an explicit silent/vibrate choice by falling back to
+        // notification or ringtone streams. Those streams are intentionally
+        // suppressed by the system in these modes.
+        if (ringerMode != AudioManager.RINGER_MODE_NORMAL) {
+            return null
+        }
+
+        if (streamIsAudible(AudioManager.STREAM_NOTIFICATION)) {
+            return SuccessSoundRoute(
+                AudioAttributes.USAGE_NOTIFICATION_EVENT,
+                AudioManager.STREAM_NOTIFICATION,
+                "notification"
+            )
+        }
+
+        if (streamIsAudible(AudioManager.STREAM_RING)) {
+            return SuccessSoundRoute(
+                AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+                AudioManager.STREAM_RING,
+                "ringtone"
+            )
+        }
+
+        return null
     }
 
-    /**
-     * Plays the custom success tone as media, not as a notification/ringtone.
-     * USAGE_MEDIA is independent of Android's silent/vibrate ringer mode and
-     * follows the user's media-volume setting.
-     */
+    private fun requestSuccessSoundAudioFocus(
+        audioManager: AudioManager,
+        route: SuccessSoundRoute,
+        audioAttributes: AudioAttributes
+    ): Boolean {
+        val listener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+            if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+                focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+            ) {
+                // This is a short confirmation tone, so do not resume it late
+                // after a call or another higher-priority audio session ends.
+                val activePlayer = successSoundPlayer
+                if (activePlayer != null) {
+                    releaseSuccessMediaSound(activePlayer)
+                } else {
+                    releaseSuccessSoundAudioFocus()
+                }
+            }
+        }
+
+        successSoundAudioManager = audioManager
+        successSoundFocusListener = listener
+        successSoundFocusStreamType = route.streamType
+
+        val granted = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+                    .setAudioAttributes(audioAttributes)
+                    .setOnAudioFocusChangeListener(listener, android.os.Handler(mainLooper))
+                    .setWillPauseWhenDucked(false)
+                    .build()
+                successSoundFocusRequest = request
+                audioManager.requestAudioFocus(request) ==
+                    AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(
+                    listener,
+                    route.streamType,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+        } catch (_: Exception) {
+            false
+        }
+
+        if (!granted) {
+            LegacyLog.w("Android did not grant audio focus for the success tone.")
+            releaseSuccessSoundAudioFocus()
+        }
+        return granted
+    }
+
     private fun playSuccessMediaSound() {
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             android.os.Handler(mainLooper).post { playSuccessMediaSound() }
@@ -2128,6 +2236,26 @@ class LegacyVoucherTestService : Service() {
         releaseSuccessMediaSound()
         val soundFile = File(cacheDir, "sound-notification.mp3")
         try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: throw IllegalStateException("Android audio service is unavailable.")
+            val route = resolveSuccessSoundRoute(audioManager)
+            if (route == null) {
+                LegacyLog.i(
+                    "Success tone skipped: media volume is muted and the current ringer mode " +
+                        "does not permit notification/ringtone fallback."
+                )
+                return
+            }
+
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(route.usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+
+            if (!requestSuccessSoundAudioFocus(audioManager, route, audioAttributes)) {
+                return
+            }
+
             assets.open("sound-notification.mp3").use { input ->
                 soundFile.outputStream().use { output -> input.copyTo(output) }
             }
@@ -2135,18 +2263,14 @@ class LegacyVoucherTestService : Service() {
             val player = MediaPlayer()
             successSoundPlayer = player
             successSoundFile = soundFile
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
+            player.setAudioAttributes(audioAttributes)
             player.setOnPreparedListener { preparedPlayer ->
                 if (successSoundPlayer === preparedPlayer && !cancelled.get()) {
                     try {
                         preparedPlayer.start()
+                        LegacyLog.i("Success tone started through the ${route.label} audio channel.")
                     } catch (_: Exception) {
-                        LegacyLog.w("Could not start the success media sound.")
+                        LegacyLog.w("Could not start the success tone.")
                         releaseSuccessMediaSound(preparedPlayer)
                     }
                 } else {
@@ -2157,7 +2281,7 @@ class LegacyVoucherTestService : Service() {
                 releaseSuccessMediaSound(completedPlayer)
             }
             player.setOnErrorListener { failedPlayer, what, extra ->
-                LegacyLog.w("Success media sound playback failed ($what/$extra).")
+                LegacyLog.w("Success tone playback failed ($what/$extra).")
                 releaseSuccessMediaSound(failedPlayer)
                 true
             }
@@ -2165,11 +2289,34 @@ class LegacyVoucherTestService : Service() {
             player.prepareAsync()
         } catch (_: Exception) {
             LegacyLog.w(
-                "Success media sound is unavailable. Add sound-notification.mp3 to android/app/src/main/assets/."
+                "Success tone is unavailable. Verify android/app/src/main/assets/sound-notification.mp3."
             )
             releaseSuccessMediaSound()
             soundFile.delete()
         }
+    }
+
+    private fun releaseSuccessSoundAudioFocus() {
+        val audioManager = successSoundAudioManager
+        val request = successSoundFocusRequest
+        val listener = successSoundFocusListener
+
+        try {
+            if (audioManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (request != null) audioManager.abandonAudioFocusRequest(request)
+                } else if (listener != null) {
+                    @Suppress("DEPRECATION")
+                    audioManager.abandonAudioFocus(listener)
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        successSoundAudioManager = null
+        successSoundFocusRequest = null
+        successSoundFocusListener = null
+        successSoundFocusStreamType = AudioManager.STREAM_MUSIC
     }
 
     private fun releaseSuccessMediaSound(expectedPlayer: MediaPlayer? = null) {
@@ -2179,6 +2326,26 @@ class LegacyVoucherTestService : Service() {
                 expectedPlayer.setOnPreparedListener(null)
                 expectedPlayer.setOnCompletionListener(null)
                 expectedPlayer.setOnErrorListener(null)
+                expectedPlayer.release()
+            } catch (_: Exception) {
+            }
+            return
+        }
+
+        successSoundPlayer = null
+        try {
+            currentPlayer?.setOnPreparedListener(null)
+            currentPlayer?.setOnCompletionListener(null)
+            currentPlayer?.setOnErrorListener(null)
+            currentPlayer?.release()
+        } catch (_: Exception) {
+        }
+        successSoundFile?.delete()
+        successSoundFile = null
+        releaseSuccessSoundAudioFocus()
+    }
+
+tener(null)
                 expectedPlayer.release()
             } catch (_: Exception) {
             }
