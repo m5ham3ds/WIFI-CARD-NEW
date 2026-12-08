@@ -2043,10 +2043,18 @@ class LegacyVoucherTestService : Service() {
             ?.replace('\r', ' ')
             ?.takeIf { it.isNotBlank() }
             ?: "—"
-        val summary = "CC: $cardCode | P: $selectedCount/$completedCount | S: $successCount | F: $failureCount"
-        // Measure the entire line before sending it to SystemUI. Keep 12sp when
-        // every field fits; otherwise choose the largest fitting 0.25sp step.
-        val summaryTextSizeSp = fitNotificationSummaryTextSize(summary)
+
+        // Each counter occupies its own RemoteViews TextView. A wider P value
+        // therefore cannot push the S or F values off the end of the same line.
+        val cardLabel = "CC: $cardCode"
+        val processedLabel = "P: $selectedCount/$completedCount"
+        val successLabel = "S: $successCount"
+        val failureLabel = "F: $failureCount"
+        val totalWeight = 5.35f
+        val processedTextSize = fitNotificationCounterTextSize(processedLabel, 1.45f, totalWeight)
+        val successTextSize = fitNotificationCounterTextSize(successLabel, 1f, totalWeight)
+        val failureTextSize = fitNotificationCounterTextSize(failureLabel, 1f, totalWeight)
+
         val paused = state == "paused" || state == "waiting" || state == "waiting_wifi"
         val pauseAction = if (paused) ACTION_RESUME else ACTION_PAUSE
         val pauseLabel = if (paused) {
@@ -2057,32 +2065,38 @@ class LegacyVoucherTestService : Service() {
         val cancelLabel = session?.labels?.get("cancelAction") ?: "إلغاء"
         val title = session?.labels?.get("title") ?: "التحقق من بطاقات Wi-Fi"
 
-        // The compact view intentionally has no title at all: the first visible
-        // line is the counters, followed by the single progress bar.
         val compactView = RemoteViews(packageName, R.layout.notification_legacy_test_collapsed).apply {
+            setTextViewText(R.id.legacy_test_notification_card, cardLabel)
+            setTextViewText(R.id.legacy_test_notification_processed, processedLabel)
             setTextViewText(
-                R.id.legacy_test_notification_summary,
-                coloredNotificationSummary(summary)
+                R.id.legacy_test_notification_success,
+                coloredNotificationCounter(successLabel, "S:", Color.rgb(46, 160, 67))
             )
-            setTextViewTextSize(
-                R.id.legacy_test_notification_summary,
-                TypedValue.COMPLEX_UNIT_SP,
-                summaryTextSizeSp
+            setTextViewText(
+                R.id.legacy_test_notification_failure,
+                coloredNotificationCounter(failureLabel, "F:", Color.rgb(220, 53, 69))
             )
+            setTextViewTextSize(R.id.legacy_test_notification_processed, TypedValue.COMPLEX_UNIT_SP, processedTextSize)
+            setTextViewTextSize(R.id.legacy_test_notification_success, TypedValue.COMPLEX_UNIT_SP, successTextSize)
+            setTextViewTextSize(R.id.legacy_test_notification_failure, TypedValue.COMPLEX_UNIT_SP, failureTextSize)
             setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
             setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
         }
         val expandedView = RemoteViews(packageName, R.layout.notification_legacy_test_expanded).apply {
             setTextViewText(R.id.legacy_test_notification_title, title)
+            setTextViewText(R.id.legacy_test_notification_card, cardLabel)
+            setTextViewText(R.id.legacy_test_notification_processed, processedLabel)
             setTextViewText(
-                R.id.legacy_test_notification_summary,
-                coloredNotificationSummary(summary)
+                R.id.legacy_test_notification_success,
+                coloredNotificationCounter(successLabel, "S:", Color.rgb(46, 160, 67))
             )
-            setTextViewTextSize(
-                R.id.legacy_test_notification_summary,
-                TypedValue.COMPLEX_UNIT_SP,
-                summaryTextSizeSp
+            setTextViewText(
+                R.id.legacy_test_notification_failure,
+                coloredNotificationCounter(failureLabel, "F:", Color.rgb(220, 53, 69))
             )
+            setTextViewTextSize(R.id.legacy_test_notification_processed, TypedValue.COMPLEX_UNIT_SP, processedTextSize)
+            setTextViewTextSize(R.id.legacy_test_notification_success, TypedValue.COMPLEX_UNIT_SP, successTextSize)
+            setTextViewTextSize(R.id.legacy_test_notification_failure, TypedValue.COMPLEX_UNIT_SP, failureTextSize)
             setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
             setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
             setTextViewText(R.id.legacy_test_notification_pause, pauseLabel)
@@ -2105,8 +2119,6 @@ class LegacyVoucherTestService : Service() {
         }
         return builder
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            // Do not set a framework title/text/progress: those create the extra
-            // collapsed title space and the unwanted second native progress bar.
             .setContentTitle(null)
             .setContentText(null)
             .setCustomContentView(compactView)
@@ -2119,14 +2131,21 @@ class LegacyVoucherTestService : Service() {
             .build()
     }
 
-    private fun fitNotificationSummaryTextSize(summary: String): Float {
+    private fun fitNotificationCounterTextSize(
+        value: String,
+        fieldWeight: Float,
+        totalWeight: Float
+    ): Float {
         val metrics = resources.displayMetrics
         val density = metrics.density
-        // Reserve SystemUI side margins and the larger custom-layout padding.
-        // The conservative width prevents the final F counter from being clipped.
-        val availableWidthPx = (
-            metrics.widthPixels - 56f * density
-        ).coerceAtLeast(120f * density)
+        // Reserve SystemUI icon and outer insets before estimating this field's
+        // share. Each P/S/F value is measured independently within its own cell.
+        val safeContentWidth = (
+            metrics.widthPixels - 112f * density
+        ).coerceAtLeast(160f * density)
+        val fieldWidth = (
+            safeContentWidth * fieldWeight / totalWeight - 6f * density
+        ).coerceAtLeast(24f * density)
 
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
@@ -2138,31 +2157,24 @@ class LegacyVoucherTestService : Service() {
                 sizeSp,
                 metrics
             )
-            if (paint.measureText(summary) <= availableWidthPx) {
-                return sizeSp
-            }
+            if (paint.measureText(value) <= fieldWidth) return sizeSp
             sizeSp -= 0.25f
         }
         return 6f
     }
 
-    private fun coloredNotificationSummary(summary: String): CharSequence {
-        val styled = SpannableString(summary)
-        val successIndex = summary.indexOf("S:")
-        if (successIndex >= 0) {
+    private fun coloredNotificationCounter(
+        value: String,
+        prefix: String,
+        color: Int
+    ): CharSequence {
+        val styled = SpannableString(value)
+        val index = value.indexOf(prefix)
+        if (index >= 0) {
             styled.setSpan(
-                ForegroundColorSpan(Color.rgb(46, 160, 67)),
-                successIndex,
-                successIndex + 1,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        val failureIndex = summary.indexOf("F:")
-        if (failureIndex >= 0) {
-            styled.setSpan(
-                ForegroundColorSpan(Color.rgb(220, 53, 69)),
-                failureIndex,
-                failureIndex + 1,
+                ForegroundColorSpan(color),
+                index,
+                index + 1,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }

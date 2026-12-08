@@ -4,23 +4,23 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart';
 
-import 'core/theme/app_palette.dart';
 import 'app/app_controller.dart';
 import 'app/app_services.dart';
 import 'app/wifi_card_app.dart';
-import 'features/crash/presentation/crash_recovery_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   _installCrashHandlers();
 
-  final savedPreferences = await _readCrashPreferences();
   final previousCrash = await _readCrashReport();
   if (previousCrash != null && previousCrash.trim().isNotEmpty) {
     _crashRecoveryPresented = true;
-    runApp(_buildCrashRecoveryApp(previousCrash, savedPreferences));
+    // CrashGateActivity normally handles this before Flutter starts. Keep this
+    // native-only fallback for launches that enter MainActivity directly.
+    if (!await _showNativeCrashRecovery(previousCrash)) {
+      await SystemNavigator.pop();
+    }
     return;
   }
 
@@ -87,24 +87,32 @@ Future<void> _presentCrashRecovery(Object error, StackTrace stackTrace) async {
     stackTrace.toString(),
   ].join('\n');
 
-  try {
-    final opened = await _crashSupportChannel.invokeMethod<bool>(
-      'showCrashRecovery',
-      report,
-    );
-    if (opened == true) return;
-  } catch (_) {
-    // Fall back to the in-process Flutter recovery UI only if Android cannot
-    // start the isolated native recovery Activity.
-  }
+  if (await _showNativeCrashRecovery(report)) return;
 
+  // Do not show the retired Flutter crash page as a second recovery UI.
+  // Preserve the report and leave the next launch to CrashGateActivity.
   try {
     await _crashSupportChannel.invokeMethod<bool>('writeCrashReport', report);
   } catch (_) {
-    // Keep the in-memory report available as a final fallback.
+    // Keep the original error as the primary failure.
   }
-  final preferences = await _readCrashPreferences();
-  runApp(_buildCrashRecoveryApp(report, preferences));
+  try {
+    await SystemNavigator.pop();
+  } catch (_) {
+    // The process may already be leaving due to the original failure.
+  }
+}
+
+Future<bool> _showNativeCrashRecovery(String report) async {
+  try {
+    return await _crashSupportChannel.invokeMethod<bool>(
+          'showCrashRecovery',
+          report,
+        ) ==
+        true;
+  } catch (_) {
+    return false;
+  }
 }
 
 Future<String?> _readCrashReport() async {
@@ -113,47 +121,4 @@ Future<String?> _readCrashReport() async {
   } catch (_) {
     return null;
   }
-}
-
-Future<Map<String, String>> _readCrashPreferences() async {
-  try {
-    final values = await _crashSupportChannel.invokeMapMethod<String, dynamic>(
-      'readUiPreferences',
-    );
-    if (values == null) return const {};
-    return {
-      'locale': values['locale'] is String ? values['locale'] as String : 'system',
-      'theme': values['theme'] is String ? values['theme'] as String : 'system',
-      'accent': values['accent'] is String ? values['accent'] as String : 'blue',
-    };
-  } catch (_) {
-    return const {};
-  }
-}
-
-Widget _buildCrashRecoveryApp(
-  String report,
-  Map<String, String> preferences,
-) {
-  final themeMode = switch (preferences['theme']) {
-    'light' => ThemeMode.light,
-    'dark' => ThemeMode.dark,
-    _ => ThemeMode.system,
-  };
-  final accent = AppAccent.values.firstWhere(
-    (value) => value.name == preferences['accent'],
-    orElse: () => AppAccent.blue,
-  );
-  final localePreference = switch (preferences['locale']) {
-    'ar' => 'ar',
-    'en' => 'en',
-    _ => 'system',
-  };
-
-  return CrashRecoveryApp(
-    report: report,
-    localePreference: localePreference,
-    themeMode: themeMode,
-    accent: accent,
-  );
 }
