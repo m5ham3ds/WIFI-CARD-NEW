@@ -65,6 +65,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val LEGACY_TEST_NAVIGATION_EVENTS = "wifi_card/legacy_test_navigation"
         private const val LEGACY_TEST_NAVIGATION_CONTROL = "wifi_card/legacy_test_navigation_control"
         const val ACTION_OPEN_LEGACY_TEST_NOTIFICATION = "com.m5ham3d.wificard.OPEN_LEGACY_TEST_NOTIFICATION"
+        const val ACTION_RESTART_FROM_CRASH = "com.m5ham3d.wificard.CRASH_RECOVERY_RESTART"
         private const val APP_LOCK_BIOMETRIC_CHANNEL = "wifi_card/app_lock_biometrics"
         private const val CRASH_SUPPORT_CHANNEL = "wifi_card/crash_support"
         private const val NOTIFICATION_PERMISSION_REQUEST = 7350
@@ -82,11 +83,22 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == ACTION_RESTART_FROM_CRASH) {
+            intent.action = null
+        }
         dispatchLegacyTestNotificationIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == ACTION_RESTART_FROM_CRASH) {
+            // CrashRecoveryActivity targets this existing singleTop Activity.
+            // recreate() detaches its old UI host before provideFlutterEngine()
+            // creates a fresh UI engine; the service still owns the old messenger.
+            setIntent(Intent(intent).apply { action = null })
+            recreate()
+            return
+        }
         setIntent(intent)
         dispatchLegacyTestNotificationIntent(intent)
     }

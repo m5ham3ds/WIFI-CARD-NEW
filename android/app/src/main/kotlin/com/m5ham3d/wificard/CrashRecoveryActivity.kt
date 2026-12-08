@@ -424,13 +424,20 @@ class CrashRecoveryActivity : Activity() {
 
             if (existingAppTask != null) {
                 try {
-                    existingAppTask.moveToFront()
+                    val restartIntent = Intent(this, MainActivity::class.java).apply {
+                        action = MainActivity.ACTION_RESTART_FROM_CRASH
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    // Dispatch into the existing MainActivity's task. Its onNewIntent
+                    // handler recreates the host after the old FlutterView is detached,
+                    // while the foreground test service keeps the previous messenger.
+                    existingAppTask.startActivity(this, restartIntent, null)
                     finish()
                     return
                 } catch (error: Exception) {
                     android.util.Log.w(
                         "WiFiCardRecovery",
-                        "Could not resume the existing app task; starting a fresh launch instead.",
+                        "Could not restart the existing app task; starting a fresh launch instead.",
                         error
                     )
                 }
