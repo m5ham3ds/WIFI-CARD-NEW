@@ -98,7 +98,7 @@ jobs:
           fi
 
           echo "Accepting Android SDK licences..."
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses < <(yes) >/dev/null
 
           NDK_DIR="$SDK_ROOT/ndk/$ANDROID_NDK_VERSION"
           NDK_CLANG="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
@@ -123,9 +123,8 @@ jobs:
               echo "Removing incomplete NDK files before retrying..."
               rm -rf "$NDK_DIR"
               if [[ -d "$SDK_ROOT/.temp" ]]; then
-                find "$SDK_ROOT/.temp" -maxdepth 1 \\( -type f -o -type d \\) \\
-                  \\( -iname "*ndk*$ANDROID_NDK_VERSION*" -o -iname "*$ANDROID_NDK_VERSION*" \\) \\
-                  -exec rm -rf {} + || true
+                find "$SDK_ROOT/.temp" -maxdepth 1 \
+                  -iname "*$ANDROID_NDK_VERSION*" -exec rm -rf {} + || true
               fi
               sleep "$((attempt * 10))"
             fi
