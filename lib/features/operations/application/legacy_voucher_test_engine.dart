@@ -306,7 +306,9 @@ class LegacyVoucherTestEngine {
   }) async {
     await initialize();
     final permitted =
-        await _foreground.invokeMethod<bool>('ensureNotificationPermission') ??
+        await _foreground.invokeMethod<bool>(
+              'ensureLegacyTestNotificationPermission',
+            ) ??
             false;
     if (!permitted) {
       throw StateError('يجب السماح بإشعارات الاختبار قبل بدء الجلسة.');

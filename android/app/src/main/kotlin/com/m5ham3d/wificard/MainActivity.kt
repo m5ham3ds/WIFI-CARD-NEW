@@ -76,6 +76,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private var pendingNotificationPermissionResult: MethodChannel.Result? = null
+    private var pendingNotificationPermissionChannelId = "wifi_card_verification"
     private var configuredChannelsEngine: FlutterEngine? = null
     private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiEventSink: EventChannel.EventSink? = null
@@ -312,6 +313,10 @@ class MainActivity : FlutterFragmentActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "ensureNotificationPermission" -> ensureNotificationPermission(result)
+                "ensureLegacyTestNotificationPermission" -> ensureNotificationPermission(
+                    result,
+                    LegacyVoucherTestService.CHANNEL_ID
+                )
                 "start" -> startVerificationForeground(call.arguments, result)
                 "update" -> {
                     val values = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
@@ -745,12 +750,15 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun ensureNotificationPermission(result: MethodChannel.Result) {
+    private fun ensureNotificationPermission(
+        result: MethodChannel.Result,
+        channelId: String = "wifi_card_verification"
+    ) {
         if (Build.VERSION.SDK_INT < 33 ||
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            result.success(notificationsEnabled(LegacyVoucherTestService.CHANNEL_ID))
+            result.success(notificationsEnabled(channelId))
             return
         }
 
@@ -760,6 +768,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         pendingNotificationPermissionResult = result
+        pendingNotificationPermissionChannelId = channelId
         requestPermissions(
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),
             NOTIFICATION_PERMISSION_REQUEST
@@ -827,9 +836,10 @@ class MainActivity : FlutterFragmentActivity() {
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED &&
-                notificationsEnabled(LegacyVoucherTestService.CHANNEL_ID)
+                notificationsEnabled(pendingNotificationPermissionChannelId)
             pendingNotificationPermissionResult?.success(granted)
             pendingNotificationPermissionResult = null
+            pendingNotificationPermissionChannelId = "wifi_card_verification"
         }
     }
 
