@@ -206,9 +206,8 @@ class LegacyVoucherTestService : Service() {
     private var successSoundPlayer: MediaPlayer? = null
     private var successSoundFile: File? = null
     private var successSoundAudioManager: AudioManager? = null
-    private var successSoundFocusRequest: AudioFocusRequest? = null
+    private var successSoundFocusRequest: Any? = null
     private var successSoundFocusListener: AudioManager.OnAudioFocusChangeListener? = null
-    private var successSoundFocusStreamType: Int = AudioManager.STREAM_MUSIC
     private val screenshotFrameSequence = AtomicLong(0L)
     @Volatile private var latestScreenshotBytes: ByteArray? = null
     @Volatile private var latestScreenshotCapturedAtMs: Long = 0L
@@ -2194,7 +2193,6 @@ class LegacyVoucherTestService : Service() {
 
         successSoundAudioManager = audioManager
         successSoundFocusListener = listener
-        successSoundFocusStreamType = route.streamType
 
         val granted = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -2304,7 +2302,7 @@ class LegacyVoucherTestService : Service() {
         try {
             if (audioManager != null) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    if (request != null) audioManager.abandonAudioFocusRequest(request)
+                    if (request is AudioFocusRequest) audioManager.abandonAudioFocusRequest(request)
                 } else if (listener != null) {
                     @Suppress("DEPRECATION")
                     audioManager.abandonAudioFocus(listener)
@@ -2316,7 +2314,6 @@ class LegacyVoucherTestService : Service() {
         successSoundAudioManager = null
         successSoundFocusRequest = null
         successSoundFocusListener = null
-        successSoundFocusStreamType = AudioManager.STREAM_MUSIC
     }
 
     private fun releaseSuccessMediaSound(expectedPlayer: MediaPlayer? = null) {
