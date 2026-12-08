@@ -39,6 +39,19 @@ class WifiCardApplication : Application() {
                 false
             }
 
+            // The native crash UI runs in :crash. This process is about to
+            // terminate, so remove MainActivity's active marker before the user
+            // later requests a restart from the separate recovery process.
+            try {
+                File(filesDir, MAIN_ACTIVITY_ACTIVE_FILE).delete()
+            } catch (markerError: Exception) {
+                android.util.Log.w(
+                    "WiFiCard",
+                    "Could not clear the MainActivity marker during crash shutdown.",
+                    markerError
+                )
+            }
+
             if (launched) {
                 // launch() returns true only after the isolated recovery Activity
                 // has reached onResume and acknowledged that it is visible.
@@ -185,6 +198,7 @@ class WifiCardApplication : Application() {
     }
 
     companion object {
+        const val MAIN_ACTIVITY_ACTIVE_FILE = "wifi_card_main_activity_active.txt"
         const val CRASH_REPORT_FILE = "wifi_card_crash_report.txt"
         const val CRASH_PREFERENCES_FILE = "wifi_card_crash_preferences"
         private const val KEY_LAST_REPORTED_EXIT = "last_reported_exit_timestamp"
