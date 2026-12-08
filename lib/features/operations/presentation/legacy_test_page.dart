@@ -83,7 +83,10 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
   }
 
   Future<void> _confirmCancel() async {
-    if (_commandBusy || !_progress.active || _progress.status == 'starting') return;
+    if (_commandBusy ||
+        !_progress.active ||
+        _progress.status == 'starting' ||
+        _progress.status == 'cancelling') return;
     final strings = AppStrings.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -289,7 +292,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                 const SizedBox(height: 10),
                 Container(
                   width: double.infinity,
-                  height: 132,
+                  height: 160,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
@@ -308,8 +311,15 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                       ),
                       const SizedBox(height: 5),
                       Expanded(
-                        child: ListView.builder(
+                        child: ListView.separated(
                           itemCount: _results.length > 5 ? 5 : _results.length,
+                          separatorBuilder: (context, index) => Divider(
+                            height: 6,
+                            thickness: 0.8,
+                            indent: 3,
+                            endIndent: 3,
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                          ),
                           itemBuilder: (context, index) {
                             final item = _results[_results.length - 1 - index];
                             final succeeded = item.category == 'SUCCESS';
@@ -319,9 +329,11 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                 : failed
                                     ? AppPalette.failureDark
                                     : AppPalette.warningDark;
-                            return SizedBox(
-                              height: 19,
-                              child: Row(
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 1),
+                              child: SizedBox(
+                                height: 18,
+                                child: Row(
                                 // Keep code -> result -> status icon in a stable
                                 // one-line order regardless of the selected locale.
                                 textDirection: TextDirection.ltr,
@@ -369,6 +381,7 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                                     size: 16,
                                   ),
                                 ],
+                                ),
                               ),
                             );
                           },
@@ -383,11 +396,18 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: active && _progress.status != 'starting' && !_commandBusy
+                      onPressed: active &&
+                              _progress.status != 'starting' &&
+                              _progress.status != 'cancelling' &&
+                              !_commandBusy
                           ? _confirmCancel
                           : null,
                       icon: const Icon(Icons.stop_circle_outlined),
-                      label: Text(strings.legacyTestCancel),
+                      label: Text(
+                        _progress.status == 'cancelling'
+                            ? strings.verificationCancelling
+                            : strings.legacyTestCancel,
+                      ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: colors.error,
                       ),

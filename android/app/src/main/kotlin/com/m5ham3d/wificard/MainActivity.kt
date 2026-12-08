@@ -344,8 +344,13 @@ class MainActivity : FlutterFragmentActivity() {
             LEGACY_TEST_CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "prepare" -> startLegacyTestPreparation(call.arguments, result)
+                "abortPreparation" -> sendLegacyTestCommand(
+                    LegacyVoucherTestService.ACTION_ABORT_PREPARATION,
+                    result
+                )
                 "start" -> {
-                    if (!notificationsEnabled()) {
+                    if (!notificationsEnabled(LegacyVoucherTestService.CHANNEL_ID)) {
                         result.success(false)
                     } else {
                         var requestId: String? = null
@@ -374,6 +379,10 @@ class MainActivity : FlutterFragmentActivity() {
                                 action = LegacyVoucherTestService.ACTION_START
                                 putExtra(LegacyVoucherTestService.EXTRA_CONFIG_FILE_NAME, fileName)
                                 putExtra(LegacyVoucherTestService.EXTRA_START_REQUEST_ID, id)
+                                putExtra(
+                                    LegacyVoucherTestService.EXTRA_PREPARE_TOTAL,
+                                    (values["requestedCount"] as? Number)?.toInt() ?: 0
+                                )
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 startForegroundService(intent)
@@ -674,6 +683,48 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
+    private fun startLegacyTestPreparation(
+        arguments: Any?,
+        result: MethodChannel.Result
+    ) {
+        if (!notificationsEnabled(LegacyVoucherTestService.CHANNEL_ID)) {
+            result.success(false)
+            return
+        }
+        val values = arguments as? Map<*, *> ?: emptyMap<Any, Any>()
+        val labels = values["labels"] as? Map<*, *> ?: emptyMap<Any, Any>()
+        fun label(key: String, fallback: String): String =
+            labels[key] as? String ?: fallback
+        val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
+            action = LegacyVoucherTestService.ACTION_PREPARE
+            putExtra(
+                LegacyVoucherTestService.EXTRA_PREPARE_TOTAL,
+                ((values["total"] as? Number)?.toInt() ?: 0).coerceIn(0, 9999)
+            )
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_TITLE, label("title", "التحقق من بطاقات Wi-Fi"))
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_RUNNING, label("running", "جارٍ تجهيز العملية"))
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_PAUSED, label("paused", "متوقف مؤقتًا"))
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_WAITING, label("waiting", "بانتظار Wi-Fi"))
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_PAUSE_ACTION, label("pauseAction", "إيقاف مؤقت"))
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_RESUME_ACTION, label("resumeAction", "استئناف"))
+            putExtra(LegacyVoucherTestService.EXTRA_PREPARE_CANCEL_ACTION, label("cancelAction", "إلغاء"))
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            result.success(true)
+        } catch (error: Exception) {
+            result.error(
+                "legacy_test_prepare_failed",
+                error.message ?: "Could not start the test preparation notification.",
+                null
+            )
+        }
+    }
+
     private fun sendLegacyTestCommand(
         action: String,
         result: MethodChannel.Result
@@ -699,7 +750,7 @@ class MainActivity : FlutterFragmentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         ) {
-            result.success(notificationsEnabled())
+            result.success(notificationsEnabled(LegacyVoucherTestService.CHANNEL_ID))
             return
         }
 
@@ -715,11 +766,11 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
-    private fun notificationsEnabled(): Boolean {
+    private fun notificationsEnabled(channelId: String = "wifi_card_verification"): Boolean {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = manager.getNotificationChannel("wifi_card_verification")
+            val channel = manager.getNotificationChannel(channelId)
             if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
                 return false
             }
@@ -776,7 +827,7 @@ class MainActivity : FlutterFragmentActivity() {
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST) {
             val granted = grantResults.isNotEmpty() &&
                 grantResults[0] == PackageManager.PERMISSION_GRANTED &&
-                notificationsEnabled()
+                notificationsEnabled(LegacyVoucherTestService.CHANNEL_ID)
             pendingNotificationPermissionResult?.success(granted)
             pendingNotificationPermissionResult = null
         }

@@ -98,18 +98,30 @@ import kotlin.coroutines.resumeWithException
 class LegacyVoucherTestService : Service() {
 
     companion object {
+        const val ACTION_PREPARE = "com.m5ham3d.wificard.LEGACY_TEST_PREPARE"
+        const val ACTION_ABORT_PREPARATION = "com.m5ham3d.wificard.LEGACY_TEST_ABORT_PREPARATION"
         const val ACTION_START = "com.m5ham3d.wificard.LEGACY_TEST_START"
         const val ACTION_PAUSE = "com.m5ham3d.wificard.LEGACY_TEST_PAUSE"
         const val ACTION_RESUME = "com.m5ham3d.wificard.LEGACY_TEST_RESUME"
         const val ACTION_CANCEL = "com.m5ham3d.wificard.LEGACY_TEST_CANCEL"
+        const val ACTION_NOTIFICATION_DISMISSED = "com.m5ham3d.wificard.LEGACY_TEST_NOTIFICATION_DISMISSED"
+        const val EXTRA_PREPARE_TOTAL = "legacy_test_prepare_total"
+        const val EXTRA_PREPARE_TITLE = "legacy_test_prepare_title"
+        const val EXTRA_PREPARE_RUNNING = "legacy_test_prepare_running"
+        const val EXTRA_PREPARE_PAUSED = "legacy_test_prepare_paused"
+        const val EXTRA_PREPARE_WAITING = "legacy_test_prepare_waiting"
+        const val EXTRA_PREPARE_PAUSE_ACTION = "legacy_test_prepare_pause_action"
+        const val EXTRA_PREPARE_RESUME_ACTION = "legacy_test_prepare_resume_action"
+        const val EXTRA_PREPARE_CANCEL_ACTION = "legacy_test_prepare_cancel_action"
         const val EXTRA_CONFIG = "legacy_test_config" // Backward compatibility for older callers.
         const val EXTRA_CONFIG_FILE_NAME = "legacy_test_config_file_name"
         const val EXTRA_START_REQUEST_ID = "legacy_test_start_request_id"
-        private const val CHANNEL_ID = "wifi_card_verification"
+        const val CHANNEL_ID = "wifi_card_legacy_test"
         private const val NOTIFICATION_ID = 7358
         private const val CALLBACK_CHANNEL = "wifi_card/legacy_test_callbacks"
         private const val ENGINE_ID = "wifi_card_main_engine"
 
+        @Volatile private var runningInstance: LegacyVoucherTestService? = null
         @Volatile private var eventSink: EventChannel.EventSink? = null
         @Volatile private var latestEvent: Map<String, Any?> = mapOf(
             "status" to "standby",
@@ -126,6 +138,13 @@ class LegacyVoucherTestService : Service() {
         fun setEventSink(sink: EventChannel.EventSink?) {
             eventSink = sink
             sink?.success(latestEvent)
+        }
+
+        fun restoreNotificationIfActive() {
+            val service = runningInstance ?: return
+            android.os.Handler(service.mainLooper).postDelayed({
+                service.restoreActiveNotification()
+            }, 250L)
         }
     }
 
@@ -192,9 +211,13 @@ class LegacyVoucherTestService : Service() {
     @Volatile private var currentPreviewWebView: WebView? = null
     private var lastMessage: String? = null
     private var finalState: String = "standby"
+    @Volatile private var preparingNotification = false
+    @Volatile private var preparingTotal = 0
+    @Volatile private var preparingLabels: Map<String, String> = emptyMap()
 
     override fun onCreate() {
         super.onCreate()
+        runningInstance = this
         ensureNotificationChannel()
         registerWifiMonitor()
         val engine = FlutterEngineCache.getInstance().get(ENGINE_ID)
@@ -208,12 +231,49 @@ class LegacyVoucherTestService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_PREPARE -> {
+                if (runJob?.isCompleted == false) return START_NOT_STICKY
+                preparingNotification = true
+                preparingTotal = intent.getIntExtra(EXTRA_PREPARE_TOTAL, 0).coerceIn(0, 9999)
+                preparingLabels = mapOf(
+                    "title" to (intent.getStringExtra(EXTRA_PREPARE_TITLE) ?: "التحقق من بطاقات Wi-Fi"),
+                    "running" to (intent.getStringExtra(EXTRA_PREPARE_RUNNING) ?: "جارٍ تجهيز العملية"),
+                    "paused" to (intent.getStringExtra(EXTRA_PREPARE_PAUSED) ?: "متوقف مؤقتًا"),
+                    "waiting" to (intent.getStringExtra(EXTRA_PREPARE_WAITING) ?: "بانتظار Wi-Fi"),
+                    "pauseAction" to (intent.getStringExtra(EXTRA_PREPARE_PAUSE_ACTION) ?: "إيقاف مؤقت"),
+                    "resumeAction" to (intent.getStringExtra(EXTRA_PREPARE_RESUME_ACTION) ?: "استئناف"),
+                    "cancelAction" to (intent.getStringExtra(EXTRA_PREPARE_CANCEL_ACTION) ?: "إلغاء")
+                )
+                try {
+                    startForeground(NOTIFICATION_ID, buildNotification("starting"))
+                } catch (error: Exception) {
+                    preparingNotification = false
+                    LegacyLog.e(error, "Unable to show the test preparation notification")
+                    stopSelf(startId)
+                }
+            }
+            ACTION_ABORT_PREPARATION -> {
+                if (preparingNotification && runJob?.isCompleted != false) {
+                    preparingNotification = false
+                    preparingTotal = 0
+                    preparingLabels = emptyMap()
+                    try {
+                        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                            .cancel(NOTIFICATION_ID)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                    } catch (_: Exception) {
+                    }
+                    stopSelf(startId)
+                }
+            }
             ACTION_PAUSE -> {
+                if (cancelled.get() || aborted.get()) return START_NOT_STICKY
                 paused.set(true)
                 publish("paused")
                 updateNotification("paused")
             }
             ACTION_RESUME -> {
+                if (cancelled.get() || aborted.get()) return START_NOT_STICKY
                 paused.set(false)
                 publish(if (isWifiConnected()) "running" else "waiting_wifi")
                 updateNotification(if (isWifiConnected()) "running" else "waiting_wifi")
@@ -278,8 +338,28 @@ class LegacyVoucherTestService : Service() {
                         requestId,
                         "اتصل بشبكة Wi-Fi قبل بدء عملية الاختبار."
                     )
+                    if (preparingNotification) {
+                        preparingNotification = false
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                    }
                     stopSelf(startId)
                     return START_NOT_STICKY
+                }
+                if (!preparingNotification) {
+                    preparingNotification = true
+                    preparingTotal = intent.getIntExtra(EXTRA_PREPARE_TOTAL, 0).coerceIn(0, 9999)
+                    try {
+                        startForeground(NOTIFICATION_ID, buildNotification("starting"))
+                    } catch (error: Exception) {
+                        preparingNotification = false
+                        LegacyLog.e(error, "Unable to promote the test service before parsing configuration")
+                        MainActivity.completeLegacyTestStart(
+                            requestId,
+                            "تعذر إظهار إشعار بدء الاختبار في Android."
+                        )
+                        stopSelf(startId)
+                        return START_NOT_STICKY
+                    }
                 }
                 val raw = try {
                     val configFileName = intent.getStringExtra(EXTRA_CONFIG_FILE_NAME)
@@ -306,6 +386,8 @@ class LegacyVoucherTestService : Service() {
                         requestId,
                         "وصل طلب تشغيل محرك WebView من دون إعدادات العملية أو تعذر قراءة ملفها."
                     )
+                    preparingNotification = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -317,10 +399,15 @@ class LegacyVoucherTestService : Service() {
                         requestId,
                         "رفض محرك WebView إعدادات الجلسة. تحقق من ملف الراوتر ودفعة البطاقات ثم أعد المحاولة."
                     )
+                    preparingNotification = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
                 config = parsed
+                preparingNotification = false
+                preparingTotal = 0
+                preparingLabels = emptyMap()
                 applyStrategyPreferences(parsed)
                 cancelled.set(false)
                 paused.set(false)
@@ -345,6 +432,8 @@ class LegacyVoucherTestService : Service() {
                         requestId,
                         "تعذر تشغيل خدمة الاختبار في Android. تحقق من صلاحية الإشعارات ثم أعد المحاولة."
                     )
+                    preparingNotification = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -1536,6 +1625,7 @@ class LegacyVoucherTestService : Service() {
         val manager = connectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
+                if (cancelled.get() || aborted.get()) return
                 val wifiAvailable = isWifiConnected()
                 if (!wifiAvailable) {
                     wifiLossGeneration.incrementAndGet()
@@ -1547,10 +1637,12 @@ class LegacyVoucherTestService : Service() {
                 )
             }
             override fun onAvailable(network: Network) {
+                if (cancelled.get() || aborted.get()) return
                 syncOperationWifiLock(isWifiConnected())
                 publish(if (isWifiConnected() && !paused.get()) "running" else if (paused.get()) "paused" else "waiting_wifi")
             }
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (cancelled.get() || aborted.get()) return
                 val wifiAvailable = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                     isWifiConnected()
                 syncOperationWifiLock(wifiAvailable)
@@ -1955,6 +2047,10 @@ class LegacyVoucherTestService : Service() {
         message: String? = null,
         screenshot: ByteArray? = null
     ) {
+        // Ignore late connectivity/WebView events after shutdown has started.
+        if ((cancelled.get() || aborted.get()) &&
+            status in setOf("running", "paused", "waiting", "waiting_wifi")
+        ) return
         if (!message.isNullOrBlank()) lastMessage = message
         if (screenshot != null) {
             latestScreenshotBytes = screenshot
@@ -2024,8 +2120,13 @@ class LegacyVoucherTestService : Service() {
                     NotificationChannel(
                         CHANNEL_ID,
                         "WiFi Card test session",
-                        NotificationManager.IMPORTANCE_LOW
-                    )
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Immediate progress alerts for an active Wi-Fi Card test"
+                        setShowBadge(false)
+                        setSound(null, null)
+                        enableVibration(false)
+                    }
                 )
             }
         }
@@ -2033,7 +2134,8 @@ class LegacyVoucherTestService : Service() {
 
     private fun buildNotification(state: String): Notification {
         val session = config
-        val selectedCount = session?.requestedCount ?: 0
+        val labels = session?.labels ?: preparingLabels
+        val selectedCount = session?.requestedCount ?: preparingTotal
         val completedCount = processed.get().coerceIn(0, selectedCount)
         val successCount = successes.get()
         val failureCount = failures.get()
@@ -2046,7 +2148,11 @@ class LegacyVoucherTestService : Service() {
 
         // Each counter occupies its own RemoteViews TextView. A wider P value
         // therefore cannot push the S or F values off the end of the same line.
-        val cardLabel = "CC: $cardCode"
+        val cardLabel = if (session == null && preparingNotification) {
+            labels["running"] ?: "جارٍ تجهيز العملية"
+        } else {
+            "CC: $cardCode"
+        }
         val processedLabel = "P: $selectedCount/$completedCount"
         val successLabel = "S: $successCount"
         val failureLabel = "F: $failureCount"
@@ -2058,12 +2164,12 @@ class LegacyVoucherTestService : Service() {
         val paused = state == "paused" || state == "waiting" || state == "waiting_wifi"
         val pauseAction = if (paused) ACTION_RESUME else ACTION_PAUSE
         val pauseLabel = if (paused) {
-            session?.labels?.get("resumeAction") ?: "استئناف"
+            labels["resumeAction"] ?: "استئناف"
         } else {
-            session?.labels?.get("pauseAction") ?: "إيقاف مؤقت"
+            labels["pauseAction"] ?: "إيقاف مؤقت"
         }
-        val cancelLabel = session?.labels?.get("cancelAction") ?: "إلغاء"
-        val title = session?.labels?.get("title") ?: "التحقق من بطاقات Wi-Fi"
+        val cancelLabel = labels["cancelAction"] ?: "إلغاء"
+        val title = labels["title"] ?: "التحقق من بطاقات Wi-Fi"
 
         val compactView = RemoteViews(packageName, R.layout.notification_legacy_test_collapsed).apply {
             setTextViewText(R.id.legacy_test_notification_card, cardLabel)
@@ -2099,16 +2205,23 @@ class LegacyVoucherTestService : Service() {
             setTextViewTextSize(R.id.legacy_test_notification_failure, TypedValue.COMPLEX_UNIT_SP, failureTextSize)
             setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
             setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
-            setTextViewText(R.id.legacy_test_notification_pause, pauseLabel)
-            setTextViewText(R.id.legacy_test_notification_cancel, cancelLabel)
-            setOnClickPendingIntent(
-                R.id.legacy_test_notification_pause,
-                servicePendingIntent(pauseAction, 7359)
-            )
-            setOnClickPendingIntent(
-                R.id.legacy_test_notification_cancel,
-                servicePendingIntent(ACTION_CANCEL, 7360)
-            )
+            if (session != null && state != "cancelling") {
+                setTextViewText(R.id.legacy_test_notification_pause, pauseLabel)
+                setTextViewText(R.id.legacy_test_notification_cancel, cancelLabel)
+                setViewVisibility(R.id.legacy_test_notification_pause, View.VISIBLE)
+                setViewVisibility(R.id.legacy_test_notification_cancel, View.VISIBLE)
+                setOnClickPendingIntent(
+                    R.id.legacy_test_notification_pause,
+                    servicePendingIntent(pauseAction, 7359)
+                )
+                setOnClickPendingIntent(
+                    R.id.legacy_test_notification_cancel,
+                    servicePendingIntent(ACTION_CANCEL, 7360)
+                )
+            } else {
+                setViewVisibility(R.id.legacy_test_notification_pause, View.GONE)
+                setViewVisibility(R.id.legacy_test_notification_cancel, View.GONE)
+            }
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -2124,10 +2237,18 @@ class LegacyVoucherTestService : Service() {
             .setCustomContentView(compactView)
             .setCustomBigContentView(expandedView)
             .setContentIntent(openLegacyTestPagePendingIntent())
+            .setDeleteIntent(
+                if (state !in setOf("completed", "cancelled", "failed", "partial")) {
+                    notificationDismissedPendingIntent()
+                } else {
+                    null
+                }
+            )
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setOngoing(state != "completed" && state != "cancelled" && state != "failed" && state != "partial")
+            .setOngoing(state !in setOf("completed", "cancelled", "failed", "partial"))
             .setOnlyAlertOnce(true)
+            .setPriority(Notification.PRIORITY_HIGH)
             .build()
     }
 
@@ -2196,6 +2317,30 @@ class LegacyVoucherTestService : Service() {
         return PendingIntent.getActivity(this, 7361, intent, flags)
     }
 
+    private fun notificationDismissedPendingIntent(): PendingIntent {
+        val intent = Intent(this, LegacyTestNotificationDismissedReceiver::class.java).apply {
+            action = ACTION_NOTIFICATION_DISMISSED
+        }
+        val flags = if (Build.VERSION.SDK_INT >= 23) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getBroadcast(this, 7362, intent, flags)
+    }
+
+    private fun restoreActiveNotification() {
+        val terminal = finalState in setOf("completed", "partial", "failed", "cancelled")
+        val activeSession = runJob?.isCompleted == false
+        if (!preparingNotification && (!activeSession || terminal)) return
+        val state = if (preparingNotification) "starting" else finalState
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(state))
+        } catch (error: Exception) {
+            LegacyLog.e(error, "Unable to restore the active test notification")
+        }
+    }
+
     private fun servicePendingIntent(action: String, requestCode: Int): PendingIntent {
         val intent = Intent(this, LegacyVoucherTestService::class.java).apply {
             this.action = action
@@ -2244,6 +2389,8 @@ class LegacyVoucherTestService : Service() {
     }
 
     override fun onDestroy() {
+        if (runningInstance === this) runningInstance = null
+        preparingNotification = false
         runJob?.cancel()
         screenshotJob?.cancel()
         serviceScope.cancel()

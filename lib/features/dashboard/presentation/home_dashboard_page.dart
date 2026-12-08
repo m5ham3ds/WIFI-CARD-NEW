@@ -433,7 +433,25 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
       _message = null;
     });
     String? sessionId;
+    var notificationPrepared = false;
+    final labels = <String, String>{
+      'title': strings.verificationNotificationTitle,
+      'running': strings.verificationNotificationRunning,
+      'paused': strings.verificationNotificationPaused,
+      'waiting': strings.verificationNotificationWaitingWifi,
+      'cancelling': strings.verificationNotificationCancelling,
+      'completed': strings.verificationNotificationCompleted,
+      'pauseAction': strings.verificationNotificationPause,
+      'resumeAction': strings.verificationNotificationResume,
+      'cancelAction': strings.verificationNotificationCancel,
+    };
     try {
+      await widget.legacyTestEngine.prepareNotification(
+        total: settings.count,
+        notificationLabels: labels,
+      );
+      notificationPrepared = true;
+
       final engineSettings = await widget.settingsRepository.loadAll();
       int engineInt(String key, int fallback) =>
           int.tryParse(engineSettings[key] ?? '') ?? fallback;
@@ -510,17 +528,6 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         throw StateError(strings.legacyTestPasswordRequired);
       }
 
-      final labels = <String, String>{
-        'title': strings.verificationNotificationTitle,
-        'running': strings.verificationNotificationRunning,
-        'paused': strings.verificationNotificationPaused,
-        'waiting': strings.verificationNotificationWaitingWifi,
-        'cancelling': strings.verificationNotificationCancelling,
-        'completed': strings.verificationNotificationCompleted,
-        'pauseAction': strings.verificationNotificationPause,
-        'resumeAction': strings.verificationNotificationResume,
-        'cancelAction': strings.verificationNotificationCancel,
-      };
       await widget.legacyTestEngine.start(
         sessionId: sessionId,
         batchId: batch.id,
@@ -539,7 +546,15 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
         soundOnSuccess: soundOnSuccess,
         notificationLabels: labels,
       );
+      notificationPrepared = false;
     } catch (error) {
+      if (notificationPrepared) {
+        try {
+          await widget.legacyTestEngine.cancelNotificationPreparation();
+        } catch (_) {
+          // The real service may already have accepted the session.
+        }
+      }
       if (sessionId != null) {
         widget.legacyTestEngine.markFailed(
           sessionId: sessionId,
@@ -569,7 +584,7 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
   }
 
   Future<void> _cancelActiveSession() async {
-    if (!_runtime.active) return;
+    if (!_runtime.active || _runtime.status == 'cancelling') return;
     final strings = AppStrings.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -942,10 +957,15 @@ class _HomeDashboardPageState extends State<HomeDashboardPage> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed:
-                            _runtime.active ? _cancelActiveSession : null,
+                        onPressed: _runtime.active && _runtime.status != 'cancelling'
+                            ? _cancelActiveSession
+                            : null,
                         icon: const Icon(Icons.stop_circle_outlined),
-                        label: Text(strings.homeStopSession),
+                        label: Text(
+                          _runtime.status == 'cancelling'
+                              ? strings.verificationCancelling
+                              : strings.homeStopSession,
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: colors.error,
                           side: BorderSide(

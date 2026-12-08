@@ -300,6 +300,32 @@ class LegacyVoucherTestEngine {
     ));
   }
 
+  Future<void> prepareNotification({
+    required int total,
+    required Map<String, String> notificationLabels,
+  }) async {
+    await initialize();
+    final permitted =
+        await _foreground.invokeMethod<bool>('ensureNotificationPermission') ??
+            false;
+    if (!permitted) {
+      throw StateError('يجب السماح بإشعارات الاختبار قبل بدء الجلسة.');
+    }
+    final prepared = await _methods.invokeMethod<bool>('prepare', {
+          'total': total,
+          'labels': notificationLabels,
+        }) ??
+        false;
+    if (!prepared) {
+      throw StateError('تعذر إظهار إشعار تجهيز عملية الاختبار.');
+    }
+  }
+
+  Future<void> cancelNotificationPreparation() async {
+    await initialize();
+    await _methods.invokeMethod<void>('abortPreparation');
+  }
+
   Future<void> start({
     required String sessionId,
     required String batchId,

@@ -59,6 +59,9 @@
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
         </activity>
+        <receiver
+            android:name=".LegacyTestNotificationDismissedReceiver"
+            android:exported="false" />
         <service
             android:name=".VerificationForegroundService"
             android:exported="false"
