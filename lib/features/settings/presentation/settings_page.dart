@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -593,6 +594,8 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
   bool _cardResultHintExpanded = false;
   int _screenshotMs = 500;
   bool _saving = false;
+  bool _previewingSound = false;
+  static const MethodChannel _legacyTestMethods = MethodChannel('wifi_card/legacy_test');
 
   @override
   void initState() {
@@ -628,6 +631,40 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
       });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _previewSuccessSound() async {
+    if (_saving || _previewingSound) return;
+    setState(() => _previewingSound = true);
+    try {
+      final played =
+          await _legacyTestMethods.invokeMethod<bool>('previewSuccessSound') ??
+              false;
+      if (!mounted) return;
+      if (!played) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppStrings.of(context).legacySoundPreviewUnavailable),
+          ),
+        );
+      }
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).legacySoundPreviewUnavailable),
+        ),
+      );
+    } on MissingPluginException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppStrings.of(context).legacySoundPreviewUnavailable),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _previewingSound = false);
     }
   }
 
@@ -910,6 +947,23 @@ class _LegacyEngineSettingsCardState extends State<LegacyEngineSettingsCard> {
                   setState(() => _sound = value);
                   _save('legacy_sound_on_success', value.toString());
                 },
+        ),
+        ListTile(
+          contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+          leading: const Icon(Icons.volume_up_outlined),
+          title: Text(strings.legacySoundPreviewLabel),
+          subtitle: Text(strings.legacySoundPreviewDescription),
+          trailing: IconButton(
+            tooltip: strings.legacySoundPreviewLabel,
+            onPressed: _saving || _previewingSound ? null : _previewSuccessSound,
+            icon: _previewingSound
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.play_circle_outline_rounded),
+          ),
         ),
       ],
     );

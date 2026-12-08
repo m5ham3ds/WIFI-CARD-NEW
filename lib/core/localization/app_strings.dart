@@ -712,6 +712,16 @@ class AppStrings {
         'Plays sound-notification.mp3 through media volume, even in silent or vibrate mode.',
         'يشغّل الملف sound-notification.mp3 عبر مستوى صوت الوسائط، حتى في وضع الصامت أو الاهتزاز.',
       );
+  String get legacySoundPreviewLabel =>
+      _value('Preview success sound', 'معاينة صوت النجاح');
+  String get legacySoundPreviewDescription => _value(
+        'Play the same success tone now, even when automatic success sound is turned off.',
+        'شغّل نغمة النجاح نفسها الآن، حتى عند إيقاف صوت النجاح التلقائي.',
+      );
+  String get legacySoundPreviewUnavailable => _value(
+        'The preview could not be played. Check the device audio volume and ringer mode.',
+        'تعذّر تشغيل المعاينة. تحقق من مستوى صوت الجهاز ووضع الرنين.',
+      );
   String get legacySecondsSuffix => _value('seconds', 'ثانية');
   String get legacyEngineSettingsSaved => _value('Test engine settings saved.', 'تم حفظ إعدادات محرك الاختبار.');
   String get legacyTestResultsTitle => _value('Latest card results', 'آخر نتائج البطاقات');

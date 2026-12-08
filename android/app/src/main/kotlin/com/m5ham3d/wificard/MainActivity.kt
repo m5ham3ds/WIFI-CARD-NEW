@@ -9,6 +9,10 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -85,6 +89,11 @@ class MainActivity : FlutterFragmentActivity() {
     private var appLockBiometricFailures = 0
     private var legacyTestNavigationSink: EventChannel.EventSink? = null
     private var pendingLegacyTestNavigation = false
+    private var successSoundPreviewPlayer: MediaPlayer? = null
+    private var successSoundPreviewFile: File? = null
+    private var successSoundPreviewAudioManager: AudioManager? = null
+    private var successSoundPreviewFocusRequest: AudioFocusRequest? = null
+    private var successSoundPreviewFocusListener: AudioManager.OnAudioFocusChangeListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -349,6 +358,7 @@ class MainActivity : FlutterFragmentActivity() {
             LEGACY_TEST_CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "previewSuccessSound" -> previewSuccessSound(result)
                 "prepare" -> startLegacyTestPreparation(call.arguments, result)
                 "abortPreparation" -> sendLegacyTestCommand(
                     LegacyVoucherTestService.ACTION_ABORT_PREPARATION,
@@ -847,6 +857,178 @@ class MainActivity : FlutterFragmentActivity() {
      * Wi-Fi transport is separate from Internet validation: captive portals
      * can be reached before Android marks the network as Internet-validated.
      */
+    private fun previewSuccessSound(result: MethodChannel.Result) {
+        releaseSuccessSoundPreview()
+        var responseDelivered = false
+        fun respondUnavailable() {
+            if (!responseDelivered) {
+                responseDelivered = true
+                result.success(false)
+            }
+        }
+        fun respondFailure(message: String) {
+            if (!responseDelivered) {
+                responseDelivered = true
+                result.error("success_sound_preview_failed", message, null)
+            }
+        }
+
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: run {
+                    respondUnavailable()
+                    return
+                }
+
+            fun streamIsAudible(streamType: Int): Boolean = try {
+                audioManager.getStreamVolume(streamType) > 0 &&
+                    !audioManager.isStreamMute(streamType)
+            } catch (_: Exception) {
+                false
+            }
+
+            val ringerMode = try {
+                audioManager.ringerMode
+            } catch (_: Exception) {
+                AudioManager.RINGER_MODE_NORMAL
+            }
+            val route = when {
+                streamIsAudible(AudioManager.STREAM_MUSIC) ->
+                    Triple(
+                        AudioAttributes.USAGE_MEDIA,
+                        AudioManager.STREAM_MUSIC,
+                        "media"
+                    )
+                ringerMode != AudioManager.RINGER_MODE_NORMAL -> null
+                streamIsAudible(AudioManager.STREAM_NOTIFICATION) ->
+                    Triple(
+                        AudioAttributes.USAGE_NOTIFICATION_EVENT,
+                        AudioManager.STREAM_NOTIFICATION,
+                        "notification"
+                    )
+                streamIsAudible(AudioManager.STREAM_RING) ->
+                    Triple(
+                        AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+                        AudioManager.STREAM_RING,
+                        "ringtone"
+                    )
+                else -> null
+            } ?: run {
+                respondUnavailable()
+                return
+            }
+
+            val attributes = AudioAttributes.Builder()
+                .setUsage(route.first)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+                if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+                    focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                ) {
+                    respondUnavailable()
+                    releaseSuccessSoundPreview()
+                }
+            }
+            val focusRequest = AudioFocusRequest.Builder(
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            )
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener(focusListener, Handler(mainLooper))
+                .setWillPauseWhenDucked(false)
+                .build()
+            successSoundPreviewAudioManager = audioManager
+            successSoundPreviewFocusRequest = focusRequest
+            successSoundPreviewFocusListener = focusListener
+            if (audioManager.requestAudioFocus(focusRequest) !=
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            ) {
+                releaseSuccessSoundPreview()
+                respondUnavailable()
+                return
+            }
+
+            val soundFile = File(cacheDir, "sound-notification-preview.mp3")
+            assets.open("sound-notification.mp3").use { input ->
+                soundFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            val player = MediaPlayer()
+            successSoundPreviewPlayer = player
+            successSoundPreviewFile = soundFile
+            player.setAudioAttributes(attributes)
+            player.setOnPreparedListener { preparedPlayer ->
+                if (successSoundPreviewPlayer === preparedPlayer) {
+                    try {
+                        preparedPlayer.start()
+                        if (!responseDelivered) {
+                            responseDelivered = true
+                            result.success(true)
+                        }
+                    } catch (_: Exception) {
+                        releaseSuccessSoundPreview(preparedPlayer)
+                        respondFailure("Android could not start the success sound preview.")
+                    }
+                } else {
+                    preparedPlayer.release()
+                }
+            }
+            player.setOnCompletionListener { completedPlayer ->
+                releaseSuccessSoundPreview(completedPlayer)
+            }
+            player.setOnErrorListener { failedPlayer, what, extra ->
+                android.util.Log.w(
+                    "WiFiCard",
+                    "Success sound preview failed ($what/$extra)."
+                )
+                releaseSuccessSoundPreview(failedPlayer)
+                respondFailure("Android could not play the success sound preview.")
+                true
+            }
+            player.setDataSource(soundFile.absolutePath)
+            player.prepareAsync()
+        } catch (_: Exception) {
+            releaseSuccessSoundPreview()
+            respondFailure("The success sound preview is unavailable.")
+        }
+    }
+
+    private fun releaseSuccessSoundPreview(expectedPlayer: MediaPlayer? = null) {
+        val currentPlayer = successSoundPreviewPlayer
+        if (expectedPlayer != null && currentPlayer !== expectedPlayer) {
+            try {
+                expectedPlayer.setOnPreparedListener(null)
+                expectedPlayer.setOnCompletionListener(null)
+                expectedPlayer.setOnErrorListener(null)
+                expectedPlayer.release()
+            } catch (_: Exception) {
+            }
+            return
+        }
+
+        successSoundPreviewPlayer = null
+        try {
+            currentPlayer?.setOnPreparedListener(null)
+            currentPlayer?.setOnCompletionListener(null)
+            currentPlayer?.setOnErrorListener(null)
+            currentPlayer?.release()
+        } catch (_: Exception) {
+        }
+        successSoundPreviewFile?.delete()
+        successSoundPreviewFile = null
+
+        val audioManager = successSoundPreviewAudioManager
+        val focusRequest = successSoundPreviewFocusRequest
+        try {
+            if (audioManager != null && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest)
+            }
+        } catch (_: Exception) {
+        }
+        successSoundPreviewAudioManager = null
+        successSoundPreviewFocusRequest = null
+        successSoundPreviewFocusListener = null
+    }
+
     private fun isWifiConnected(): Boolean {
         return try {
             val manager = getSystemService(Context.CONNECTIVITY_SERVICE)
@@ -960,6 +1142,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         val changingConfigurations = isChangingConfigurations
         stopWifiMonitoring()
+        releaseSuccessSoundPreview()
         detachFlutterViewBeforeActivityTeardown()
         super.onDestroy()
         acknowledgeCrashRestartAfterFragmentDetach(

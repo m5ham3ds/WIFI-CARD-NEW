@@ -292,12 +292,14 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                 const SizedBox(height: 10),
                 Container(
                   width: double.infinity,
-                  height: 160,
+                  height: 188,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -311,80 +313,79 @@ class _LegacyTestPageState extends State<LegacyTestPage> {
                       ),
                       const SizedBox(height: 5),
                       Expanded(
-                        child: ListView.separated(
-                          itemCount: _results.length > 5 ? 5 : _results.length,
-                          separatorBuilder: (context, index) => Divider(
-                            height: 6,
-                            thickness: 0.8,
-                            indent: 3,
-                            endIndent: 3,
-                            color: Theme.of(context).colorScheme.outlineVariant,
-                          ),
-                          itemBuilder: (context, index) {
-                            final item = _results[_results.length - 1 - index];
-                            final succeeded = item.category == 'SUCCESS';
-                            final failed = item.category == 'FAILURE';
-                            final color = succeeded
-                                ? AppPalette.successDark
-                                : failed
-                                    ? AppPalette.failureDark
-                                    : AppPalette.warningDark;
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 1),
-                              child: SizedBox(
-                                height: 18,
-                                child: Row(
-                                // Keep code -> result -> status icon in a stable
-                                // one-line order regardless of the selected locale.
-                                textDirection: TextDirection.ltr,
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 72,
-                                    child: Text(
-                                      item.code,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.ellipsis,
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                        color: color,
-                                        fontFamily: 'monospace',
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      item.message,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.ellipsis,
-                                      textDirection: TextDirection.rtl,
-                                      textAlign: TextAlign.right,
-                                      style: TextStyle(
-                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    succeeded
-                                        ? Icons.check_circle_outline_rounded
-                                        : failed
-                                            ? Icons.cancel_outlined
-                                            : Icons.warning_amber_rounded,
-                                    color: color,
-                                    size: 16,
-                                  ),
-                                ],
+                        child: Scrollbar(
+                          thumbVisibility: _results.length > 3,
+                          interactive: true,
+                          child: ListView.separated(
+                            primary: false,
+                            padding: EdgeInsets.zero,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: _results.length,
+                            separatorBuilder: (context, index) => Divider(
+                              height: 1,
+                              thickness: 0.7,
+                              indent: 5,
+                              endIndent: 5,
+                              color: Theme.of(context).colorScheme.outlineVariant,
+                            ),
+                            itemBuilder: (context, index) {
+                              final item = _results[_results.length - 1 - index];
+                              final succeeded = item.category == 'SUCCESS';
+                              final failed = item.category == 'FAILURE';
+                              final color = succeeded
+                                  ? AppPalette.successDark
+                                  : failed
+                                      ? AppPalette.failureDark
+                                      : AppPalette.warningDark;
+                              return ListTile(
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                                minVerticalPadding: 0,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
                                 ),
-                              ),
-                            );
-                          },
+                                minLeadingWidth: 72,
+                                horizontalTitleGap: 8,
+                                leading: SizedBox(
+                                  width: 72,
+                                  child: Text(
+                                    item.code,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    textDirection: TextDirection.ltr,
+                                    style: TextStyle(
+                                      color: color,
+                                      fontFamily: 'monospace',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(
+                                  item.message,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  textDirection: TextDirection.rtl,
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                trailing: Icon(
+                                  succeeded
+                                      ? Icons.check_circle_outline_rounded
+                                      : failed
+                                          ? Icons.cancel_outlined
+                                          : Icons.warning_amber_rounded,
+                                  color: color,
+                                  size: 17,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ],
