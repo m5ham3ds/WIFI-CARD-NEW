@@ -17,8 +17,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
@@ -29,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
+        private const val ENGINE_ID = "wifi_card_main_engine"
         private const val LEGACY_START_ACK_TIMEOUT_MS = 12_000L
         private val mainHandler = Handler(Looper.getMainLooper())
         private val pendingLegacyStartResults =
@@ -99,6 +105,26 @@ class MainActivity : FlutterFragmentActivity() {
         sink.success("open_legacy_test")
     }
 
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        val cache = FlutterEngineCache.getInstance()
+        cache.get(ENGINE_ID)?.let { cached ->
+            configureAppChannels(cached)
+            return cached
+        }
+
+        val engine = FlutterEngine(context)
+        // The foreground test service uses this engine's Dart messenger for
+        // incremental card generation and result persistence.
+        configureAppChannels(engine)
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint.createDefault()
+        )
+        cache.put(ENGINE_ID, engine)
+        return engine
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         configureAppChannels(flutterEngine)
@@ -168,9 +194,11 @@ class MainActivity : FlutterFragmentActivity() {
                                 "Android could not start the isolated recovery Activity."
                             )
                         }
-                        // The native recovery screen is isolated in :crash.
-                        // This FlutterFragmentActivity owns its engine; a new
-                        // Activity receives a fresh engine from the embedding.
+                        // The running foreground service keeps its reference to
+                        // this engine's messenger. Remove only the cache entry: the
+                        // existing Activity remains the sole UI host until recovery
+                        // brings its task back instead of launching another Activity.
+                        FlutterEngineCache.getInstance().remove(ENGINE_ID)
                         result.success(true)
                         // Preserve the app task in Recents while the isolated recovery
                         // Activity is shown in its own excluded task.
@@ -774,8 +802,42 @@ class MainActivity : FlutterFragmentActivity() {
         wifiEventSink = null
     }
 
+    private fun findHostedFlutterView(view: View): FlutterView? {
+        if (view is FlutterView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findHostedFlutterView(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Detach the hosted view before Android tears down its window. The engine
+     * itself stays alive for LegacyVoucherTestService callbacks; task recovery
+     * must resume this Activity rather than attach that engine to a second one.
+     */
+    private fun detachFlutterViewBeforeActivityTeardown() {
+        val flutterView = try {
+            findHostedFlutterView(window.decorView)
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCard", "Could not locate FlutterView during Activity teardown.", error)
+            null
+        } ?: return
+
+        try {
+            flutterView.detachFromFlutterEngine()
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCard", "Could not detach FlutterView before Activity teardown.", error)
+        }
+
+        flutterView.visibility = View.GONE
+        (flutterView.parent as? ViewGroup)?.removeView(flutterView)
+    }
+
     override fun onDestroy() {
         stopWifiMonitoring()
+        detachFlutterViewBeforeActivityTeardown()
         super.onDestroy()
     }
 

@@ -1,6 +1,7 @@
 package com.m5ham3d.wificard
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -394,13 +395,51 @@ class CrashRecoveryActivity : Activity() {
     }
 
     private fun restartApplication() {
+        val reportFile = File(filesDir, WifiCardApplication.CRASH_REPORT_FILE)
+        val savedReport = try {
+            reportFile.takeIf { it.isFile }?.readText(Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+
         try {
+            // A Dart-handled crash leaves MainActivity and its cached engine alive
+            // behind this isolated screen. Reuse that exact task; launching a
+            // second MainActivity would try to attach the same engine twice.
+            reportFile.delete()
+            File(filesDir, VISIBLE_ACK_FILE).delete()
+
+            val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mainActivityName = MainActivity::class.java.name
+            val gateActivityName = CrashGateActivity::class.java.name
+            val existingAppTask = activityManager.appTasks.firstOrNull { appTask ->
+                val taskInfo = appTask.taskInfo
+                val baseName = taskInfo.baseActivity?.className
+                val topName = taskInfo.topActivity?.className
+                baseName == mainActivityName ||
+                    topName == mainActivityName ||
+                    baseName == gateActivityName ||
+                    topName == gateActivityName
+            }
+
+            if (existingAppTask != null) {
+                try {
+                    existingAppTask.moveToFront()
+                    finish()
+                    return
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "WiFiCardRecovery",
+                        "Could not resume the existing app task; starting a fresh launch instead.",
+                        error
+                    )
+                }
+            }
+
+            // No previous app task remains (for example, after the process was
+            // killed by an uncaught native exception), so use the launcher gate.
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
                 ?: throw IllegalStateException("App launch activity is unavailable.")
-
-            // Acknowledge the incident only after the user explicitly chooses restart.
-            File(filesDir, WifiCardApplication.CRASH_REPORT_FILE).delete()
-            File(filesDir, VISIBLE_ACK_FILE).delete()
             launchIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TASK or
@@ -409,6 +448,13 @@ class CrashRecoveryActivity : Activity() {
             startActivity(launchIntent)
             finish()
         } catch (error: Exception) {
+            if (!savedReport.isNullOrBlank()) {
+                try {
+                    reportFile.writeText(savedReport, Charsets.UTF_8)
+                } catch (_: Exception) {
+                    // Retain the original restart error as the primary failure.
+                }
+            }
             Toast.makeText(
                 this,
                 text(
