@@ -200,6 +200,7 @@ class LegacyVoucherTestService : Service() {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val operationLockGuard = Any()
+    private val publishGuard = Any()
     @Volatile private var wakeLock: PowerManager.WakeLock? = null
     @Volatile private var operationWifiLock: WifiManager.WifiLock? = null
     @Volatile private var operationWifiLowLatencyLock: WifiManager.WifiLock? = null
@@ -2047,32 +2048,38 @@ class LegacyVoucherTestService : Service() {
         message: String? = null,
         screenshot: ByteArray? = null
     ) {
-        // Ignore late connectivity/WebView events after shutdown has started.
-        if ((cancelled.get() || aborted.get()) &&
-            status in setOf("running", "paused", "waiting", "waiting_wifi")
-        ) return
-        if (!message.isNullOrBlank()) lastMessage = message
-        if (screenshot != null) {
-            latestScreenshotBytes = screenshot
-            latestScreenshotCapturedAtMs = System.currentTimeMillis()
+        val snapshot = synchronized(publishGuard) {
+            // Reject late active-state updates after cancellation/abort. The
+            // lock serializes concurrent callbacks with the cancellation event.
+            if ((cancelled.get() || aborted.get()) &&
+                status in setOf("running", "paused", "waiting", "waiting_wifi")
+            ) return
+
+            if (!message.isNullOrBlank()) lastMessage = message
+            if (screenshot != null) {
+                latestScreenshotBytes = screenshot
+                latestScreenshotCapturedAtMs = System.currentTimeMillis()
+            }
+            finalState = status
+            mapOf<String, Any?>(
+                "sessionId" to (config?.sessionId ?: ""),
+                "status" to status,
+                "total" to (config?.requestedCount ?: 0),
+                "completed" to processed.get(),
+                "success" to successes.get(),
+                "failure" to failures.get(),
+                "technical" to technical.get(),
+                "currentCard" to (currentLabel ?: ""),
+                "message" to (message ?: lastMessage ?: ""),
+                "screenshotBytes" to (screenshot ?: latestScreenshotBytes),
+                "screenshotFrameSequence" to screenshotFrameSequence.get(),
+                "screenshotCapturedAtMs" to latestScreenshotCapturedAtMs
+            ).also { latestEvent = it }
         }
-        finalState = status
-        val snapshot = mapOf<String, Any?>(
-            "sessionId" to (config?.sessionId ?: ""),
-            "status" to status,
-            "total" to (config?.requestedCount ?: 0),
-            "completed" to processed.get(),
-            "success" to successes.get(),
-            "failure" to failures.get(),
-            "technical" to technical.get(),
-            "currentCard" to (currentLabel ?: ""),
-            "message" to (message ?: lastMessage ?: ""),
-            "screenshotBytes" to (screenshot ?: latestScreenshotBytes),
-            "screenshotFrameSequence" to screenshotFrameSequence.get(),
-            "screenshotCapturedAtMs" to latestScreenshotCapturedAtMs
-        )
-        latestEvent = snapshot
         android.os.Handler(mainLooper).post {
+            // Discard an event that was overtaken while waiting in the main
+            // looper queue; it must not overwrite a newer cancelling/terminal state.
+            if (latestEvent !== snapshot) return@post
             eventSink?.success(snapshot)
         }
     }
