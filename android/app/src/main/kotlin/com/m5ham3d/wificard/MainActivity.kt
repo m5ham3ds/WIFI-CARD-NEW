@@ -17,7 +17,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -813,11 +816,43 @@ class MainActivity : FlutterFragmentActivity() {
         wifiEventSink = null
     }
 
+    private fun findHostedFlutterView(view: View): FlutterView? {
+        if (view is FlutterView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findHostedFlutterView(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Disconnect the hosted view before Android starts tearing down its window.
+     * A final layout pass can otherwise reach FlutterView.onSizeChanged while its
+     * JNI connection is already detached. The cached FlutterEngine itself remains
+     * alive for foreground-service callbacks and the next Activity instance.
+     */
+    private fun detachFlutterViewBeforeActivityTeardown() {
+        val flutterView = try {
+            findHostedFlutterView(window.decorView)
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCard", "Could not locate FlutterView during Activity teardown.", error)
+            null
+        } ?: return
+
+        try {
+            flutterView.detachFromFlutterEngine()
+        } catch (error: Exception) {
+            android.util.Log.w("WiFiCard", "Could not detach FlutterView before Activity teardown.", error)
+        }
+
+        flutterView.visibility = View.GONE
+        (flutterView.parent as? ViewGroup)?.removeView(flutterView)
+    }
+
     override fun onDestroy() {
         stopWifiMonitoring()
-        // Do not destroy the cached FlutterEngine here. A foreground service
-        // may still use its binary messenger, and late ViewRoot layout callbacks
-        // must never reach a FlutterJNI that has already been detached.
+        detachFlutterViewBeforeActivityTeardown()
         super.onDestroy()
     }
 

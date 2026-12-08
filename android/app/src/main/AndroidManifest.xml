@@ -31,7 +31,6 @@
             android:name=".CrashGateActivity"
             android:exported="true"
             android:noHistory="true"
-            android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme">
                     <intent-filter>

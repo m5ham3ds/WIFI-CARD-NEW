@@ -11,6 +11,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -20,7 +22,9 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
 import android.widget.RemoteViews
 import android.os.IBinder
 import android.os.PowerManager
@@ -216,11 +220,15 @@ class LegacyVoucherTestService : Service() {
             }
             ACTION_CANCEL -> {
                 paused.set(false)
-                if (runJob?.isActive == true) {
+                val activeRun = runJob
+                if (activeRun != null && !activeRun.isCompleted) {
                     cancelled.set(true)
-                    LegacyLog.i("Cancellation requested from the foreground notification.")
+                    LegacyLog.i("Immediate coroutine cancellation requested from the foreground notification.")
                     publish("cancelling")
                     updateNotification("cancelling")
+                    activeRun.cancel(
+                        kotlinx.coroutines.CancellationException("User requested immediate test cancellation.")
+                    )
                 } else {
                     // A notification PendingIntent can outlive its service run.
                     // Never leave a stale "cancelling" notification or a service
@@ -253,7 +261,7 @@ class LegacyVoucherTestService : Service() {
             }
             ACTION_START -> {
                 val requestId = intent.getStringExtra(EXTRA_START_REQUEST_ID)
-                if (runJob?.isActive == true) {
+                if (runJob?.isCompleted == false) {
                     discardStartConfigFile(intent, requestId)
                     MainActivity.completeLegacyTestStart(
                         requestId,
@@ -354,7 +362,7 @@ class LegacyVoucherTestService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (runJob?.isActive == true) {
+        if (runJob?.isCompleted == false) {
             LegacyLog.i(
                 "The app task was removed from Recents; the foreground WebView session remains active."
             )
@@ -652,9 +660,11 @@ class LegacyVoucherTestService : Service() {
                 }
                 publish(label, errorMessage)
                 updateNotification(label)
-                notifyDartState(finalStatus, errorMessage)
+                // Stop browser work and release radio/CPU locks before waiting
+                // for the optional Flutter database acknowledgement.
                 releaseWebViews()
                 releaseOperationLocks()
+                notifyDartState(finalStatus, errorMessage)
                 delay(900L)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -2034,6 +2044,9 @@ class LegacyVoucherTestService : Service() {
             ?.takeIf { it.isNotBlank() }
             ?: "—"
         val summary = "CC: $cardCode | P: $selectedCount/$completedCount | S: $successCount | F: $failureCount"
+        // Measure the entire line before sending it to SystemUI. Keep 12sp when
+        // every field fits; otherwise choose the largest fitting 0.25sp step.
+        val summaryTextSizeSp = fitNotificationSummaryTextSize(summary)
         val paused = state == "paused" || state == "waiting" || state == "waiting_wifi"
         val pauseAction = if (paused) ACTION_RESUME else ACTION_PAUSE
         val pauseLabel = if (paused) {
@@ -2051,6 +2064,11 @@ class LegacyVoucherTestService : Service() {
                 R.id.legacy_test_notification_summary,
                 coloredNotificationSummary(summary)
             )
+            setTextViewTextSize(
+                R.id.legacy_test_notification_summary,
+                TypedValue.COMPLEX_UNIT_SP,
+                summaryTextSizeSp
+            )
             setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
             setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
         }
@@ -2059,6 +2077,11 @@ class LegacyVoucherTestService : Service() {
             setTextViewText(
                 R.id.legacy_test_notification_summary,
                 coloredNotificationSummary(summary)
+            )
+            setTextViewTextSize(
+                R.id.legacy_test_notification_summary,
+                TypedValue.COMPLEX_UNIT_SP,
+                summaryTextSizeSp
             )
             setProgressBar(R.id.legacy_test_notification_progress, 100, percentage, false)
             setTextViewText(R.id.legacy_test_notification_percentage, "$percentage%")
@@ -2094,6 +2117,33 @@ class LegacyVoucherTestService : Service() {
             .setOngoing(state != "completed" && state != "cancelled" && state != "failed" && state != "partial")
             .setOnlyAlertOnce(true)
             .build()
+    }
+
+    private fun fitNotificationSummaryTextSize(summary: String): Float {
+        val metrics = resources.displayMetrics
+        val density = metrics.density
+        // Reserve SystemUI side margins and the larger custom-layout padding.
+        // The conservative width prevents the final F counter from being clipped.
+        val availableWidthPx = (
+            metrics.widthPixels - 56f * density
+        ).coerceAtLeast(120f * density)
+
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.MONOSPACE
+        }
+        var sizeSp = 12f
+        while (sizeSp >= 6f) {
+            paint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                sizeSp,
+                metrics
+            )
+            if (paint.measureText(summary) <= availableWidthPx) {
+                return sizeSp
+            }
+            sizeSp -= 0.25f
+        }
+        return 6f
     }
 
     private fun coloredNotificationSummary(summary: String): CharSequence {
