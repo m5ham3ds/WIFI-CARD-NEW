@@ -2342,25 +2342,6 @@ class LegacyVoucherTestService : Service() {
         releaseSuccessSoundAudioFocus()
     }
 
-tener(null)
-                expectedPlayer.release()
-            } catch (_: Exception) {
-            }
-            return
-        }
-
-        successSoundPlayer = null
-        try {
-            currentPlayer?.setOnPreparedListener(null)
-            currentPlayer?.setOnCompletionListener(null)
-            currentPlayer?.setOnErrorListener(null)
-            currentPlayer?.release()
-        } catch (_: Exception) {
-        }
-        successSoundFile?.delete()
-        successSoundFile = null
-    }
-
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
