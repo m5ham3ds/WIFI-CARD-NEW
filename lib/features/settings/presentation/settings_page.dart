@@ -24,6 +24,7 @@ import '../../operations/data/verification_session_repository.dart';
 import '../../integrations/application/voucher_verification_service.dart';
 import '../../vouchers/data/voucher_repository.dart';
 import '../../operations/presentation/verification_sessions_page.dart';
+import 'background_execution_settings_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -295,6 +296,22 @@ class SettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               _SettingsGroup(
+                title: strings.backgroundExecutionTitle,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.battery_saver_outlined),
+                  title: Text(strings.backgroundExecutionTitle),
+                  subtitle: Text(strings.backgroundExecutionSubtitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BackgroundExecutionSettingsPage(),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              _SettingsGroup(
                 title: strings.legacyEngineSettingsTitle,
                 child: LegacyEngineSettingsCard(settings: settingsRepository),
               ),
@@ -471,9 +488,11 @@ class _SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final strings = AppStrings.of(context);
-    final icon = title == strings.managementTools
-        ? Icons.hub_outlined
-        : title == strings.dataManagementTitle
+    final icon = title == strings.backgroundExecutionTitle
+        ? Icons.battery_saver_outlined
+        : title == strings.managementTools
+            ? Icons.hub_outlined
+            : title == strings.dataManagementTitle
             ? Icons.storage_rounded
             : title == strings.aboutApp
                 ? Icons.info_outline_rounded

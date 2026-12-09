@@ -17,10 +17,13 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -67,6 +70,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
         private const val NETWORK_CHANNEL = "wifi_card/network"
         private const val NETWORK_EVENTS = "wifi_card/network_events"
+        private const val BACKGROUND_EXECUTION_CHANNEL = "wifi_card/background_execution"
         private const val FOREGROUND_CHANNEL = "wifi_card/foreground"
         private const val FOREGROUND_EVENTS = "wifi_card/foreground_events"
         private const val LEGACY_TEST_CHANNEL = "wifi_card/legacy_test"
@@ -315,6 +319,70 @@ class MainActivity : FlutterFragmentActivity() {
                 stopWifiMonitoring()
             }
         })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BACKGROUND_EXECUTION_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getStatus" -> {
+                    try {
+                        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        val optimizationSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                        val status = hashMapOf<String, Any>(
+                            "batteryOptimizationApplicable" to optimizationSupported,
+                            "ignoringBatteryOptimizations" to (
+                                !optimizationSupported ||
+                                    powerManager.isIgnoringBatteryOptimizations(packageName)
+                                ),
+                            "powerSaveMode" to powerManager.isPowerSaveMode,
+                            "manufacturer" to Build.MANUFACTURER,
+                            "brand" to Build.BRAND,
+                            "model" to Build.MODEL,
+                            "sdkInt" to Build.VERSION.SDK_INT
+                        )
+                        status.putAll(LegacyVoucherTestService.runtimeDiagnostics())
+                        result.success(status)
+                    } catch (error: Exception) {
+                        result.error(
+                            "background_status_failed",
+                            error.message ?: "Could not read background execution status.",
+                            null
+                        )
+                    }
+                }
+                "openBatteryOptimizationSettings" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        result.success(true)
+                    } catch (error: Exception) {
+                        result.error(
+                            "battery_settings_unavailable",
+                            error.message ?: "Battery optimization settings are unavailable.",
+                            null
+                        )
+                    }
+                }
+                "openAppSettings" -> {
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                        result.success(true)
+                    } catch (error: Exception) {
+                        result.error(
+                            "app_settings_unavailable",
+                            error.message ?: "App settings are unavailable.",
+                            null
+                        )
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

@@ -143,6 +143,24 @@ class LegacyVoucherTestService : Service() {
             sink?.success(latestEvent)
         }
 
+        /**
+         * Read-only diagnostics for the background execution settings page.
+         * Locks are acquired only for an active WebView session.
+         */
+        fun runtimeDiagnostics(): Map<String, Any> {
+            val service = runningInstance
+            return mapOf(
+                "foregroundServiceRunning" to (service != null),
+                "sessionRunning" to (service?.runJob?.isActive == true),
+                "cpuWakeLockHeld" to (service?.wakeLock?.isHeld == true),
+                "wifiLockHeld" to (
+                    service?.operationWifiLock?.isHeld == true ||
+                        service?.operationWifiLowLatencyLock?.isHeld == true
+                    ),
+                "sessionStatus" to (latestEvent["status"] as? String ?: "standby")
+            )
+        }
+
         fun restoreNotificationIfActive() {
             val service = runningInstance ?: return
             android.os.Handler(service.mainLooper).postDelayed({

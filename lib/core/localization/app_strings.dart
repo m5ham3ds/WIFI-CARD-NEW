@@ -67,6 +67,95 @@ class AppStrings {
         'Language, appearance and accent preferences are saved in the local database.',
         'تُحفظ تفضيلات اللغة والمظهر واللون في قاعدة البيانات المحلية.',
       );
+
+  String get backgroundExecutionTitle =>
+      _value('Background execution', 'التشغيل في الخلفية');
+  String get backgroundExecutionSubtitle => _value(
+        'Prepare the phone to keep an active test running with the screen off.',
+        'تهيئة الهاتف لمواصلة الاختبار النشط عند إطفاء الشاشة.',
+      );
+  String get backgroundExecutionDescription => _value(
+        'Active WebView tests already use an Android foreground service and CPU/Wi-Fi locks only for the session. These controls help remove manufacturer battery restrictions; Android still makes the final decision.',
+        'تستخدم اختبارات WebView النشطة بالفعل خدمة Android أمامية وأقفال المعالج وWi-Fi خلال الجلسة فقط. تساعد هذه الإعدادات على إزالة قيود البطارية لدى الشركة المصنعة، مع بقاء القرار النهائي لنظام Android.',
+      );
+  String get backgroundExecutionDeviceInfo =>
+      _value('Device information', 'معلومات الجهاز');
+  String get backgroundExecutionBatteryTitle =>
+      _value('Battery restrictions', 'قيود البطارية');
+  String get backgroundExecutionOptimizationTitle =>
+      _value('Battery optimization', 'تحسين البطارية');
+  String get backgroundExecutionOptimizationAllowed => _value(
+        'Wi-Fi Card is excluded from battery optimization.',
+        'تطبيق Wi-Fi Card مستثنى من تحسين البطارية.',
+      );
+  String get backgroundExecutionOptimizationRestricted => _value(
+        'Battery optimization can restrict background work. Exclude Wi-Fi Card in system settings.',
+        'قد يقيّد تحسين البطارية العمل في الخلفية. استثنِ Wi-Fi Card من إعدادات النظام.',
+      );
+  String get backgroundExecutionOptimizationUnavailable => _value(
+        'Battery optimization status is not applicable on this Android version.',
+        'حالة تحسين البطارية غير مطبقة على إصدار Android هذا.',
+      );
+  String get backgroundExecutionPowerSave => _value(
+        'System power saving mode',
+        'وضع توفير الطاقة في النظام',
+      );
+  String get backgroundExecutionPowerSaveOn =>
+      _value('Power saving mode is enabled.', 'وضع توفير الطاقة مفعّل.');
+  String get backgroundExecutionPowerSaveOff =>
+      _value('Power saving mode is off.', 'وضع توفير الطاقة متوقف.');
+  String get backgroundExecutionOpenOptimization =>
+      _value('Open battery optimization settings', 'فتح إعدادات تحسين البطارية');
+  String get backgroundExecutionOpenAppSettings =>
+      _value('Open app settings', 'فتح إعدادات التطبيق');
+  String get backgroundExecutionRefresh => _value('Refresh status', 'تحديث الحالة');
+  String get backgroundExecutionVendorTitle =>
+      _value('Manufacturer-specific setup', 'إعدادات الشركة المصنعة');
+  String get backgroundExecutionHonorInstructions => _value(
+        'On HONOR / Huawei: 1) In Settings, search for App launch or Launch, open Wi-Fi Card, turn off Manage automatically, then allow Auto-launch, Secondary launch and Run in background when those switches are shown. 2) Search for Battery optimization, show All apps, choose Wi-Fi Card and set it to Don’t allow. 3) Search for Stay connected when device sleeps and enable it if available. 4) In Recent apps, swipe down on Wi-Fi Card to show the lock icon. Menu names vary by MagicOS version.',
+        'على HONOR / Huawei: 1) افتح الإعدادات وابحث عن App launch أو Launch، ثم اختر Wi-Fi Card وأوقف Manage automatically واسمح بخيارات Auto-launch وSecondary launch وRun in background عند ظهورها. 2) ابحث عن Battery optimization، واعرض All apps، واختر Wi-Fi Card ثم Don’t allow. 3) ابحث عن Stay connected when device sleeps وفعّله إن كان متاحاً. 4) افتح التطبيقات الأخيرة واسحب بطاقة Wi-Fi Card إلى الأسفل حتى تظهر علامة القفل. قد تختلف أسماء القوائم حسب إصدار MagicOS.',
+      );
+  String get backgroundExecutionGenericInstructions => _value(
+        'On other Android brands: open Wi-Fi Card in App info, set Battery usage or Background activity to Unrestricted / Allow background activity when available, permit background data, and keep Wi-Fi connected during sleep. Exact labels depend on the manufacturer and Android version.',
+        'على بقية أجهزة Android: افتح معلومات تطبيق Wi-Fi Card، واجعل استخدام البطارية أو نشاط الخلفية Unrestricted أو Allow background activity عند توفره، واسمح ببيانات الخلفية، وحافظ على اتصال Wi-Fi أثناء السكون. تختلف أسماء الخيارات حسب الشركة وإصدار Android.',
+      );
+  String get backgroundExecutionRuntimeTitle =>
+      _value('Live session diagnostics', 'تشخيص الجلسة الحالية');
+  String get backgroundExecutionRuntimeIdle => _value(
+        'No active test session. CPU and Wi-Fi locks are intentionally released when a session is not running.',
+        'لا توجد جلسة اختبار نشطة. تُحرر أقفال المعالج وWi-Fi عمداً عند عدم تشغيل جلسة.',
+      );
+  String get backgroundExecutionRuntimeActive => _value(
+        'A WebView test session is active. Refresh this page to re-check the native service and its locks.',
+        'توجد جلسة اختبار WebView نشطة. حدّث هذه الصفحة لإعادة فحص خدمة Android وأقفالها.',
+      );
+  String get backgroundExecutionServiceState =>
+      _value('Foreground service state', 'حالة الخدمة الأمامية');
+  String get backgroundExecutionServiceActive =>
+      _value('Foreground service is running', 'خدمة الاختبار تعمل');
+  String get backgroundExecutionServiceInactive =>
+      _value('Foreground service is not active', 'خدمة الاختبار غير نشطة');
+  String get backgroundExecutionCpuLockTitle =>
+      _value('CPU wake lock', 'قفل إبقاء المعالج مستيقظاً');
+  String get backgroundExecutionCpuLockHeld => _value('Held', 'مفعّل');
+  String get backgroundExecutionCpuLockMissing => _value('Not held', 'غير مفعّل');
+  String get backgroundExecutionWifiLockTitle =>
+      _value('Wi-Fi performance lock', 'قفل أداء Wi-Fi');
+  String get backgroundExecutionWifiLockHeld => _value('Held', 'مفعّل');
+  String get backgroundExecutionWifiLockMissing => _value('Not held', 'غير مفعّل');
+  String get backgroundExecutionNoGuarantee => _value(
+        'These settings reduce common background restrictions but cannot prevent a force-stop, a manual system cleanup, or every vendor-specific shutdown. Enable unrestricted background use only when you need active screen-off sessions.',
+        'تقلل هذه الإعدادات قيود الخلفية الشائعة، لكنها لا تمنع الإيقاف الإجباري أو التنظيف اليدوي من النظام أو جميع قرارات الشركة المصنعة. فعّل السماح غير المقيّد بالخلفية عند الحاجة إلى جلسات نشطة والشاشة مطفأة فقط.',
+      );
+  String get backgroundExecutionSettingsUnavailable => _value(
+        'Android could not open the requested settings screen.',
+        'تعذر على Android فتح شاشة الإعدادات المطلوبة.',
+      );
+  String get backgroundExecutionRefreshFailed => _value(
+        'Could not read background execution status. Reopen the page and try again.',
+        'تعذرت قراءة حالة التشغيل في الخلفية. أعد فتح الصفحة وحاول مجدداً.',
+      );
+  String get backgroundExecutionAndroidApi => _value('Android API', 'إصدار Android API');
   String get localMode => _value('LOCAL MODE', 'الوضع المحلي');
   String get localModeTitle => _value('Your admin workspace, in one place', 'مساحة الإدارة الخاصة بك في مكان واحد');
   String get localModeDescription => _value(
