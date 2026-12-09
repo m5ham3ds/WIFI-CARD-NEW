@@ -351,3 +351,8 @@
 - نجح CI #89 على الالتزام نفسه في بناء Release APK وفحص ABI ورفع Artifact `wifi-card-arm64-api26-plus` (ID `16021257180`، الحجم 9,560,711 بايت).
 - [تفاصيل CI #89](https://github.com/m5ham3ds/WIFI-CARD-NEW/actions/runs/47729674530).
 - يثبت البناء التجميع وفحص ARM64 والرفع فقط؛ لا يثبت دقة النتائج على راوتر أو تشغيل التطبيق على الهاتف. تبقى المرحلة 29 مفتوحة للقبول اليدوي.
+
+
+## 16. تكامل التشغيل الخلفي مع المرحلة 31 — 9 ديسمبر 2026
+
+لا تنشئ المرحلة 31 خدمة WebView جديدة؛ تستعمل التشخيص نفسه للخدمة `LegacyVoucherTestService` التي أضيفت هنا. تعليمات OEM وحالة Battery Optimization وPower Saver وWakeLock/Wi-Fi locks موثقة في [المرحلة 31](31_ANDROID_BACKGROUND_EXECUTION_AND_OEM_POWER_POLICY.md). يبقى قبول الشاشة المطفأة على HONOR X9c جزءاً من المرحلة 29، ولا تُعتبر الخدمة مقبولة لمجرد نجاح CI.

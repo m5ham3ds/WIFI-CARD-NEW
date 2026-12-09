@@ -145,3 +145,18 @@
 8. تحقق من أن المظهر الافتراضي يتبع إعداد نظام Android، ثم جرّب Light وDark صراحةً وأعد System.
 
 CI #89 يثبت البناء وABI فقط. لا تسجل هذه الاختبارات كناجحة حتى تنفذ على الجهاز والراوتر فعلياً.
+
+
+## 8.1 قبول استمرار الخدمة والشاشة مطفأة — المرحلة 31
+
+1. تثبيت أحدث Artifact ARM64 على HONOR X9c وتسجيل إصدار MagicOS وAndroid API.
+2. من Settings داخل Wi-Fi Card، افتح Background execution وسجّل حالة Battery Optimization وPower saving mode.
+3. افتح إعدادات Battery optimization من الزر الموجود في الصفحة؛ اختر All apps ثم Wi-Fi Card واجعله Don't allow إن كان الخيار متاحاً.
+4. في HONOR App launch: عطّل Manage automatically واسمح بخيارات Auto-launch وSecondary launch وRun in background عند ظهورها.
+5. ابحث عن Stay connected when device sleeps وفعّله إن توفر، ثم اقفل بطاقة التطبيق في Recent apps.
+6. ابدأ جلسة اختبار على شبكة وراوتر مصرح بهما، وتأكد من ظهور إشعار Foreground.
+7. أطفئ الشاشة 5–10 دقائق، ثم افحص أن الإشعار بقي وأن عداد البطاقة تقدم وأن Wi-Fi لم ينقطع.
+8. افتح Settings > Background execution بعد العودة، واضغط Refresh status لتسجيل قيم الخدمة وCPU WakeLock وWi-Fi lock.
+9. كرر خط الأساس على Samsung Galaxy A04s وسجل الفروق بدلاً من تعميم نتيجة جهاز واحد.
+
+**تمييز العطل:** اختفاء إشعار الخدمة يدل على احتمال توقف الخدمة/عملية التطبيق؛ بقاء الإشعار مع توقف العداد يستلزم فحص تنفيذ WebView أو اتصال Wi-Fi. لا تسجل الاختبار ناجحاً اعتماداً على بقاء الإشعار وحده.
